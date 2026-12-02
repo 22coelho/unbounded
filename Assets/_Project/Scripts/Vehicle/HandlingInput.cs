@@ -1,8 +1,8 @@
 namespace Unbounded.Vehicle
 {
     /// <summary>
-    /// Normalised driver input. Handbrake and drift are not part of this
-    /// milestone; they will extend this struct when they land.
+    /// Normalised driver input. The handbrake is a rear-only brake that forces
+    /// a rear lock above walking pace.
     /// </summary>
     public struct HandlingInput
     {
@@ -17,5 +17,8 @@ namespace Unbounded.Vehicle
 
         /// <summary>Whether Nitro is being asked for. Ignored when the tank is empty or locked out.</summary>
         public bool Nitro;
+
+        /// <summary>Whether the handbrake is being held. Ignored below the handbrake's minimum speed.</summary>
+        public bool Handbrake;
     }
 }

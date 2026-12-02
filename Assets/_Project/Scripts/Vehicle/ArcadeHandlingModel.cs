@@ -6,14 +6,33 @@ namespace Unbounded.Vehicle
     /// The pure handling model. It owns the engine, brake, grip, and yaw
     /// response curves; the MonoBehaviour adapter owns the Rigidbody and
     /// applies the forces this model produces on a fixed timestep.
+    ///
+    /// Two axles, not one: each axle turns its slip angle into lateral force,
+    /// and the car's yaw is the moment of those two forces. Steering enters
+    /// only the front axle's slip angle, which is why counter-steer works. Grip
+    /// is one budget per axle shared by turning and braking, so a brake tap can
+    /// lock the rear and a handbrake is just enough rear brake to do it on
+    /// purpose. Drift is not a phase: it is the slip angle getting large while
+    /// the rear loses grip, and it ends when the grip returns.
     /// </summary>
     public sealed class ArcadeHandlingModel
     {
+        private const float Rad2Deg = 180f / MathF.PI;
+        private const float Deg2Rad = MathF.PI / 180f;
+
+        /// <summary>The steepest slip angle a single axle is asked about, in radians.</summary>
+        private const float MaxAxleSlip = 1.4f;
+
         private readonly HandlingConfig _config;
         private float _steeringAngle;
         private float _nitroCharge = 1f;
         private float _nitroRechargeDelay;
         private bool _nitroLockedOut;
+        private float _frontLockBlend;
+        private float _rearLockBlend;
+        private bool _frontLocked;
+        private bool _rearLocked;
+        private float _lastSpeed;
 
         public ArcadeHandlingModel(HandlingConfig config)
         {
@@ -32,6 +51,23 @@ namespace Unbounded.Vehicle
 
         /// <summary>Whether the tank ran dry and must recharge before Nitro fires again.</summary>
         public bool IsNitroLockedOut => _nitroLockedOut;
+
+        /// <summary>Angle between the car's heading and its travel, in degrees. Positive points right.</summary>
+        public float SlipAngleDegrees { get; private set; }
+
+        /// <summary>
+        /// Whether the car is drifting: enough slip, at enough speed. This is
+        /// the only definition of a drift in the model; there is no state that
+        /// can disagree with it.
+        /// </summary>
+        public bool IsDrifting =>
+            MathF.Abs(SlipAngleDegrees) >= _config.DriftSlipAngle && _lastSpeed >= _config.DriftMinSpeed;
+
+        /// <summary>Whether the front axle is locked, so it is sliding rather than steering.</summary>
+        public bool IsFrontLocked => _frontLocked;
+
+        /// <summary>Whether the rear axle is locked, so the car is rotating rather than gripping.</summary>
+        public bool IsRearLocked => _rearLocked;
 
         /// <summary>Fills the tank and clears any lockout, for a fresh Race or a car returned to the Grid.</summary>
         public void ResetNitro()
@@ -61,22 +97,220 @@ namespace Unbounded.Vehicle
 
             float forwardSpeed = motion.ForwardSpeed;
             float speed = MathF.Abs(forwardSpeed);
+            _lastSpeed = MathF.Sqrt(
+                forwardSpeed * forwardSpeed + motion.LateralSpeed * motion.LateralSpeed);
             float speed01 = Clamp01(speed / _config.MaxSpeed);
             float grip = Lerp(1f, _config.HighSpeedGrip, speed01) * surface.LateralGripMultiplier;
 
-            float driveForce = ComputeDriveForce(forwardSpeed, throttle, brake, surface);
+            // The slip angle is measured, not commanded: it is what the body is
+            // actually doing, so the camera and the tests read the same number.
+            float slipDegrees = speed > _config.GripEngageSpeed
+                ? MathF.Atan2(motion.LateralSpeed, speed) * Rad2Deg
+                : 0f;
+            SlipAngleDegrees = slipDegrees;
+
+            // What the wheels are being asked for, split by axle. Positive is
+            // drive, negative is braking or reverse. Nitro is deliberately not
+            // here: it is an arcade push at the body, not a tyre force.
+            float wheelForce = WheelForce(forwardSpeed, throttle, brake, surface);
+            bool braking = brake > 0.001f && forwardSpeed > _config.BrakeToReverseSpeed;
+            float frontDemand = braking ? wheelForce * _config.BrakeBias : 0f;
+            float rearDemand = braking ? wheelForce * (1f - _config.BrakeBias) : wheelForce;
+
+            // The handbrake is a rear brake, not a second meaning for the brake
+            // input. Above walking pace it is meant to lock the rear; below it,
+            // it is ignored rather than becoming a pivot.
+            bool handbrake = input.Handbrake &&
+                             forwardSpeed > 0f &&
+                             speed >= _config.HandbrakeMinSpeed;
+            float handbrakeForce = handbrake ? _config.HandbrakeForce : 0f;
+
+            float frontLongCapacity = MathF.Max(1f, _config.FrontLongitudinalGrip * grip);
+            float rearLongCapacity = MathF.Max(1f, _config.RearLongitudinalGrip * grip);
+            float frontUtilisation = MathF.Abs(frontDemand) / frontLongCapacity;
+            float rearUtilisation =
+                (MathF.Abs(rearDemand) + handbrakeForce) / rearLongCapacity;
+
+            _frontLocked = frontUtilisation > 1f;
+            _rearLocked = rearUtilisation > 1f;
+            _frontLockBlend = AdvanceBlend(_frontLocked, _frontLockBlend,
+                _config.LockAttackSeconds, _config.LockReleaseSeconds, dt);
+            _rearLockBlend = AdvanceBlend(_rearLocked, _rearLockBlend,
+                _config.LockAttackSeconds, _config.LockReleaseSeconds, dt);
+
+            float frontCapacity = LateralCapacity(
+                _config.FrontLateralGrip, grip, frontUtilisation);
+            frontCapacity = Lerp(frontCapacity,
+                _config.FrontLateralGrip * grip * _config.LockedFrontGrip, _frontLockBlend);
+
+            float rearCapacity = LateralCapacity(
+                _config.RearLateralGrip, grip, rearUtilisation);
+            rearCapacity = Lerp(rearCapacity,
+                _config.RearLateralGrip * grip * _config.LockedRearGrip, _rearLockBlend);
+
+            // Past the slip clamp the rear grip is given back rather than cut
+            // further. A car that is already sideways needs its rear tyre to
+            // pull the nose back, not to let go completely.
+            float overSlip = Clamp01(
+                (MathF.Abs(slipDegrees) - _config.MaxSlipAngle) /
+                MathF.Max(0.01f, _config.SlipClampRange));
+            rearCapacity = Lerp(rearCapacity, _config.RearLateralGrip * grip, overSlip);
+
+            float frontLateral = 0f;
+            float rearLateral = 0f;
+            float tyreYawAcceleration = 0f;
+
+            if (speed >= _config.GripEngageSpeed)
+            {
+                float inverseSpeed = 1f / MathF.Max(speed, 0.0001f);
+                float steerSign = forwardSpeed < 0f ? -1f : 1f;
+
+                float frontSlip = Clamp(
+                    motion.LateralSpeed * inverseSpeed +
+                    motion.YawRate * _config.FrontAxleDistance * inverseSpeed -
+                    _steeringAngle * Deg2Rad * steerSign,
+                    -MaxAxleSlip, MaxAxleSlip);
+                float rearSlip = Clamp(
+                    motion.LateralSpeed * inverseSpeed -
+                    motion.YawRate * _config.RearAxleDistance * inverseSpeed,
+                    -MaxAxleSlip, MaxAxleSlip);
+
+                frontLateral = Clamp(
+                    -_config.FrontCorneringStiffness * frontSlip * grip,
+                    -frontCapacity, frontCapacity);
+                rearLateral = Clamp(
+                    -_config.RearCorneringStiffness * rearSlip * grip,
+                    -rearCapacity, rearCapacity);
+
+                tyreYawAcceleration = (frontLateral * _config.FrontAxleDistance -
+                                       rearLateral * _config.RearAxleDistance) /
+                                      MathF.Max(1f, _config.YawInertia);
+            }
+
+            float guardYawAcceleration = 0f;
+
+            // The old yaw clamp survives as a guard, not as the yaw source. The
+            // clamp window opens half a range before the slip limit: when the
+            // body is already at that angle, the only useful thing the tyres
+            // can do is rotate the nose back toward its travel. Normal cornering
+            // never reaches this window, so it cannot flatten a corner.
+            float guardRamp = Clamp01(
+                (MathF.Abs(slipDegrees) - (_config.MaxSlipAngle - _config.SlipClampRange * 0.5f)) /
+                MathF.Max(0.01f, _config.SlipClampRange));
+            if (guardRamp > 0f && forwardSpeed > 0f)
+            {
+                guardYawAcceleration =
+                    MathF.Sign(slipDegrees) * _config.SlipGuardStrength * guardRamp;
+            }
+
+            float yawAcceleration = Clamp(
+                tyreYawAcceleration + guardYawAcceleration,
+                -_config.MaxYawAcceleration,
+                _config.MaxYawAcceleration);
+
+            // The clamp can bite on the total, so the guard is whatever part of
+            // the clamped figure the axle moment does not already supply.
+            guardYawAcceleration = yawAcceleration - tyreYawAcceleration;
+
+            // A tyre cannot transmit more than its share of grip. Applying the
+            // demand unclamped would let a locked wheel brake harder than the
+            // car can ever put down, which is how a handbrake used to stop the
+            // car before a drift could develop.
+            float frontApplied = Clamp(frontDemand, -frontLongCapacity, frontLongCapacity);
+            float rearApplied = Clamp(rearDemand, -rearLongCapacity, rearLongCapacity);
+            if (handbrakeForce > 0f)
+            {
+                rearApplied = -MathF.Min(
+                    rearLongCapacity, MathF.Abs(rearDemand) + handbrakeForce);
+            }
+
+            float driveForce = frontApplied + rearApplied;
             if (IsNitroActive && forwardSpeed > -0.5f)
             {
                 driveForce += ComputeNitroForce(speed);
             }
 
+            if (MathF.Abs(forwardSpeed) > 0.05f)
+            {
+                float resistance = _config.RollingResistance * surface.RollingResistanceMultiplier +
+                                   _config.DragCoefficient * forwardSpeed * forwardSpeed;
+                driveForce -= MathF.Sign(forwardSpeed) * resistance;
+            }
+
             return new HandlingForces
             {
                 DriveForce = driveForce,
-                LateralForce = ComputeLateralForce(motion.LateralSpeed, speed, grip),
-                YawAcceleration = ComputeYawAcceleration(motion.YawRate, forwardSpeed, grip),
+                FrontLateralForce = frontLateral,
+                RearLateralForce = rearLateral,
+                YawAcceleration = yawAcceleration,
+                GuardYawAcceleration = guardYawAcceleration,
                 SteeringAngleDegrees = _steeringAngle
             };
+        }
+
+        /// <summary>
+        /// The force the wheels are asked to make, before resistance. Positive
+        /// is drive; negative is the brake, or reverse below walking pace.
+        /// </summary>
+        private float WheelForce(
+            float forwardSpeed,
+            float throttle,
+            float brake,
+            HandlingSurface surface)
+        {
+            if (brake > 0.001f)
+            {
+                if (forwardSpeed > _config.BrakeToReverseSpeed)
+                {
+                    return -_config.BrakeForce * brake;
+                }
+
+                if (forwardSpeed > -_config.MaxReverseSpeed)
+                {
+                    float reverseAuthority = 1f - Clamp01(-forwardSpeed / _config.MaxReverseSpeed);
+                    return -_config.ReverseForce * brake * reverseAuthority;
+                }
+
+                return 0f;
+            }
+
+            if (throttle > 0.001f && forwardSpeed < _config.MaxSpeed)
+            {
+                float engineAuthority = 1f - Clamp01(forwardSpeed / _config.MaxSpeed);
+                return _config.EngineForce * throttle * engineAuthority * surface.EngineForceMultiplier;
+            }
+
+            return 0f;
+        }
+
+        /// <summary>
+        /// Remaining lateral grip once the axle's share is spent on its
+        /// longitudinal demand. The boundary is an ellipse rather than a circle
+        /// so the rear can carry the engine without giving the car more lateral
+        /// grip than the front.
+        /// </summary>
+        private static float LateralCapacity(
+            float lateralGrip,
+            float grip,
+            float longitudinalUtilisation)
+        {
+            float factor = MathF.Sqrt(MathF.Max(0f, 1f - longitudinalUtilisation * longitudinalUtilisation));
+            return lateralGrip * grip * factor;
+        }
+
+        /// <summary>Moves a 0..1 lock blend toward its target at the attack or release rate.</summary>
+        private static float AdvanceBlend(bool locked, float current, float attack, float release, float dt)
+        {
+            float tau = locked ? attack : release;
+            if (tau <= 0.0001f)
+            {
+                return locked ? 1f : 0f;
+            }
+
+            float step = dt / tau;
+            return locked
+                ? MathF.Min(1f, current + step)
+                : MathF.Max(0f, current - step);
         }
 
         /// <summary>
@@ -137,73 +371,6 @@ namespace Unbounded.Vehicle
         {
             float target = steer * _config.MaxSteeringAngle;
             _steeringAngle = MoveTowards(_steeringAngle, target, _config.SteeringRate * dt);
-        }
-
-        private float ComputeDriveForce(
-            float forwardSpeed,
-            float throttle,
-            float brake,
-            HandlingSurface surface)
-        {
-            float force = 0f;
-
-            if (brake > 0.001f)
-            {
-                if (forwardSpeed > _config.BrakeToReverseSpeed)
-                {
-                    force -= _config.BrakeForce * brake;
-                }
-                else if (forwardSpeed > -_config.MaxReverseSpeed)
-                {
-                    float reverseAuthority = 1f - Clamp01(-forwardSpeed / _config.MaxReverseSpeed);
-                    force -= _config.ReverseForce * brake * reverseAuthority;
-                }
-            }
-            else if (throttle > 0.001f && forwardSpeed < _config.MaxSpeed)
-            {
-                float engineAuthority = 1f - Clamp01(forwardSpeed / _config.MaxSpeed);
-                force += _config.EngineForce * throttle * engineAuthority * surface.EngineForceMultiplier;
-            }
-
-            if (MathF.Abs(forwardSpeed) > 0.05f)
-            {
-                float resistance = _config.RollingResistance * surface.RollingResistanceMultiplier +
-                                   _config.DragCoefficient * forwardSpeed * forwardSpeed;
-                force -= MathF.Sign(forwardSpeed) * resistance;
-            }
-
-            return force;
-        }
-
-        private float ComputeLateralForce(float lateralSpeed, float forwardSpeed, float grip)
-        {
-            if (forwardSpeed < _config.GripEngageSpeed)
-            {
-                return 0f;
-            }
-
-            float force = -lateralSpeed * _config.LateralGripStiffness * grip;
-            float limit = _config.MaxLateralForce * grip;
-            return Clamp(force, -limit, limit);
-        }
-
-        private float ComputeYawAcceleration(float yawRate, float forwardSpeed, float grip)
-        {
-            float speed = MathF.Abs(forwardSpeed);
-            if (speed < _config.GripEngageSpeed)
-            {
-                return 0f;
-            }
-
-            float steerRadians = _steeringAngle * (MathF.PI / 180f);
-            float desiredYawRate = forwardSpeed * MathF.Tan(steerRadians) / _config.WheelBase;
-
-            float maxLateralAcceleration = _config.BaseLateralAcceleration * grip;
-            float maxYawRate = maxLateralAcceleration / speed;
-            desiredYawRate = Clamp(desiredYawRate, -maxYawRate, maxYawRate);
-
-            float yawError = desiredYawRate - yawRate;
-            return Clamp(yawError * _config.YawResponse, -_config.MaxYawAcceleration, _config.MaxYawAcceleration);
         }
 
         private static float Clamp01(float value) => Clamp(value, 0f, 1f);

@@ -43,6 +43,12 @@ namespace Unbounded.Vehicle
 
         public bool IsNitroLockedOut => _model != null && _model.IsNitroLockedOut;
 
+        /// <summary>Angle between the car's heading and its travel, in degrees. Positive points right.</summary>
+        public float SlipAngleDegrees => _model?.SlipAngleDegrees ?? 0f;
+
+        /// <summary>Whether the model reports a drift: enough slip at enough speed.</summary>
+        public bool IsDrifting => _model != null && _model.IsDrifting;
+
         /// <summary>Fills the Nitro tank, for a restarted Race or a car put back on its Grid slot.</summary>
         public void ResetNitro()
         {
@@ -78,15 +84,27 @@ namespace Unbounded.Vehicle
             HandlingForces forces = _model.Step(motion, _input, Surface, Time.fixedDeltaTime);
             LastForces = forces;
 
-            _body.AddForce(transform.forward * forces.DriveForce, ForceMode.Force);
-
-            Vector3 halfLateralForce = transform.right * (forces.LateralForce * 0.5f);
             Vector3 frontContact = transform.TransformPoint(new Vector3(0f, _contactHeight, _frontAxleOffset));
             Vector3 rearContact = transform.TransformPoint(new Vector3(0f, _contactHeight, -_rearAxleOffset));
-            _body.AddForceAtPosition(halfLateralForce, frontContact, ForceMode.Force);
-            _body.AddForceAtPosition(halfLateralForce, rearContact, ForceMode.Force);
 
-            _body.AddTorque(Vector3.up * forces.YawAcceleration, ForceMode.Acceleration);
+            // The engine is at the rear, so its force enters the rear axle's
+            // grip budget and is applied there. The front's brake share rides
+            // in the same total; on this centreline it adds no yaw moment, and
+            // pitch is frozen.
+            _body.AddForceAtPosition(
+                transform.forward * forces.DriveForce, rearContact, ForceMode.Force);
+
+            _body.AddForceAtPosition(
+                transform.right * forces.FrontLateralForce, frontContact, ForceMode.Force);
+            _body.AddForceAtPosition(
+                transform.right * forces.RearLateralForce, rearContact, ForceMode.Force);
+
+            // The axle forces are applied where they act, so the Rigidbody makes
+            // their yaw moment itself. Only the guard is added as a torque: the
+            // model's YawAcceleration already includes the axle moment, so
+            // applying all of it here would count that moment twice.
+            _body.AddTorque(
+                Vector3.up * forces.GuardYawAcceleration, ForceMode.Acceleration);
         }
     }
 }

@@ -100,6 +100,7 @@ frames.
 | Steer | Left stick | A / D |
 | Throttle | Right trigger | W |
 | Brake / reverse | Left trigger | S |
+| Handbrake | B / Circle | Space |
 | Nitro | A / Cross | Left Shift |
 | Reset to track | Y / Triangle | R |
 | Pause / resume | Start | Escape |
@@ -119,27 +120,39 @@ the engine, brake, grip, yaw, and nitro curves; the adapter owns mass, contact
 points, and physics integration. That split is what makes the behaviour
 testable in EditMode without a scene.
 
-**Longitudinal.** Throttle produces `EngineForce` that tapers to zero as the car
-approaches `MaxSpeed` (60 m/s), so acceleration is strongest off the line and
-the last few metres per second are hard-won. Brake applies `BrakeForce`; below
-`BrakeToReverseSpeed` (0.5 m/s) the same input becomes reverse and is capped at
-14 m/s. Rolling resistance and quadratic drag always pull the car back, and the
-surface multiplies engine force, resistance, and grip.
+**Longitudinal.** Throttle produces `EngineForce` at the rear axle, tapering to
+zero as the car approaches `MaxSpeed` (60 m/s), so acceleration is strongest off
+the line. `BrakeForce` is split front/rear by `BrakeBias` (0.40 to the front);
+the handbrake is a separate rear-only brake, ignored below 10 m/s. An axle can
+never put down more longitudinal force than its grip, so a locked wheel slides
+instead of braking harder than the tyres allow. Below `BrakeToReverseSpeed`
+(0.5 m/s) the brake becomes reverse and is capped at 14 m/s. Rolling resistance
+and quadratic drag always pull the car back, and the surface multiplies engine
+force, resistance, and grip.
 
-**Lateral.** There is no simulated tyre. Lateral force is proportional to
-lateral speed and `LateralGripStiffness`, clamped by `MaxLateralForce`. Grip
-falls linearly from full at a standstill to `HighSpeedGrip` (0.65) at top speed,
-so the car is planted in slow corners and progressively looser when fast. When
-the car stops asking for grip, the lateral force falls to zero smoothly rather
-than snapping.
+**Lateral and yaw.** There are two axles, not one. Each turns its own slip angle
+into lateral force, with the steering angle entering only the front, and the yaw
+acceleration is the moment of those two forces over `YawInertia`. Below
+`GripEngageSpeed` (0.5 m/s) both forces and yaw are zero. Grip falls linearly
+from full at a standstill to `HighSpeedGrip` (0.65) at top speed, so the car is
+planted in slow corners and progressively looser when fast. Because the rear
+force acts behind the centre of mass, counter-steer changes the front slip and
+therefore the yaw the car actually produces.
 
-**Yaw.** Steering is rate-limited, then a bicycle-model target yaw rate
-(`speed * tan(steer) / wheelbase`) is clamped by a lateral-acceleration budget
-divided by speed. The clamp is what makes the car feel speed-sensitive: at low
-speed the steering angle dominates, at high speed the grip budget does.
-`YawResponse` closes the error up to `MaxYawAcceleration`. Below
-`GripEngageSpeed` (0.5 m/s) both lateral force and yaw are zero, so steering at
-a standstill does nothing.
+**Grip budget and lockup.** Turning and braking spend one budget per axle,
+drawn as an ellipse so the rear can carry the engine without the car gaining
+lateral grip. A demand above the budget locks the axle: its lateral force
+collapses to a per-axle floor over `LockAttackSeconds` and eases back over
+`LockReleaseSeconds`. The front floor (0.35) is taller than the rear (0.15), so
+an over-braked front plows and an over-braked rear rotates. The engine is capped
+below the rear budget, so throttle can hold a slide but cannot start one.
+
+**Drift.** There is no drift phase. The rear axle's grip is the only state, and
+the car is drifting when its slip angle passes `DriftSlipAngle` (12°) above
+`DriftMinSpeed` (10 m/s). Near `MaxSlipAngle` (55°) the rear grip returns toward
+full and a guard rotates the nose back toward its travel, so a full-lock slide
+straightens instead of spinning. The handbrake is the same rule with the rear
+demand pushed above the rear budget.
 
 **Steering feel.** The stick is shaped by `SteeringCurve` before it reaches the
 model. Steering sensitivity is the exponent of that curve, not a physics

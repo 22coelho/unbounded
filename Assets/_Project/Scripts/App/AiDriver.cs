@@ -167,7 +167,8 @@ namespace Unbounded.App
                 Throttle = controls.Throttle,
                 Brake = controls.Brake,
                 Steer = controls.Steer,
-                Nitro = controls.Nitro
+                Nitro = controls.Nitro,
+                Handbrake = controls.Handbrake
             });
         }
 

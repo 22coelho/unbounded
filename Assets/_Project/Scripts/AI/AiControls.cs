@@ -18,6 +18,9 @@ namespace Unbounded.AI
         /// <summary>Whether the car should spend Nitro this step.</summary>
         public bool Nitro;
 
+        /// <summary>Whether the car should pull the handbrake. The follower never does.</summary>
+        public bool Handbrake;
+
         public static AiControls Neutral => new AiControls();
     }
 }

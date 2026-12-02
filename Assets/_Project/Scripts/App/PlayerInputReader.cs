@@ -23,6 +23,7 @@ namespace Unbounded.App
         private InputAction _throttle;
         private InputAction _brake;
         private InputAction _nitro;
+        private InputAction _handbrake;
         private InputAction _reset;
         private InputAction _pause;
         private InputAction _quit;
@@ -85,6 +86,7 @@ namespace Unbounded.App
             _throttle = _driveMap.FindAction("Throttle", true);
             _brake = _driveMap.FindAction("Brake", true);
             _nitro = _driveMap.FindAction("Nitro", true);
+            _handbrake = _driveMap.FindAction("Handbrake", true);
             _reset = _driveMap.FindAction("Reset", true);
             _pause = _driveMap.FindAction("Pause", true);
             _quit = _driveMap.FindAction("Quit", true);
@@ -143,7 +145,8 @@ namespace Unbounded.App
                     Mathf.Clamp(_steer.ReadValue<float>(), -1f, 1f), SteeringSensitivity),
                 Throttle = Mathf.Clamp01(_throttle.ReadValue<float>()),
                 Brake = Mathf.Clamp01(_brake.ReadValue<float>()),
-                Nitro = _nitro != null && _nitro.IsPressed()
+                Nitro = _nitro != null && _nitro.IsPressed(),
+                Handbrake = _handbrake != null && _handbrake.IsPressed()
             });
         }
     }

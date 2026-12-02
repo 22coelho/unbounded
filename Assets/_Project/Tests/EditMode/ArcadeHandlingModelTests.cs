@@ -85,7 +85,8 @@ namespace Unbounded.Tests.EditMode
                 1f);
 
             Assert.That(result.YawRate, Is.GreaterThan(0.2f));
-            Assert.That(result.LateralSpeed, Is.LessThan(0f));
+            Assert.That(MathF.Abs(result.LateralSpeed), Is.LessThan(2f),
+                "A gripped turn should not become a slide.");
         }
 
         [Test]
@@ -106,8 +107,7 @@ namespace Unbounded.Tests.EditMode
 
         [Test]
         public void FullSteerAtSpeedStaysBoundedInsteadOfSpinning()
-        {
-            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+        {            var model = new ArcadeHandlingModel(HandlingConfig.Default);
             VehicleMotion motion = Simulate(
                 model,
                 default,
@@ -131,6 +131,55 @@ namespace Unbounded.Tests.EditMode
             Assert.That(maxYawRate, Is.LessThan(1.5f));
             Assert.That(float.IsNaN(motion.ForwardSpeed), Is.False);
             Assert.That(float.IsNaN(motion.LateralSpeed), Is.False);
+        }
+
+        [Test]
+        public void TopSpeedStaysNearTheShippedCar()
+        {
+            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            VehicleMotion motion = Simulate(
+                model,
+                default,
+                new HandlingInput { Throttle = 1f },
+                30f);
+
+            Assert.That(motion.ForwardSpeed, Is.GreaterThan(49f));
+            Assert.That(motion.ForwardSpeed, Is.LessThan(54f));
+        }
+
+        [Test]
+        public void StraightLineAccelerationStaysNearTheShippedCar()
+        {
+            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            VehicleMotion motion = default;
+            int steps = 0;
+
+            while (motion.ForwardSpeed < 100f / 3.6f && steps < 50 * 10)
+            {
+                HandlingForces forces = model.Step(motion, new HandlingInput { Throttle = 1f }, Step);
+                motion.ForwardSpeed += forces.DriveForce / Mass * Step;
+                steps++;
+            }
+
+            Assert.That(motion.ForwardSpeed, Is.GreaterThan(100f / 3.6f),
+                "The car should still reach 100 km/h.");
+            Assert.That(steps * Step, Is.LessThan(6f),
+                "RWD must not cost the shipped car its acceleration.");
+        }
+
+        [Test]
+        public void HighSpeedLateralGripMatchesTheShippedLimit()
+        {
+            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var motion = new VehicleMotion { ForwardSpeed = 30f, LateralSpeed = 30f };
+            HandlingConfig config = HandlingConfig.Default;
+            float grip = 1f + (config.HighSpeedGrip - 1f) * (30f / config.MaxSpeed);
+
+            HandlingForces forces = model.Step(motion, default, Step);
+
+            float expected = (config.FrontLateralGrip + config.RearLateralGrip) * grip;
+            Assert.That(MathF.Abs(forces.LateralForce), Is.EqualTo(expected).Within(expected * 0.02f),
+                "The total grip at speed must stay the shipped car's 18 kN envelope.");
         }
 
         private static VehicleMotion Simulate(

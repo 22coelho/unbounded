@@ -467,8 +467,9 @@ namespace Unbounded.Tests.PlayMode
             Rigidbody body = car.GetComponent<Rigidbody>();
 
             // A glancing blow at speed is the case most likely to tunnel through
-            // a 0.4 m wall: 30 m/s, 30 degrees off the right-hand Barrier.
-            Pose pose = track.SamplePose(20f);
+            // a 0.4 m wall: 30 m/s, 30 degrees off the right-hand Barrier. Use a
+            // long straight so a later corner does not cut the slide short.
+            Pose pose = track.SamplePose(520f);
             Vector3 right = pose.rotation * Vector3.right;
             const float speed = 30f;
 
@@ -493,7 +494,9 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(deepest, Is.GreaterThan(shape.EdgeOffset),
                 "The car should have reached the Barrier, not stopped short (max lateral " +
                 deepest.ToString("0.0") + " m).");
-            Assert.That(deepest, Is.LessThan(shape.BarrierOffset + 0.15f),
+            // The car may yaw into the Barrier's slab, so a corner can sit inside
+            // it. What must not happen is a corner reaching the far side.
+            Assert.That(deepest, Is.LessThan(shape.BarrierOffset + shape.BarrierThickness - 0.05f),
                 "Part of the car got through the Barrier (max lateral " + deepest.ToString("0.0") + " m).");
             Assert.That(lowest, Is.GreaterThan(-0.5f),
                 "The car fell through the world at the Barrier (lowest y " + lowest.ToString("0.0") + ").");
@@ -831,6 +834,100 @@ namespace Unbounded.Tests.PlayMode
             Text lapText = hud.transform.Find("Lap Counter").GetComponent<Text>();
             Assert.That(lapText.text, Is.EqualTo("LAP 2/3"),
                 "The HUD must advance to the next Lap once the line is crossed.");
+        }
+
+        [UnityTest]
+        public IEnumerator HandbrakeStartsADriftAndGripReturnsWhenItIsReleased()
+        {
+            var errors = new List<string>();
+            Application.LogCallback collectErrors = (condition, stackTrace, type) =>
+            {
+                if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
+                {
+                    errors.Add(condition);
+                }
+            };
+
+            Application.logMessageReceived += collectErrors;
+            try
+            {
+                yield return LoadMainScene();
+
+                TrackRoot track = FindTrack();
+                CarController car = Object.FindAnyObjectByType<CarController>();
+                Assert.That(car, Is.Not.Null, "The Main scene must contain a drivable car.");
+                DisablePlayerInput();
+
+                Rigidbody body = car.GetComponent<Rigidbody>();
+                TrackPath path = track.Path;
+
+                // Provoke on the straightest stretch. A corner would keep
+                // turning the car while the test waits for the slide to end,
+                // so a later wall could be mistaken for grip that never came
+                // back.
+                float straight = 0f;
+                float flattest = float.MaxValue;
+                for (float distance = 0f; distance < path.Length; distance += 2f)
+                {
+                    const float probe = 6f;
+                    Vector3 before = path.SampleDirection(distance - probe);
+                    Vector3 after = path.SampleDirection(distance + probe);
+                    float angle = Mathf.Atan2(
+                        Vector3.Dot(Vector3.Cross(before, after), Vector3.up),
+                        Vector3.Dot(before, after));
+                    float curvature = Mathf.Abs(angle) / (probe * 2f);
+                    if (curvature < flattest)
+                    {
+                        flattest = curvature;
+                        straight = distance;
+                    }
+                }
+
+                Pose approach = track.SamplePose(straight - 20f);
+                Teleport(body, approach.position + Vector3.up * 0.1f, approach.rotation);
+
+                body.linearVelocity = approach.rotation * Vector3.forward * 20f;
+                yield return new WaitForFixedUpdate();
+
+                float peakSlip = 0f;
+                var provoke = new HandlingInput
+                {
+                    Steer = 1f,
+                    Throttle = 0.4f,
+                    Handbrake = true
+                };
+
+                for (int i = 0; i < 25; i++)
+                {
+                    car.SetInput(provoke);
+                    yield return new WaitForFixedUpdate();
+                    peakSlip = Mathf.Max(peakSlip, Mathf.Abs(car.SlipAngleDegrees));
+                }
+
+                Assert.That(peakSlip, Is.GreaterThan(HandlingConfig.Default.DriftSlipAngle),
+                    "The handbrake must put the car into a drift, not just slow it down.");
+
+                var release = new HandlingInput { Throttle = 0.4f };
+                float releaseSpeed = 0f;
+                for (int i = 0; i < 55; i++)
+                {
+                    car.SetInput(release);
+                    yield return new WaitForFixedUpdate();
+                    releaseSpeed = body.linearVelocity.magnitude;
+                }
+
+                Assert.That(Mathf.Abs(car.SlipAngleDegrees),
+                    Is.LessThan(HandlingConfig.Default.DriftSlipAngle),
+                    "Releasing the handbrake must let the rear grip return.");
+                Assert.That(releaseSpeed, Is.GreaterThan(4f),
+                    "Recovering from a drift should not mean stopping.");
+            }
+            finally
+            {
+                Application.logMessageReceived -= collectErrors;
+            }
+
+            Assert.That(errors, Is.Empty, "The drift logged errors: " + string.Join(" | ", errors.Take(5)));
         }
 
         [UnityTest]
