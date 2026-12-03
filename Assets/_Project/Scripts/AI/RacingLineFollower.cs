@@ -9,6 +9,11 @@ namespace Unbounded.AI
     /// curvature just ahead. It produces the same normalised input a human
     /// does, so an opponent is driven by the shared handling model rather than
     /// a second physics path.
+    ///
+    /// The follower never pulls the handbrake: opponents do not drift
+    /// deliberately, so every input it returns leaves <see cref="AiControls.Handbrake"/>
+    /// false. Their braking stays inside the grip budget by braking for the
+    /// curvature ahead, not by a lock immunity.
     /// </summary>
     public sealed class RacingLineFollower
     {
@@ -80,11 +85,24 @@ namespace Unbounded.AI
 
             if (error < -ThrottleDeadband)
             {
-                return new AiControls
+                // Brake only while the tyres are free to do it. Steering and
+                // slip both spend the same grip budget, so the driver lifts off
+                // as either grows: this is threshold braking before turn-in,
+                // not a lock immunity. A car already sliding still has to slow,
+                // but it does so by coasting or by straightening first.
+                float steerShare = Mathf.Abs(steer) / Mathf.Max(0.01f, _config.BrakeSteerLimit);
+                float slipShare = Mathf.Abs(situation.SlipAngleDegrees) /
+                                  Mathf.Max(0.01f, _config.BrakeSlipLimit);
+                float authority = 1f - Mathf.Clamp01(Mathf.Max(steerShare, slipShare));
+                authority *= authority;
+
+                float brake = Mathf.Clamp01(-error * 0.25f) * authority;
+                if (brake < _config.BrakeMinimum)
                 {
-                    Steer = steer,
-                    Brake = Mathf.Clamp01(-error * 0.25f)
-                };
+                    return new AiControls { Steer = steer };
+                }
+
+                return new AiControls { Steer = steer, Brake = brake };
             }
 
             return new AiControls { Steer = steer, Throttle = 0.25f, Nitro = useNitro };

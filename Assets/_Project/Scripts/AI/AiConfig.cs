@@ -31,6 +31,26 @@ namespace Unbounded.AI
         /// <summary>Seconds of travel to scan for curvature when braking for a corner.</summary>
         public float BrakingSeconds;
 
+        /// <summary>
+        /// Steering command at which the driver lifts off the brake. An axle
+        /// already turning has little of its grip budget left for braking, so
+        /// corners are braked for before turn-in rather than through.
+        /// </summary>
+        public float BrakeSteerLimit;
+
+        /// <summary>
+        /// Slip angle, in degrees, at which the driver lifts off the brake. A
+        /// sliding car spends its grip sideways; braking there would lock an
+        /// axle.
+        /// </summary>
+        public float BrakeSlipLimit;
+
+        /// <summary>
+        /// Brake demand below which the driver releases the pedal entirely. A
+        /// light brake on an axle already at its grip limit still locks it.
+        /// </summary>
+        public float BrakeMinimum;
+
         /// <summary>Spacing of the curvature probes, in metres.</summary>
         public float CurvatureProbe;
 
@@ -78,7 +98,10 @@ namespace Unbounded.AI
             LookaheadPerSpeed = 0.25f,
             FullLockAngle = 28f,
             LateralAccelerationBudget = 8f,
-            BrakingSeconds = 1.6f,
+            BrakingSeconds = 3f,
+            BrakeSteerLimit = 0.06f,
+            BrakeSlipLimit = 0.5f,
+            BrakeMinimum = 0.15f,
             CurvatureProbe = 8f,
             MinCornerSpeed = 8f,
             CatchUpGap = 80f,

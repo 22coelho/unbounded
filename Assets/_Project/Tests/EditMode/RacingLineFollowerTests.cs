@@ -18,7 +18,7 @@ namespace Unbounded.Tests.EditMode
 
         /// <summary>A car sitting at a distance along the line, optionally displaced sideways.</summary>
         private static AiSituation At(
-            RacingLine line,
+            IRacingLine line,
             float distance,
             float speed,
             float lateral = 0f,
@@ -36,42 +36,53 @@ namespace Unbounded.Tests.EditMode
             };
         }
 
+        /// <summary>
+        /// A dead-straight line, so a decision about pace or a straight does
+        /// not depend on where the circuit happens to put a corner.
+        /// </summary>
+        private sealed class StraightLine : IRacingLine
+        {
+            public float Length => 1000f;
+
+            public Vector3 SamplePosition(float distance) => new Vector3(0f, 0f, distance);
+
+            public Vector3 SampleDirection(float distance) => Vector3.forward;
+
+            public float Project(Vector3 position) => position.z;
+        }
+
+        /// <summary>
+        /// A straight with one kink ahead, so braking for curvature is tested
+        /// without depending on where the circuit puts its corners.
+        /// </summary>
+        private sealed class KinkedLine : IRacingLine
+        {
+            private const float BendAt = 100f;
+            private static readonly Vector3 AfterBend =
+                Quaternion.Euler(0f, 15f, 0f) * Vector3.forward;
+
+            public float Length => 1000f;
+
+            public Vector3 SamplePosition(float distance) => distance <= BendAt
+                ? new Vector3(0f, 0f, distance)
+                : new Vector3(0f, 0f, BendAt) + AfterBend * (distance - BendAt);
+
+            public Vector3 SampleDirection(float distance) =>
+                distance <= BendAt ? Vector3.forward : AfterBend;
+
+            public float Project(Vector3 position)
+            {
+                float after = Vector3.Dot(position - new Vector3(0f, 0f, BendAt), AfterBend);
+                return after <= 0f ? position.z : BendAt + after;
+            }
+        }
+
         private static float DistanceFromLine(RacingLine line, Vector3 position)
         {
             Vector3 nearest = line.SamplePosition(line.Project(position));
             position.y = 0f;
             nearest.y = 0f;
             return Vector3.Distance(position, nearest);
-        }
-
-        private static float Curvature(IRacingLine line, float distance)
-        {
-            const float probe = 6f;
-            Vector3 before = line.SampleDirection(distance - probe);
-            Vector3 after = line.SampleDirection(distance + probe);
-            float angle = Mathf.Atan2(
-                Vector3.Dot(Vector3.Cross(before, after), Vector3.up),
-                Vector3.Dot(before, after));
-            return Mathf.Abs(angle) / (probe * 2f);
-        }
-
-        /// <summary>The distance along the line of its tightest corner.</summary>
-        private static float TightestCorner(IRacingLine line)
-        {
-            float tightest = 0f;
-            float at = 0f;
-
-            for (float distance = 0f; distance < line.Length; distance += 2f)
-            {
-                float curvature = Curvature(line, distance);
-                if (curvature > tightest)
-                {
-                    tightest = curvature;
-                    at = distance;
-                }
-            }
-
-            return at;
         }
 
         private static void Drive(
@@ -87,7 +98,8 @@ namespace Unbounded.Tests.EditMode
                 {
                     Position = position,
                     Forward = rotation * Vector3.forward,
-                    ForwardSpeed = motion.ForwardSpeed
+                    ForwardSpeed = motion.ForwardSpeed,
+                    SlipAngleDegrees = model.SlipAngleDegrees
                 },
                 line,
                 Step);
@@ -159,26 +171,54 @@ namespace Unbounded.Tests.EditMode
         [Test]
         public void TheOpponentBrakesBeforeATightCornerAndThrottlesOnAStraight()
         {
-            RacingLine line = CreateLine();
+            var line = new KinkedLine();
             var follower = new RacingLineFollower(AiConfig.Default);
-            float corner = TightestCorner(line);
 
-            AiControls approaching = follower.Step(At(line, corner - 40f, 45f), line, Step);
+            // The kink is 40 metres ahead, still on the straight approach.
+            AiControls approaching = follower.Step(At(line, 60f, 45f), line, Step);
             Assert.That(approaching.Brake, Is.GreaterThan(0.2f),
-                "The car should already be on the brakes 40 metres before the tightest corner.");
+                "The car should already be on the brakes for the corner ahead.");
             Assert.That(approaching.Throttle, Is.Zero);
 
-            // The start straight is flat, so nothing ahead of it asks for brakes.
-            AiControls straight = follower.Step(At(line, 40f, 20f), line, Step);
+            var straightLine = new StraightLine();
+            AiControls straight = follower.Step(At(straightLine, 40f, 20f), straightLine, Step);
             Assert.That(straight.Throttle, Is.GreaterThan(0.3f),
                 "The car should be on the throttle down a straight.");
             Assert.That(straight.Brake, Is.Zero);
         }
 
         [Test]
+        public void TheOpponentBrakesWithoutPullingTheHandbrake()
+        {
+            var line = new KinkedLine();
+            var follower = new RacingLineFollower(AiConfig.Default);
+
+            AiControls braking = follower.Step(At(line, 60f, 45f), line, Step);
+            Assert.That(braking.Brake, Is.GreaterThan(0.2f),
+                "The opponent should be braking for the corner ahead.");
+            Assert.That(braking.Handbrake, Is.False,
+                "Opponents never pull the handbrake, even while braking hard.");
+
+            // No point on the line and no speed may ask for it, so an opponent
+            // cannot start a drift of its own.
+            var scout = new RacingLineFollower(AiConfig.Default);
+            foreach (float speed in new[] { 10f, 30f, 50f })
+            {
+                for (float distance = 0f; distance < line.Length; distance += 10f)
+                {
+                    AiControls controls = scout.Step(At(line, distance, speed), line, Step);
+                    Assert.That(controls.Handbrake, Is.False,
+                        $"The opponent pulled the handbrake at {distance:0}m and {speed:0} m/s.");
+                }
+            }
+        }
+
+        [Test]
         public void PaceOffsetsGiveTheFieldDifferentSpeeds()
         {
-            RacingLine line = CreateLine();
+            // A straight, so the pace offset is not confused with a corner that
+            // happens to be within the braking scan.
+            var line = new StraightLine();
             AiConfig slowConfig = AiConfig.Default;
             slowConfig.Pace = 0.92f;
             AiConfig fastConfig = AiConfig.Default;
@@ -203,7 +243,7 @@ namespace Unbounded.Tests.EditMode
         [Test]
         public void CatchUpOnlyAppliesWhenThePlayerIsFarAheadAndNeverPastTheCar()
         {
-            RacingLine line = CreateLine();
+            var line = new StraightLine();
             var follower = new RacingLineFollower(AiConfig.Default);
 
             Assert.That(follower.EffectivePace(0f), Is.EqualTo(AiConfig.Default.Pace).Within(0.0001f),
@@ -242,12 +282,25 @@ namespace Unbounded.Tests.EditMode
             float furthestFromLine = 0f;
             int stalledSteps = 0;
             float longestStall = 0f;
+            int lockedSteps = 0;
+            int lockRun = 0;
+            int longestLock = 0;
+            float lockedAt = 0f;
             int steps = 0;
 
             const int maxSteps = 50 * 240;
             for (; steps < maxSteps && progress < line.Length * 3f; steps++)
             {
                 Drive(follower, model, line, ref position, ref rotation, ref motion);
+
+                bool locked = model.IsFrontLocked || model.IsRearLocked;
+                lockedSteps = locked ? lockedSteps + 1 : lockedSteps;
+                if (locked)
+                {
+                    lockedAt = lockedSteps == 1 ? line.Project(position) : lockedAt;
+                }
+                lockRun = locked ? lockRun + 1 : 0;
+                longestLock = Mathf.Max(longestLock, lockRun);
 
                 float distance = line.Project(position);
                 float advance = distance - previous;
@@ -284,6 +337,9 @@ namespace Unbounded.Tests.EditMode
                 $"The opponent wandered {furthestFromLine:0.0}m off the Racing line instead of following it.");
             Assert.That(longestStall, Is.LessThan(2f),
                 $"The opponent sat still for {longestStall:0.0} seconds.");
+            Assert.That(lockedSteps, Is.Zero,
+                $"The opponent locked an axle for {lockedSteps} steps in {longestLock} consecutive " +
+                $"steps, first at {lockedAt:0}m along the line.");
             Assert.That(seconds, Is.LessThan(180f),
                 $"Three laps took {seconds:0} seconds, which is too slow for a Race.");
         }

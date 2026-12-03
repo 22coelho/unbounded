@@ -309,6 +309,120 @@ namespace Unbounded.Tests.PlayMode
                 $"An opponent left the Road and the Kerb (reached {furthest:0.0}m from the Centreline).");
         }
 
+        /// <summary>
+        /// Lets the field race a full three-Lap Race in the built scene. The
+        /// opponents share the player's handling model, so braking that is too
+        /// greedy would lock an axle or run a car off the Road here, not only in
+        /// the pure model. The player is parked off the circuit so a lapped car
+        /// cannot meet it on the start straight.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator TheOpponentsCompleteThreeLapsWithoutLockingOrLeavingTheRoad()
+        {
+            float previousTimeScale = Time.timeScale;
+            Time.timeScale = 6f;
+
+            try
+            {
+                yield return LoadMainScene(keepOpponents: true);
+
+                TrackRoot track = FindTrack();
+                RaceController race = Object.FindAnyObjectByType<RaceController>();
+                LapProgressTracker player = Object.FindAnyObjectByType<LapProgressTracker>();
+                AiDriver[] field = Object.FindObjectsByType<AiDriver>();
+
+                Assert.That(race, Is.Not.Null);
+                Assert.That(player, Is.Not.Null);
+                Assert.That(field.Length, Is.EqualTo(RaceGrid.OpponentCount));
+
+                // Take the player out of the Race: a parked car on the Grid
+                // would be in the way when the field comes back round.
+                foreach (PlayerInputReader reader in Object.FindObjectsByType<PlayerInputReader>())
+                {
+                    reader.enabled = false;
+                }
+
+                player.enabled = false;
+                var playerBody = player.GetComponent<Rigidbody>();
+                Pose start = track.SamplePose(0f);
+                playerBody.isKinematic = true;
+                playerBody.position = start.position +
+                                      start.rotation * Vector3.right * 80f + Vector3.up * 0.5f;
+                Physics.SyncTransforms();
+
+                float startDeadline = Time.unscaledTime + 15f;
+                while (race.Race.Phase == RacePhase.Countdown && Time.unscaledTime < startDeadline)
+                {
+                    yield return null;
+                }
+
+                Assert.That(race.Race.Phase, Is.EqualTo(RacePhase.Racing),
+                    "The Countdown must release the field on its own.");
+
+                int lockedSteps = 0;
+                int lockRun = 0;
+                int longestLock = 0;
+                float lockedLateral = 0f;
+                float maxLateral = 0f;
+                float raceSeconds = 0f;
+                bool allFinished = false;
+                float deadline = Time.unscaledTime + 60f;
+
+                while (!allFinished && Time.unscaledTime < deadline)
+                {
+                    yield return new WaitForFixedUpdate();
+                    raceSeconds += Time.fixedDeltaTime;
+
+                    allFinished = true;
+                    foreach (AiDriver opponent in field)
+                    {
+                        bool locked = opponent.Car.IsFrontLocked || opponent.Car.IsRearLocked;
+                        if (locked)
+                        {
+                            lockedSteps++;
+                            lockedLateral = Mathf.Max(lockedLateral,
+                                Mathf.Abs(track.Project(opponent.transform.position).LateralOffset));
+                        }
+
+                        lockRun = locked ? lockRun + 1 : 0;
+                        longestLock = Mathf.Max(longestLock, lockRun);
+
+                        maxLateral = Mathf.Max(maxLateral,
+                            Mathf.Abs(track.Project(opponent.transform.position).LateralOffset));
+
+                        if (opponent.LapsCompleted < race.Race.TotalLaps)
+                        {
+                            allFinished = false;
+                        }
+                    }
+                }
+
+                float raceDistance = track.Path.Length * race.Race.TotalLaps;
+                float averageSpeed = raceDistance / Mathf.Max(1f, raceSeconds);
+
+                Assert.That(allFinished, Is.True,
+                    $"The field did not finish {race.Race.TotalLaps} Laps in {raceSeconds:0} seconds; " +
+                    $"the slowest opponent had done {field.Min(o => o.LapsCompleted)}.");
+                Assert.That(lockedSteps, Is.Zero,
+                    $"An opponent locked an axle for {lockedSteps} steps ({longestLock} in a row), " +
+                    $"the first at {lockedLateral:0.0}m from the Centreline.");
+                Assert.That(maxLateral, Is.LessThan(track.Shape.HalfWidth),
+                    $"An opponent left the Road and reached {maxLateral:0.0}m from the Centreline.");
+
+                // The field's pace before this ticket averaged 23.1 m/s over the
+                // same three Laps. Keep within a few percent so catch-up and the
+                // Race balance do not change.
+                const float preChangeAverageSpeed = 23.1f;
+                Assert.That(averageSpeed,
+                    Is.EqualTo(preChangeAverageSpeed).Within(preChangeAverageSpeed * 0.03f),
+                    $"The field averaged {averageSpeed:0.0} m/s, away from the pre-change pace.");
+            }
+            finally
+            {
+                Time.timeScale = previousTimeScale;
+            }
+        }
+
         [UnityTest]
         public IEnumerator CarDrivesAndSteersWithTheChaseCameraBehind()
         {
@@ -1497,7 +1611,7 @@ namespace Unbounded.Tests.PlayMode
             finally
             {
                 race.SetPaused(false);
-                Time.timeScale = 1f;
+                Time.timeScale = 6f;
             }
         }
 

@@ -19,7 +19,7 @@ namespace Unbounded.Tests.EditMode
 
         /// <summary>A car sitting on the line at a distance, with a given speed and tank.</summary>
         private static AiSituation At(
-            RacingLine line,
+            IRacingLine line,
             float distance,
             float speed,
             float nitroCharge,
@@ -164,7 +164,11 @@ namespace Unbounded.Tests.EditMode
             RacingLine line = CreateLine();
             var follower = new RacingLineFollower(AiConfig.Default);
 
-            AiControls straight = follower.Step(At(line, 40f, 55f, 1f), line, Step);
+            // A straight with no corner in the braking scan, so Nitro is judged
+            // on the straight and not on the corner it ends in.
+            var straightLine = new StraightLine();
+            AiControls straight = follower.Step(
+                At(straightLine, 40f, 55f, 1f), straightLine, Step);
             Assert.That(straight.Nitro, Is.True,
                 "An opponent on a straight with a full tank should use it.");
             Assert.That(straight.Throttle, Is.GreaterThan(0f));

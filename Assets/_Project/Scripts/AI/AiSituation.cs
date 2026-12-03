@@ -21,6 +21,13 @@ namespace Unbounded.AI
         /// <summary>How far the player is ahead of this car along the Track; negative when behind.</summary>
         public float PlayerProgressAhead;
 
+        /// <summary>
+        /// Angle between the car's heading and its travel, in degrees. The
+        /// follower reads it to tell when the tyres are already busy turning or
+        /// sliding and little grip is left for the brake.
+        /// </summary>
+        public float SlipAngleDegrees;
+
         /// <summary>Nitro left in the car's tank, from 0 to 1.</summary>
         public float NitroCharge;
 

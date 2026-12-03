@@ -155,6 +155,7 @@ namespace Unbounded.App
                     Position = _body.position,
                     Forward = _body.rotation * Vector3.forward,
                     ForwardSpeed = localVelocity.z,
+                    SlipAngleDegrees = _car.SlipAngleDegrees,
                     PlayerProgressAhead = _player != null ? _player.Progress - _progress : 0f,
                     NitroCharge = _car.NitroCharge,
                     NitroLockedOut = _car.IsNitroLockedOut

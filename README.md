@@ -206,7 +206,9 @@ cars by laps completed, then checkpoints passed, then distance along the Track,
 and update live. Restart resets the state object and repositions every car on
 the Grid without reloading the scene. The AI uses the same handling model and
 collision rules as the player, and catch-up is a small pace boost that applies
-only when the player is far ahead. It never teleports a car.
+only when the player is far ahead. It never teleports a car. The follower brakes
+for curvature before turn-in and never pulls the handbrake, so an opponent
+spends the same grip budget without locking an axle.
 
 The chase camera is a Cinemachine rig: a rotation composer points the lens
 through the corners, a damped third-person follow holds the distance, and

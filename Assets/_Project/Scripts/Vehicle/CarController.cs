@@ -49,6 +49,12 @@ namespace Unbounded.Vehicle
         /// <summary>Whether the model reports a drift: enough slip at enough speed.</summary>
         public bool IsDrifting => _model != null && _model.IsDrifting;
 
+        /// <summary>Whether the front axle is locked, so it is sliding rather than steering.</summary>
+        public bool IsFrontLocked => _model != null && _model.IsFrontLocked;
+
+        /// <summary>Whether the rear axle is locked, so the car is rotating rather than gripping.</summary>
+        public bool IsRearLocked => _model != null && _model.IsRearLocked;
+
         /// <summary>Fills the Nitro tank, for a restarted Race or a car put back on its Grid slot.</summary>
         public void ResetNitro()
         {
