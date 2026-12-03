@@ -8,6 +8,7 @@
         "Unbounded.AI",
         "Unbounded.Race",
         "Unbounded.UI",
+        "Unity.Cinemachine",
         "Unity.InputSystem"
     ],
     "includePlatforms": [],

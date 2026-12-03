@@ -211,7 +211,10 @@ only when the player is far ahead. It never teleports a car.
 The chase camera is a Cinemachine rig: a rotation composer points the lens
 through the corners, a damped third-person follow holds the distance, and
 obstacle avoidance pulls the camera in rather than letting a Barrier block the
-view. The HUD, countdown, pause, finish screen, and settings are UGUI. Engine
+view. A small Cinemachine extension reads the car's slip angle and speed, rolls
+the lens into a drift and widens the field of view with speed, so the car's
+angle reads without the camera seeming to be sideways. The HUD, countdown,
+pause, finish screen, and settings are UGUI. Engine
 pitch follows speed and throttle, tyre screech follows lateral slip, and impacts
 are one-shots scaled by closing speed; all audio is synthesised and diegetic.
 

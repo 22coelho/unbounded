@@ -72,6 +72,13 @@ namespace Unbounded.Tests.PlayMode
             Physics.SyncTransforms();
         }
 
+        /// <summary>Puts a body on a pose and gives it forward speed, ready for a slide.</summary>
+        private static void LaunchAt(Rigidbody body, Pose pose, float speed)
+        {
+            Teleport(body, pose.position + Vector3.up * 0.1f, pose.rotation);
+            body.linearVelocity = pose.rotation * Vector3.forward * speed;
+        }
+
         private static TrackRoot FindTrack()
         {
             TrackRoot track = Object.FindAnyObjectByType<TrackRoot>();
@@ -394,6 +401,166 @@ namespace Unbounded.Tests.PlayMode
             }
         }
 
+        /// <summary>
+        /// The built chase rig has to make a drift legible: the lens leans into
+        /// the slip angle while the camera stays level in normal cornering, and
+        /// speed widens the field of view. This drives the real scene because it
+        /// is the wiring, not the pure feedback, that this test is buying.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ChaseCameraLeansIntoADriftAndWidensWithSpeed()
+        {
+            yield return LoadMainScene();
+
+            TrackRoot track = FindTrack();
+            CarController car = Object.FindAnyObjectByType<CarController>();
+            Camera camera = Camera.main;
+            ChaseCameraFeedbackRig feedback = Object.FindAnyObjectByType<ChaseCameraFeedbackRig>();
+            Assert.That(car, Is.Not.Null, "The Main scene must contain a drivable car.");
+            Assert.That(camera, Is.Not.Null);
+            Assert.That(feedback, Is.Not.Null, "The chase rig must carry the drift feedback.");
+
+            DisablePlayerInput();
+            Rigidbody body = car.GetComponent<Rigidbody>();
+
+            // Let the camera settle at rest before reading the base lens.
+            for (int i = 0; i < 30; i++)
+            {
+                yield return null;
+            }
+
+            float restFieldOfView = camera.fieldOfView;
+            Assert.That(restFieldOfView,
+                Is.EqualTo(ChaseCameraFeedback.DefaultFieldOfView).Within(0.5f),
+                "The lens must sit at the chase camera's base angle at rest.");
+            Assert.That(Mathf.Abs(CameraRoll(camera)), Is.LessThan(0.5f),
+                "The camera must be level when the car is not drifting.");
+
+            // A straight run at speed widens the lens but must not lean it.
+            Pose straight = track.SamplePose(20f);
+            Teleport(body, straight.position + Vector3.up * 0.1f, straight.rotation);
+            car.SetInput(new HandlingInput { Throttle = 1f });
+            for (int i = 0; i < 100; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            yield return null;
+
+            Assert.That(body.linearVelocity.magnitude, Is.GreaterThan(12f),
+                "The test failed to get the car up to speed.");
+            Assert.That(camera.fieldOfView, Is.GreaterThan(restFieldOfView + 2f),
+                "The lens must widen with speed.");
+            Assert.That(Mathf.Abs(CameraRoll(camera)), Is.LessThan(0.5f),
+                "Speed alone must not lean the camera.");
+
+            // Normal cornering below the drift threshold must also stay level.
+            float corneringSlip = 0f;
+            car.SetInput(new HandlingInput { Throttle = 0.4f, Steer = 0.3f });
+            for (int i = 0; i < 30; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                yield return null;
+
+                corneringSlip = Mathf.Max(corneringSlip, Mathf.Abs(car.SlipAngleDegrees));
+                Assert.That(Mathf.Abs(CameraRoll(camera)), Is.LessThan(0.5f),
+                    "Normal cornering must not lean the camera.");
+            }
+
+            Assert.That(corneringSlip, Is.LessThan(HandlingConfig.Default.DriftSlipAngle),
+                "The cornering check must stay below the drift threshold.");
+
+            // Provoke a handbrake drift on the straightest stretch, as the
+            // handling test does, and watch the camera while the car slides.
+            Pose approach = track.SamplePose(StraightestDistance(track.Path) - 20f);
+            LaunchAt(body, approach, 20f);
+            yield return new WaitForFixedUpdate();
+            yield return null;
+
+            float peakSlip = 0f;
+            float peakLean = 0f;
+            float peakRoll = 0f;
+            float slipAtPeakLean = 0f;
+            float leanAtPeakLean = 0f;
+            float rollAtPeakLean = 0f;
+            var provoke = new HandlingInput
+            {
+                Steer = 1f,
+                Throttle = 0.4f,
+                Handbrake = true
+            };
+
+            for (int i = 0; i < 25; i++)
+            {
+                car.SetInput(provoke);
+                yield return new WaitForFixedUpdate();
+                yield return null;
+
+                float slip = car.SlipAngleDegrees;
+                float lean = feedback.LeanAngle;
+                float roll = CameraRoll(camera);
+
+                peakSlip = Mathf.Max(peakSlip, Mathf.Abs(slip));
+                peakRoll = Mathf.Max(peakRoll, Mathf.Abs(roll));
+
+                if (Mathf.Abs(lean) > peakLean)
+                {
+                    peakLean = Mathf.Abs(lean);
+                    slipAtPeakLean = slip;
+                    leanAtPeakLean = lean;
+                    rollAtPeakLean = roll;
+                }
+            }
+
+            Assert.That(peakSlip, Is.GreaterThan(HandlingConfig.Default.DriftSlipAngle),
+                "The test failed to put the car into a drift.");
+            Assert.That(peakLean, Is.GreaterThan(1f),
+                "The camera feedback must lean during a drift.");
+            Assert.That(peakRoll, Is.GreaterThan(0.5f),
+                "The built camera must actually roll, not just the feedback value.");
+            Assert.That(Mathf.Sign(leanAtPeakLean), Is.EqualTo(Mathf.Sign(slipAtPeakLean)),
+                "The lens must lean in the direction of the slip, not against it.");
+            Assert.That(Mathf.Sign(rollAtPeakLean), Is.EqualTo(Mathf.Sign(slipAtPeakLean)),
+                "The built camera must roll into the slide, not out of it.");
+            Assert.That(camera.fieldOfView, Is.GreaterThan(restFieldOfView + 1f),
+                "The lens must still be wide while the car is sliding at speed.");
+
+            // Releasing the handbrake returns grip. The camera must level out.
+            car.SetInput(new HandlingInput { Throttle = 0.4f });
+            for (int i = 0; i < 60; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                yield return null;
+            }
+
+            Assert.That(Mathf.Abs(car.SlipAngleDegrees),
+                Is.LessThan(HandlingConfig.Default.DriftSlipAngle),
+                "The car must recover from the drift before the camera is checked.");
+            Assert.That(feedback.LeanAngle, Is.EqualTo(0f).Within(0.5f),
+                "The lean must be zero once the car is no longer drifting.");
+            Assert.That(Mathf.Abs(CameraRoll(camera)), Is.LessThan(0.5f),
+                "The built camera must return level with the car.");
+
+            // Stop the car and let the lens settle back to its base angle.
+            car.SetInput(default);
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            yield return new WaitForFixedUpdate();
+
+            Assert.That(body.linearVelocity.magnitude, Is.LessThan(0.5f),
+                "The test failed to bring the car to rest.");
+
+            float settleDeadline = Time.unscaledTime + 4f;
+            while (camera.fieldOfView > restFieldOfView + 0.25f &&
+                   Time.unscaledTime < settleDeadline)
+            {
+                yield return null;
+            }
+
+            Assert.That(camera.fieldOfView, Is.EqualTo(restFieldOfView).Within(0.5f),
+                "The lens must return to its base angle at rest.");
+        }
+
         [UnityTest]
         public IEnumerator BarrierStopsTheCarWithoutSwallowingOrTrappingIt()
         {
@@ -657,6 +824,43 @@ namespace Unbounded.Tests.PlayMode
             }
         }
 
+        /// <summary>The distance along the Track with the least curvature, for a clean slide.</summary>
+        private static float StraightestDistance(TrackPath path)
+        {
+            float straightest = 0f;
+            float flattest = float.MaxValue;
+            for (float distance = 0f; distance < path.Length; distance += 2f)
+            {
+                const float probe = 6f;
+                Vector3 before = path.SampleDirection(distance - probe);
+                Vector3 after = path.SampleDirection(distance + probe);
+                float angle = Mathf.Atan2(
+                    Vector3.Dot(Vector3.Cross(before, after), Vector3.up),
+                    Vector3.Dot(before, after));
+                float curvature = Mathf.Abs(angle) / (probe * 2f);
+                if (curvature < flattest)
+                {
+                    flattest = curvature;
+                    straightest = distance;
+                }
+            }
+
+            return straightest;
+        }
+
+        /// <summary>Roll of the camera around its own view axis, in degrees.</summary>
+        private static float CameraRoll(Camera camera)
+        {
+            Vector3 right = camera.transform.right;
+            Vector3 flatRight = Vector3.ProjectOnPlane(right, Vector3.up);
+            if (flatRight.sqrMagnitude < 0.0001f)
+            {
+                return 0f;
+            }
+
+            return Vector3.SignedAngle(flatRight, right, camera.transform.forward);
+        }
+
         /// <summary>How far behind the car the camera is, along the car's forward axis.</summary>
         private static float CameraBehind(CarController car) =>
             -Vector3.Dot(Camera.main.transform.position - car.transform.position,
@@ -865,28 +1069,8 @@ namespace Unbounded.Tests.PlayMode
                 // turning the car while the test waits for the slide to end,
                 // so a later wall could be mistaken for grip that never came
                 // back.
-                float straight = 0f;
-                float flattest = float.MaxValue;
-                for (float distance = 0f; distance < path.Length; distance += 2f)
-                {
-                    const float probe = 6f;
-                    Vector3 before = path.SampleDirection(distance - probe);
-                    Vector3 after = path.SampleDirection(distance + probe);
-                    float angle = Mathf.Atan2(
-                        Vector3.Dot(Vector3.Cross(before, after), Vector3.up),
-                        Vector3.Dot(before, after));
-                    float curvature = Mathf.Abs(angle) / (probe * 2f);
-                    if (curvature < flattest)
-                    {
-                        flattest = curvature;
-                        straight = distance;
-                    }
-                }
-
-                Pose approach = track.SamplePose(straight - 20f);
-                Teleport(body, approach.position + Vector3.up * 0.1f, approach.rotation);
-
-                body.linearVelocity = approach.rotation * Vector3.forward * 20f;
+                Pose approach = track.SamplePose(StraightestDistance(path) - 20f);
+                LaunchAt(body, approach, 20f);
                 yield return new WaitForFixedUpdate();
 
                 float peakSlip = 0f;

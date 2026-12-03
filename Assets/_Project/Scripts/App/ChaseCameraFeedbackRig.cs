@@ -1,0 +1,81 @@
+using Unbounded.Vehicle;
+using Unity.Cinemachine;
+using UnityEngine;
+
+namespace Unbounded.App
+{
+    /// <summary>
+    /// Feeds the car's slip angle and speed into <see cref="ChaseCameraFeedback"/>
+    /// and applies the result at the end of the Cinemachine pipeline: a roll
+    /// into a drift and a wider lens with speed. The camera reads the car
+    /// directly, so no handling detail has to leave the Vehicle assembly.
+    ///
+    /// This is a Cinemachine extension rather than a late transform tweak: the
+    /// roll is part of the final camera state, so the brain and any blend see
+    /// it and nothing fights over the camera's rotation after the update.
+    /// </summary>
+    [AddComponentMenu("Unbounded/Chase Camera Feedback")]
+    public sealed class ChaseCameraFeedbackRig : CinemachineExtension
+    {
+        [SerializeField] private ChaseCameraFeedback.Settings _settings = ChaseCameraFeedback.Settings.Default;
+        [SerializeField] private CarController _car;
+
+        private ChaseCameraFeedback _feedback;
+        private Rigidbody _body;
+
+        /// <summary>The roll currently applied to the lens, for tests and tuning.</summary>
+        public float LeanAngle => _feedback?.LeanAngle ?? 0f;
+
+        /// <summary>Wires the player car whose slip and speed the camera reads.</summary>
+        public void Configure(CarController car)
+        {
+            _car = car;
+            _body = car != null ? car.GetComponent<Rigidbody>() : null;
+
+            // The camera counts a drift exactly when the car does. Seeding the
+            // thresholds from the car's own config stops the two definitions
+            // drifting apart if the handling is retuned.
+            if (car != null)
+            {
+                _settings.LeanStartSlipAngle = car.Config.DriftSlipAngle;
+                _settings.LeanMinSpeed = car.Config.DriftMinSpeed;
+            }
+
+            _feedback = new ChaseCameraFeedback(_settings);
+        }
+
+        protected override void Awake()
+        {
+            base.Awake();
+            Configure(_car);
+        }
+
+        protected override void PostPipelineStageCallback(
+            CinemachineVirtualCameraBase vcam,
+            CinemachineCore.Stage stage,
+            ref CameraState state,
+            float deltaTime)
+        {
+            if (stage != CinemachineCore.Stage.Finalize)
+            {
+                return;
+            }
+
+            if (_body == null && _car != null)
+            {
+                _body = _car.GetComponent<Rigidbody>();
+            }
+
+            if (_feedback == null)
+            {
+                _feedback = new ChaseCameraFeedback(_settings);
+            }
+
+            float speed = _body != null ? _body.linearVelocity.magnitude : 0f;
+            _feedback.Step(_car != null ? _car.SlipAngleDegrees : 0f, speed, deltaTime);
+
+            state.Lens.Dutch = _feedback.LeanAngle;
+            state.Lens.FieldOfView = _feedback.FieldOfView;
+        }
+    }
+}

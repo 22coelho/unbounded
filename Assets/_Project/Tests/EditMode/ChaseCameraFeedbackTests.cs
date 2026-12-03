@@ -1,0 +1,164 @@
+using System;
+using NUnit.Framework;
+using Unbounded.App;
+
+namespace Unbounded.Tests.EditMode
+{
+    /// <summary>
+    /// The chase camera's drift feedback is pure, so its feel is tested here
+    /// without a scene. The camera reads only a slip angle and a speed.
+    /// </summary>
+    public sealed class ChaseCameraFeedbackTests
+    {
+        private const float Step = 1f / 60f;
+
+        private static ChaseCameraFeedback Feedback() =>
+            new ChaseCameraFeedback(ChaseCameraFeedback.Settings.Default);
+
+        [Test]
+        public void NormalCorneringLeavesTheCameraLevel()
+        {
+            ChaseCameraFeedback feedback = Feedback();
+
+            for (int i = 0; i < 120; i++)
+            {
+                feedback.Step(8f, 30f, Step);
+            }
+
+            Assert.That(feedback.LeanAngle, Is.EqualTo(0f).Within(0.01f),
+                "A slip below the drift threshold must leave the camera exactly level.");
+        }
+
+        [Test]
+        public void SpeedAloneNeverLeansTheCamera()
+        {
+            ChaseCameraFeedback feedback = Feedback();
+
+            for (int i = 0; i < 120; i++)
+            {
+                feedback.Step(0f, 60f, Step);
+            }
+
+            Assert.That(feedback.LeanAngle, Is.EqualTo(0f).Within(0.01f));
+        }
+
+        [Test]
+        public void DriftLeansTheCameraAndItEasesBackWhenTheDriftEnds()
+        {
+            ChaseCameraFeedback feedback = Feedback();
+
+            for (int i = 0; i < 120; i++)
+            {
+                feedback.Step(35f, 30f, Step);
+            }
+
+            float leaned = feedback.LeanAngle;
+            Assert.That(Math.Abs(leaned), Is.GreaterThan(4f),
+                "A drift should roll the camera enough to read.");
+
+            for (int i = 0; i < 120; i++)
+            {
+                feedback.Step(2f, 30f, Step);
+            }
+
+            Assert.That(Math.Abs(feedback.LeanAngle), Is.LessThan(0.1f),
+                "The camera must level out once the car stops drifting.");
+        }
+
+        [Test]
+        public void LeanIsDampedRatherThanFollowingOneSlipSample()
+        {
+            ChaseCameraFeedback feedback = Feedback();
+
+            feedback.Step(35f, 30f, Step);
+            float firstFrame = feedback.LeanAngle;
+
+            for (int i = 0; i < 120; i++)
+            {
+                feedback.Step(35f, 30f, Step);
+            }
+
+            Assert.That(firstFrame, Is.GreaterThan(0f),
+                "The lean should start moving on the first drifting frame.");
+            Assert.That(firstFrame, Is.LessThan(Math.Abs(feedback.LeanAngle) * 0.5f),
+                "Damping must stop the camera snapping to a single sample.");
+        }
+
+        [Test]
+        public void LeanNeedsSpeedAsWellAsSlip()
+        {
+            ChaseCameraFeedback feedback = Feedback();
+
+            for (int i = 0; i < 120; i++)
+            {
+                feedback.Step(40f, 5f, Step);
+            }
+
+            Assert.That(feedback.LeanAngle, Is.EqualTo(0f).Within(0.01f),
+                "A nearly stopped car must not lean the camera.");
+        }
+
+        [Test]
+        public void LeanFollowsTheSlipDirection()
+        {
+            ChaseCameraFeedback right = Feedback();
+            ChaseCameraFeedback left = Feedback();
+
+            for (int i = 0; i < 120; i++)
+            {
+                right.Step(35f, 30f, Step);
+                left.Step(-35f, 30f, Step);
+            }
+
+            Assert.That(right.LeanAngle, Is.GreaterThan(4f));
+            Assert.That(left.LeanAngle, Is.LessThan(-4f));
+            Assert.That(right.LeanAngle, Is.EqualTo(-left.LeanAngle).Within(0.01f),
+                "The two sides of a drift must read symmetrically.");
+        }
+
+        [Test]
+        public void FieldOfViewWidensWithSpeedAndReturnsAtRest()
+        {
+            ChaseCameraFeedback feedback = Feedback();
+            float baseFieldOfView = ChaseCameraFeedback.Settings.Default.BaseFieldOfView;
+
+            for (int i = 0; i < 120; i++)
+            {
+                feedback.Step(0f, 0f, Step);
+            }
+
+            Assert.That(feedback.FieldOfView, Is.EqualTo(baseFieldOfView).Within(0.01f),
+                "The lens must sit at its base angle when the car is at rest.");
+
+            for (int i = 0; i < 180; i++)
+            {
+                feedback.Step(0f, 60f, Step);
+            }
+
+            Assert.That(feedback.FieldOfView, Is.GreaterThan(baseFieldOfView + 10f),
+                "Speed must widen the lens enough to feel.");
+
+            for (int i = 0; i < 300; i++)
+            {
+                feedback.Step(0f, 0f, Step);
+            }
+
+            Assert.That(feedback.FieldOfView, Is.EqualTo(baseFieldOfView).Within(0.1f),
+                "The lens must return to its base angle at rest.");
+        }
+
+        [Test]
+        public void FieldOfViewIsDamped()
+        {
+            ChaseCameraFeedback feedback = Feedback();
+            float baseFieldOfView = ChaseCameraFeedback.Settings.Default.BaseFieldOfView;
+
+            feedback.Step(0f, 60f, Step);
+
+            Assert.That(feedback.FieldOfView, Is.GreaterThan(baseFieldOfView),
+                "The lens should start opening on the first fast frame.");
+            Assert.That(feedback.FieldOfView, Is.LessThan(baseFieldOfView + 7f),
+                "A single frame must not snap the lens to its widest.");
+        }
+    }
+}

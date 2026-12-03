@@ -77,7 +77,7 @@ namespace Unbounded.Editor
                 actions,
                 frictionless,
                 track);
-            CreateChaseCamera(car.transform);
+            CreateChaseCamera(car.GetComponent<CarController>());
 
             var lapProgress = car.GetComponent<LapProgressTracker>();
             var input = car.GetComponent<PlayerInputReader>();
@@ -980,8 +980,9 @@ namespace Unbounded.Editor
             return source;
         }
 
-        private static void CreateChaseCamera(Transform target)
+        private static void CreateChaseCamera(CarController car)
         {
+            Transform target = car.transform;
             Camera camera = Camera.main;
             if (camera == null)
             {
@@ -1000,7 +1001,7 @@ namespace Unbounded.Editor
                 brain.UpdateMethod = CinemachineBrain.UpdateMethods.SmartUpdate;
             }
 
-            camera.fieldOfView = 62f;
+            camera.fieldOfView = ChaseCameraFeedback.DefaultFieldOfView;
             camera.nearClipPlane = 0.25f;
             camera.farClipPlane = 900f;
             camera.allowHDR = true;
@@ -1019,7 +1020,7 @@ namespace Unbounded.Editor
                 TrackingTarget = target,
                 LookAtTarget = target
             };
-            virtualCamera.Lens.FieldOfView = 62f;
+            virtualCamera.Lens.FieldOfView = ChaseCameraFeedback.DefaultFieldOfView;
             virtualCamera.Priority = 10;
 
             // The body keeps its distance; the composer is what actually points
@@ -1046,6 +1047,13 @@ namespace Unbounded.Editor
                 DampingIntoCollision = 0.05f,
                 DampingFromCollision = 0.35f
             };
+
+            // The drift feedback reads the car's slip angle and speed and writes
+            // the final lens state: a roll into the slide and a wider view with
+            // speed.
+            var feedback = cameraObjectRoot.AddComponent<ChaseCameraFeedbackRig>();
+            feedback.Configure(car);
+            EditorUtility.SetDirty(feedback);
         }
 
         private static RaceHud CreateHud(LapProgressTracker lapProgress, CarController car)
