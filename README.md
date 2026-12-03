@@ -141,11 +141,15 @@ therefore the yaw the car actually produces.
 
 **Grip budget and lockup.** Turning and braking spend one budget per axle,
 drawn as an ellipse so the rear can carry the engine without the car gaining
-lateral grip. A demand above the budget locks the axle: its lateral force
-collapses to a per-axle floor over `LockAttackSeconds` and eases back over
-`LockReleaseSeconds`. The front floor (0.35) is taller than the rear (0.15), so
-an over-braked front plows and an over-braked rear rotates. The engine is capped
-below the rear budget, so throttle can hold a slide but cannot start one.
+lateral grip. The budget is shared both ways: braking leaves less grip for
+turning, and a tyre already turning at its limit has little left to brake with.
+A demand above the budget locks the axle: its lateral force collapses to a
+per-axle floor over `LockAttackSeconds` and eases back over `LockReleaseSeconds`.
+The front floor (0.35) is taller than the rear (0.15), so an over-braked front
+plows and an over-braked rear rotates. `BrakeBias` decides which axle runs out
+first. This is trail braking: a tap mid-corner can lock the rear and start a
+drift, while the same tap in a straight line only slows the car. The engine is
+capped below the rear budget, so throttle can hold a slide but cannot start one.
 
 **Drift.** There is no drift phase. The rear axle's grip is the only state, and
 the car is drifting when its slip angle passes `DriftSlipAngle` (12°) above

@@ -60,7 +60,7 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
-        public void BrakeTapMidCornerRotatesTheCar()
+        public void BrakeTapMidCornerLocksTheRearAndRotatesTheCar()
         {
             var motion = new VehicleMotion { ForwardSpeed = 30f, LateralSpeed = -4f, YawRate = 0.5f };
             var steer = new HandlingInput { Steer = 0.52f };
@@ -72,17 +72,101 @@ namespace Unbounded.Tests.EditMode
             HandlingForces coast = StepFrozen(coasting, motion, steer, 0.3f);
             HandlingForces braked = StepFrozen(braking, motion, trailBrake, 0.3f);
 
-            Assert.That(braking.IsFrontLocked, Is.False, "The default bias must not lock the front at a normal brake pressure.");
-            Assert.That(braking.IsRearLocked, Is.False, "A trail brake must not lock the rear outright; it spends its grip.");
+            Assert.That(braking.IsRearLocked, Is.True,
+                "The rear is already spending its budget on the corner, so the tap must tip it into a lock.");
             Assert.That(braked.YawAcceleration, Is.GreaterThan(coast.YawAcceleration + 0.3f),
                 "A mid-corner brake tap must rotate the car, not just slow it.");
+            Assert.That(MathF.Abs(braked.RearLateralForce),
+                Is.LessThan(MathF.Abs(coast.RearLateralForce)),
+                "A locked rear must lose lateral grip rather than keep holding the corner.");
+        }
+
+        [Test]
+        public void BrakeBiasSplitsTheBrakeForceBetweenTheAxles()
+        {
+            HandlingConfig frontBiased = HandlingConfig.Default;
+            frontBiased.BrakeBias = 1f;
+            HandlingConfig rearBiased = HandlingConfig.Default;
+            rearBiased.BrakeBias = 0f;
+
+            var motion = new VehicleMotion { ForwardSpeed = 30f };
+            var brake = new HandlingInput { Brake = 1f };
+            var front = new ArcadeHandlingModel(frontBiased);
+            var rear = new ArcadeHandlingModel(rearBiased);
+
+            StepFrozen(front, motion, brake, 0.2f);
+            StepFrozen(rear, motion, brake, 0.2f);
+
+            Assert.That(front.IsFrontLocked, Is.True);
+            Assert.That(front.IsRearLocked, Is.False);
+            Assert.That(rear.IsFrontLocked, Is.False);
+            Assert.That(rear.IsRearLocked, Is.True);
+        }
+
+        [Test]
+        public void ATrailBrakeTapStartsADriftAndGripRecovers()
+        {
+            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var motion = new VehicleMotion { ForwardSpeed = 28f };
+            var cornering = new HandlingInput { Steer = 0.55f, Throttle = 0.55f };
+            var tap = new HandlingInput { Steer = 0.55f, Brake = 1f };
+            var recovery = new HandlingInput { Steer = 0.55f, Throttle = 0.4f };
+
+            for (int i = 0; i < 50; i++)
+            {
+                StepAndIntegrate(model, ref motion, cornering);
+            }
+
+            Assert.That(model.IsDrifting, Is.False, "The car should be gripping before the tap.");
+
+            bool locked = false;
+            for (int i = 0; i < 20; i++)
+            {
+                StepAndIntegrate(model, ref motion, tap);
+                locked |= model.IsRearLocked;
+            }
+
+            float peakSlip = 0f;
+            for (int i = 0; i < 150; i++)
+            {
+                StepAndIntegrate(model, ref motion, recovery);
+                peakSlip = MathF.Max(peakSlip, MathF.Abs(model.SlipAngleDegrees));
+            }
+
+            Assert.That(locked, Is.True, "A tap while the rear is turning must lock it.");
+            Assert.That(peakSlip, Is.GreaterThan(HandlingConfig.Default.DriftSlipAngle),
+                "The tap must start a drift, not merely slow the car.");
+            Assert.That(MathF.Abs(model.SlipAngleDegrees),
+                Is.LessThan(HandlingConfig.Default.DriftSlipAngle),
+                "Releasing the brake and easing off must let the rear grip again.");
+            Assert.That(model.IsDrifting, Is.False);
+        }
+
+        [Test]
+        public void BrakeToReverseKeepsItsThresholdAndCap()
+        {
+            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var motion = new VehicleMotion { ForwardSpeed = 0.4f };
+
+            for (int i = 0; i < 300; i++)
+            {
+                StepAndIntegrate(model, ref motion, new HandlingInput { Brake = 1f });
+            }
+
+            Assert.That(model.IsFrontLocked, Is.False);
+            Assert.That(model.IsRearLocked, Is.False);
+            Assert.That(motion.ForwardSpeed, Is.LessThan(-1f),
+                "Holding brake below BrakeToReverseSpeed must still reverse the car.");
+            Assert.That(motion.ForwardSpeed,
+                Is.GreaterThanOrEqualTo(-HandlingConfig.Default.MaxReverseSpeed - 0.01f),
+                "Reverse must stay capped by MaxReverseSpeed.");
         }
 
         [Test]
         public void HardBrakeInAStraightLineDoesNotLockTheRear()
         {
             var model = new ArcadeHandlingModel(HandlingConfig.Default);
-            var motion = new VehicleMotion { ForwardSpeed = 30f };
+            var motion = new VehicleMotion { ForwardSpeed = 60f };
 
             HandlingForces forces = StepFrozen(model, motion, new HandlingInput { Brake = 1f }, 0.4f);
 
@@ -95,15 +179,18 @@ namespace Unbounded.Tests.EditMode
         public void ALockedFrontUndersteersInsteadOfSpinning()
         {
             HandlingConfig config = HandlingConfig.Default;
-            config.FrontLongitudinalGrip = 6000f;
+            config.BrakeBias = 0.75f;
 
             var model = new ArcadeHandlingModel(config);
-            var motion = new VehicleMotion { ForwardSpeed = 30f, LateralSpeed = -2f, YawRate = 0.5f };
+            var motion = new VehicleMotion { ForwardSpeed = 30f, LateralSpeed = -1f, YawRate = 0.2f };
             var steeringAndBraking = new HandlingInput { Steer = 0.52f, Brake = 1f };
 
             HandlingForces forces = StepFrozen(model, motion, steeringAndBraking, 0.3f);
 
-            Assert.That(model.IsFrontLocked, Is.True);
+            Assert.That(model.IsFrontLocked, Is.True,
+                "A front-biased brake must exceed the front's remaining budget.");
+            Assert.That(model.IsRearLocked, Is.False,
+                "The rear should still grip, so the front lock is what dominates.");
             Assert.That(forces.YawAcceleration, Is.LessThan(0f),
                 "A locked front must plow: steering right cannot out-rotate the rear.");
         }

@@ -125,14 +125,53 @@ namespace Unbounded.Vehicle
                              speed >= _config.HandbrakeMinSpeed;
             float handbrakeForce = handbrake ? _config.HandbrakeForce : 0f;
 
+            // What each axle's slip angle is asking for sideways, before any
+            // budget clamps it. This is also how much turning has already spent
+            // of the axle's one grip budget.
+            float frontSlip = 0f;
+            float rearSlip = 0f;
+            float frontLateralDemand = 0f;
+            float rearLateralDemand = 0f;
+
+            if (speed >= _config.GripEngageSpeed)
+            {
+                float inverseSpeed = 1f / MathF.Max(speed, 0.0001f);
+                float steerSign = forwardSpeed < 0f ? -1f : 1f;
+
+                frontSlip = Clamp(
+                    motion.LateralSpeed * inverseSpeed +
+                    motion.YawRate * _config.FrontAxleDistance * inverseSpeed -
+                    _steeringAngle * Deg2Rad * steerSign,
+                    -MaxAxleSlip, MaxAxleSlip);
+                rearSlip = Clamp(
+                    motion.LateralSpeed * inverseSpeed -
+                    motion.YawRate * _config.RearAxleDistance * inverseSpeed,
+                    -MaxAxleSlip, MaxAxleSlip);
+
+                frontLateralDemand = -_config.FrontCorneringStiffness * frontSlip * grip;
+                rearLateralDemand = -_config.RearCorneringStiffness * rearSlip * grip;
+            }
+
             float frontLongCapacity = MathF.Max(1f, _config.FrontLongitudinalGrip * grip);
             float rearLongCapacity = MathF.Max(1f, _config.RearLongitudinalGrip * grip);
             float frontUtilisation = MathF.Abs(frontDemand) / frontLongCapacity;
             float rearUtilisation =
                 (MathF.Abs(rearDemand) + handbrakeForce) / rearLongCapacity;
 
-            _frontLocked = frontUtilisation > 1f;
-            _rearLocked = rearUtilisation > 1f;
+            // Turning and braking share one budget. A tyre already spending it
+            // sideways has little left to brake with, which is what makes the
+            // same tap lock mid-corner and merely slow the car in a straight
+            // line. Only a brake or the handbrake can lock: drive is capped
+            // below the rear budget and must never start a slide.
+            float frontBrakeCapacity = BrakingCapacity(
+                frontLongCapacity, frontLateralDemand, _config.FrontLateralGrip * grip);
+            float rearBrakeCapacity = BrakingCapacity(
+                rearLongCapacity, rearLateralDemand, _config.RearLateralGrip * grip);
+            float frontBrakeDemand = frontDemand < 0f ? -frontDemand : 0f;
+            float rearBrakeDemand = (rearDemand < 0f ? -rearDemand : 0f) + handbrakeForce;
+
+            _frontLocked = frontBrakeDemand > frontBrakeCapacity;
+            _rearLocked = rearBrakeDemand > rearBrakeCapacity;
             _frontLockBlend = AdvanceBlend(_frontLocked, _frontLockBlend,
                 _config.LockAttackSeconds, _config.LockReleaseSeconds, dt);
             _rearLockBlend = AdvanceBlend(_rearLocked, _rearLockBlend,
@@ -162,25 +201,10 @@ namespace Unbounded.Vehicle
 
             if (speed >= _config.GripEngageSpeed)
             {
-                float inverseSpeed = 1f / MathF.Max(speed, 0.0001f);
-                float steerSign = forwardSpeed < 0f ? -1f : 1f;
-
-                float frontSlip = Clamp(
-                    motion.LateralSpeed * inverseSpeed +
-                    motion.YawRate * _config.FrontAxleDistance * inverseSpeed -
-                    _steeringAngle * Deg2Rad * steerSign,
-                    -MaxAxleSlip, MaxAxleSlip);
-                float rearSlip = Clamp(
-                    motion.LateralSpeed * inverseSpeed -
-                    motion.YawRate * _config.RearAxleDistance * inverseSpeed,
-                    -MaxAxleSlip, MaxAxleSlip);
-
                 frontLateral = Clamp(
-                    -_config.FrontCorneringStiffness * frontSlip * grip,
-                    -frontCapacity, frontCapacity);
+                    frontLateralDemand, -frontCapacity, frontCapacity);
                 rearLateral = Clamp(
-                    -_config.RearCorneringStiffness * rearSlip * grip,
-                    -rearCapacity, rearCapacity);
+                    rearLateralDemand, -rearCapacity, rearCapacity);
 
                 tyreYawAcceleration = (frontLateral * _config.FrontAxleDistance -
                                        rearLateral * _config.RearAxleDistance) /
@@ -281,6 +305,23 @@ namespace Unbounded.Vehicle
             }
 
             return 0f;
+        }
+
+        /// <summary>
+        /// Longitudinal grip left for braking after the axle's lateral request,
+        /// on the same ellipse as <see cref="LateralCapacity"/>. At the
+        /// cornering limit no budget remains, so any brake application locks
+        /// the axle; in a straight line the whole budget is available.
+        /// </summary>
+        private static float BrakingCapacity(
+            float longitudinalCapacity,
+            float lateralDemand,
+            float lateralCapacity)
+        {
+            float lateralShare = Clamp01(
+                MathF.Abs(lateralDemand) / MathF.Max(1f, lateralCapacity));
+            return longitudinalCapacity * MathF.Sqrt(
+                MathF.Max(0f, 1f - lateralShare * lateralShare));
         }
 
         /// <summary>

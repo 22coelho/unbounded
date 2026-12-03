@@ -1560,8 +1560,10 @@ namespace Unbounded.Tests.PlayMode
 
         /// <summary>
         /// A simple centreline follower: steam toward a point ahead, and slow
-        /// down for whatever the road does beyond it. It is dumb, but a lap it
-        /// completes is a lap the Track allows.
+        /// down for whatever the road does beyond it. Its cornering budget
+        /// leaves headroom in the grip budget, so a brake and a steer together
+        /// do not lock the rear and turn the lap into a drift. It is dumb, but
+        /// a lap it completes is a lap the Track allows.
         /// </summary>
         private static HandlingInput Autopilot(TrackRoot track, CarController car, float distance)
         {
@@ -1581,7 +1583,7 @@ namespace Unbounded.Tests.PlayMode
             Vector3 near = path.SampleDirection(distance + 6f);
             Vector3 far = path.SampleDirection(distance + 24f);
             float curvature = Vector3.Angle(near, far) * Mathf.Deg2Rad / 18f;
-            float corneringSpeed = Mathf.Sqrt(9f / Mathf.Max(curvature, 0.0001f));
+            float corneringSpeed = Mathf.Sqrt(7f / Mathf.Max(curvature, 0.0001f));
             float targetSpeed = Mathf.Min(corneringSpeed, 45f);
 
             float error = targetSpeed - speed;
