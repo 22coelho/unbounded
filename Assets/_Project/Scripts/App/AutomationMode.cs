@@ -137,6 +137,11 @@ namespace Unbounded.App
 
             if (_captureClip)
             {
+                // The autopilot never drifts deliberately, so the clip gets one
+                // scripted handbrake pull at the hairpin. It is a capture
+                // harness, not an opponent: the field still never drifts.
+                CaptureDriftDirector director = car.gameObject.AddComponent<CaptureDriftDirector>();
+                director.Configure(track, car);
                 StartCoroutine(CaptureClip());
             }
         }

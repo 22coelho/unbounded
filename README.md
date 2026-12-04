@@ -4,7 +4,7 @@ A single-player arcade circuit racer built in Unity 6 and C#.
 Developed solely with the intention of making a simple car racing game, with no financial purposes.
 
 [Watch the 60-second gameplay clip](docs/media/gameplay.mp4), captured from the
-macOS build.
+macOS build. The handbrake drift is at 0:34.
 
 ## Running the game
 
@@ -86,7 +86,7 @@ Unattended runs of a built player read these flags, defined in
 | `-autopilot` | drive the player's car with the AI racing line |
 | `-fpsLog` | log frame-time averages every ten seconds and at exit |
 | `-sessionMinutes N` | quit after N minutes, so a soak ends by itself |
-| `-captureClip` | write a numbered JPEG sequence at a fixed 30 fps |
+| `-captureClip` | write a numbered JPEG sequence at a fixed 30 fps, with one scripted handbrake drift at the hairpin |
 | `-capturePath DIR` | where the sequence goes |
 | `-captureSeconds N` | clip length in seconds (default 60) |
 
@@ -157,6 +157,19 @@ the car is drifting when its slip angle passes `DriftSlipAngle` (12°) above
 full and a guard rotates the nose back toward its travel, so a full-lock slide
 straightens instead of spinning. The handbrake is the same rule with the rear
 demand pushed above the rear budget.
+
+**Drift pace.** A drift is a decision, not decoration. `DriftPaceTests` drives
+the actual `TrackPath` with the pure model and the same driver twice: once
+gripping, once pulling the handbrake for a quarter of a second at the entry and
+holding a slide with throttle and counter-steer (20° in the hairpin and the
+tight sweeper, 10° in the longer one). Through the hairpin, a 19-metre turn, the
+drift takes 2.84 s against 3.04 s gripping. Through the fast sweepers the same
+pull takes 1.22 s against 1.02 s, and 2.46 s against 2.16 s, because the slide
+scrubs speed the corner did not need to lose. Every run stays on the Road; the
+drifts peak at 23°, 52°, and 28°, and the grip runs never pass the 12° drift
+threshold. The 60-second `./verify.sh capture` clip shows a handbrake pull at
+the same hairpin from the chase camera, so the car's angle and the camera's lean
+are readable together.
 
 **Steering feel.** The stick is shaped by `SteeringCurve` before it reaches the
 model. Steering sensitivity is the exponent of that curve, not a physics
