@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""ticket -- resolve a ticket reference and report its state.
+
+Tickets live at .scratch/<feature>/issues/NN-<slug>.md, so a bare number is
+ambiguous across features. This turns whatever the user typed into one path.
+
+    Tools/ticket 6
+    Tools/ticket drift-and-brake/02
+    Tools/ticket drift-and-brake/02-brake-bias-and-trail-braking.md
+    Tools/ticket --status drift-and-brake/03
+    Tools/ticket --audit
+
+Exits 0 on a unique match, 2 when a reference is ambiguous or missing.
+"""
+
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRATCH = ROOT / ".scratch"
+ISSUES = sorted(SCRATCH.glob("*/issues/*.md"))
+STATUS_RE = re.compile(r"^\s*(?:\*\*)?Status:(?:\*\*)?\s*(.+?)\s*$", re.MULTILINE)
+CHECKED_RE = re.compile(r"^- \[x\]", re.MULTILINE)
+OPEN_RE = re.compile(r"^- \[ \]", re.MULTILINE)
+
+
+def read_ticket(path):
+    text = path.read_text(encoding="utf-8")
+    status = STATUS_RE.search(text)
+    return text, (status.group(1).strip() if status else "unknown")
+
+
+def git(*args):
+    try:
+        return subprocess.check_output(
+            ["git", "-C", str(ROOT), *args],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except subprocess.CalledProcessError:
+        return ""
+
+
+def parse_ref(ref):
+    """Return ("path", path) or ("ref", feature, target)."""
+    ref = ref.strip()
+    ref = re.sub(r"^(?:@|ticket\s+|#)", "", ref, flags=re.IGNORECASE).strip()
+
+    for base in (ROOT, SCRATCH):
+        candidate = base / ref
+        if candidate.is_file():
+            return ("path", candidate.resolve())
+
+    if ref.startswith(".scratch/"):
+        ref = ref[len(".scratch/") :]
+    if ref.endswith(".md"):
+        ref = ref[:-3]
+
+    if "/issues/" in ref:
+        feature, target = ref.split("/issues/", 1)
+        return ("ref", feature, target)
+    if "/" in ref:
+        feature, target = ref.split("/", 1)
+        return ("ref", feature, target)
+    return ("ref", None, ref)
+
+
+def find(ref):
+    kind, *rest = parse_ref(ref)
+    if kind == "path":
+        return [rest[0]]
+
+    feature, target = rest
+    hits = []
+    for path in ISSUES:
+        relative = path.relative_to(SCRATCH)
+        path_feature = relative.parts[0]
+        name = path.stem
+        if feature and feature != path_feature:
+            continue
+        if target.isdigit():
+            prefix = name.split("-", 1)[0]
+            if prefix.isdigit() and int(prefix) == int(target):
+                hits.append(path)
+        elif target in (path.name, name) or target in name:
+            hits.append(path)
+    return sorted(set(hits))
+
+
+def read_stamp():
+    path = ROOT / "Logs" / "verify" / "stamp"
+    data = {}
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                data[key] = value
+    return data
+
+
+def report(path):
+    text, status = read_ticket(path)
+    checked = len(CHECKED_RE.findall(text))
+    open_items = len(OPEN_RE.findall(text))
+
+    print(path.relative_to(ROOT))
+    print(f"  status:    {status}")
+    print(f"  checklist: {checked} done, {open_items} open")
+
+    stamp = read_stamp()
+    head = git("rev-parse", "HEAD")
+    dirty = bool(git("status", "--porcelain", "--untracked-files=no"))
+    if not stamp:
+        print("  verify:    no stamp (run ./verify.sh)")
+    else:
+        commit_ok = stamp.get("commit") == head
+        stamp_clean = stamp.get("tree") == "clean"
+        now_clean = not dirty
+        if commit_ok and stamp_clean and now_clean:
+            state = "valid for HEAD"
+        elif commit_ok and not stamp_clean and not now_clean:
+            state = "ran on a dirty tree; commit matches HEAD"
+        elif not commit_ok:
+            state = "STALE (commit differs from HEAD)"
+        else:
+            state = "STALE (tree changed since the run)"
+        print(
+            "  verify:    "
+            f"{state} -- commit {stamp.get('commit', '?')[:12]}, "
+            f"editmode {stamp.get('editmode', 'not run')}, "
+            f"playmode {stamp.get('playmode', 'not run')}"
+        )
+
+    if status != "resolved" and checked and not open_items:
+        print(
+            "  note:      every box is ticked; verify and resolve, or record the "
+            "human check"
+        )
+
+
+def audit():
+    for path in ISSUES:
+        text, status = read_ticket(path)
+        checked = len(CHECKED_RE.findall(text))
+        open_items = len(OPEN_RE.findall(text))
+        flag = ""
+        if status != "resolved" and checked and not open_items:
+            flag = "  <- all boxes ticked; verify and resolve, or record the human check"
+        print(
+            f"{path.relative_to(ROOT)}  [{status}]  "
+            f"{checked} done, {open_items} open{flag}"
+        )
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+
+    if args[0] == "--audit":
+        audit()
+        return 0
+
+    status_mode = args[0] == "--status"
+    if status_mode:
+        args = args[1:]
+    if not args:
+        print("ticket: missing reference", file=sys.stderr)
+        return 2
+
+    ref = " ".join(args)
+    hits = find(ref)
+    if not hits:
+        print(f"ticket: no ticket matches {ref!r}", file=sys.stderr)
+        return 2
+    if len(hits) > 1:
+        print(f"ticket: {ref!r} is ambiguous; candidates:", file=sys.stderr)
+        for path in hits:
+            print(f"  {path.relative_to(ROOT)}", file=sys.stderr)
+        return 2
+
+    if status_mode:
+        report(hits[0])
+    else:
+        print(hits[0].relative_to(ROOT))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

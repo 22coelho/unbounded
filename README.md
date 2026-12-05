@@ -65,8 +65,16 @@ ignored by git.
 ./verify.sh scene      # rebuild the generated scene only
 ./verify.sh tests      # both suites only
 ./verify.sh editmode   # fast suite; the pre-push hook runs this
+./verify.sh playmode   # the suite that drives the circuit
 ./verify.sh capture    # record a clip from the built macOS player
+./verify.sh status     # is the last run still valid for HEAD?
 ```
+
+A green run writes `Logs/verify/stamp` with the commit, the working-tree state,
+the timestamp, and each suite's result. `./verify.sh status` compares that stamp
+with `HEAD`, so you can trust a recent run instead of re-reading the logs. The
+suite commands also refuse to start while the Unity editor has the project open:
+close the editor, or use `status` to inspect the last run.
 
 The pre-push hook runs the EditMode suite. The scene build and PlayMode suite
 stay manual: the builder rewrites the generated scene, and PlayMode takes
