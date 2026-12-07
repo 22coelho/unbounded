@@ -21,6 +21,9 @@ namespace Unbounded.App
     /// -autopilot        drive the player's car with the AI racing line
     /// -fpsLog           log frame-time averages every ten seconds and at exit
     /// -sessionMinutes N quit after N minutes, so a soak run ends by itself
+    ///
+    /// Unattended runs are silenced: these play out on someone's desktop while
+    /// they work, and the synthesised engine and tyre noise is pure distraction.
     /// </summary>
     [DefaultExecutionOrder(-500)]
     public sealed class AutomationMode : MonoBehaviour
@@ -192,6 +195,13 @@ namespace Unbounded.App
                     Finish();
                 }
             }
+        }
+
+        private void LateUpdate()
+        {
+            // Keep the run silent. RaceController writes AudioListener.volume
+            // from the saved master volume, so re-assert zero after it.
+            AudioListener.volume = 0f;
         }
 
         private void RestartRace()
