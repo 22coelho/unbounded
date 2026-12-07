@@ -12,7 +12,7 @@ namespace Unbounded.Track
     {
         private const float RoadUvScale = 8f;
         private const float KerbUvScale = 4f;
-        private const float BarrierUvScale = 4f;
+        private const float BarrierUvScale = 8f;
         private const float StartLineLength = 1.5f;
 
         private readonly struct ProfilePoint

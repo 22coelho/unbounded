@@ -25,6 +25,9 @@ namespace Unbounded.UI
         [SerializeField] private Text _countdownText;
         [SerializeField] private Text _timerText;
         [SerializeField] private Text _bestLapText;
+        [SerializeField] private Text _speedValueText;
+        [SerializeField] private Text _speedUnitText;
+        [SerializeField] private Text _hintText;
         [SerializeField] private GameObject _finishScreen;
         [SerializeField] private Text _finishSummaryText;
         [SerializeField] private GameObject _pauseScreen;
@@ -34,9 +37,18 @@ namespace Unbounded.UI
         [SerializeField] private Image _nitroFillImage;
         [SerializeField] private Text _nitroLabel;
         [SerializeField] private MonoBehaviour _nitroSource;
+        [SerializeField] private MonoBehaviour _speedSource;
+        [SerializeField] private Image[] _startLights = new Image[0];
+
+        private const float PositionFlashSeconds = 0.65f;
+        private static readonly Color PositionFlashColor = new Color(1f, 0.86f, 0.32f);
+        private static readonly Color StartLightOffColor = new Color(0.07f, 0.07f, 0.08f, 0.72f);
+        private static readonly Color StartLightRedColor = new Color(1f, 0.09f, 0.06f);
+        private static readonly Color StartLightGreenColor = new Color(0.16f, 1f, 0.3f);
 
         private IRaceReadout _readout;
         private INitroReadout _nitro;
+        private ISpeedReadout _speed;
         private int _shownLap = -1;
         private int _shownTotal = -1;
         private int _shownPosition = -1;
@@ -44,10 +56,32 @@ namespace Unbounded.UI
         private int _shownWrongWay = -1;
         private int _shownTime = -1;
         private int _shownNitro = -1;
+        private int _shownSpeed = -1;
         private int _shownBestLap = -2;
+        private int _shownLights = -1;
+        private bool _shownLightsGreen;
+        private bool _lightsVisible;
+        private bool _hintVisible;
+        private float _positionFlash;
         private string _shownCountdown;
         private string _shownPause;
+        private string _shownHint;
         private bool _finishShown;
+
+        /// <summary>Whether the start lights are on screen, for tests.</summary>
+        public bool StartLightsVisible => _lightsVisible;
+
+        /// <summary>How many start lights are lit, for tests.</summary>
+        public int StartLightsLit => _shownLights;
+
+        /// <summary>Whether the start lights are green rather than red, for tests.</summary>
+        public bool StartLightsGreen => _shownLightsGreen;
+
+        /// <summary>Whether the position label is currently flashing, for tests.</summary>
+        public bool PositionFlashActive => _positionFlash > 0f;
+
+        /// <summary>The speed the speedometer is showing, in km/h, for tests.</summary>
+        public int SpeedKilometresPerHour { get; private set; }
 
         /// <summary>Wires the permanent HUD labels when the scene is built from the editor.</summary>
         public void Configure(Text lapText, Text positionText, Text wrongWayText)
@@ -69,6 +103,32 @@ namespace Unbounded.UI
             _nitro = nitroSource as INitroReadout;
             _shownNitro = -1;
             RefreshNitro();
+        }
+
+        /// <summary>Wires the speedometer when the scene is built from the editor.</summary>
+        public void ConfigureSpeed(Text value, Text unit, MonoBehaviour speedSource)
+        {
+            _speedValueText = value;
+            _speedUnitText = unit;
+            _speedSource = speedSource;
+            _speed = speedSource as ISpeedReadout;
+            _shownSpeed = -1;
+            RefreshSpeed();
+        }
+
+        /// <summary>Wires the five start lights when the scene is built from the editor.</summary>
+        public void ConfigureStartLights(Image[] lights)
+        {
+            _startLights = lights ?? new Image[0];
+            _shownLights = -1;
+            HideStartLights();
+        }
+
+        /// <summary>Wires the one-time control hint when the scene is built from the editor.</summary>
+        public void ConfigureHint(Text hint)
+        {
+            _hintText = hint;
+            HideHint();
         }
 
         /// <summary>Wires the Race flow labels and overlays when the scene is built from the editor.</summary>
@@ -145,6 +205,89 @@ namespace Unbounded.UI
             }
         }
 
+        /// <summary>
+        /// Draws the start lights: a row that fills from the left in red, then
+        /// turns every lamp green for the release.
+        /// </summary>
+        public void ShowStartLights(int lit, bool green)
+        {
+            lit = Mathf.Clamp(lit, 0, _startLights.Length);
+            _lightsVisible = true;
+            _shownLights = lit;
+            _shownLightsGreen = green;
+
+            for (int i = 0; i < _startLights.Length; i++)
+            {
+                Image light = _startLights[i];
+                if (light == null)
+                {
+                    continue;
+                }
+
+                if (!light.gameObject.activeSelf)
+                {
+                    light.gameObject.SetActive(true);
+                }
+
+                light.color = i < lit
+                    ? (green ? StartLightGreenColor : StartLightRedColor)
+                    : StartLightOffColor;
+            }
+        }
+
+        /// <summary>Hides the start lights once the field is under way.</summary>
+        public void HideStartLights()
+        {
+            if (!_lightsVisible && _shownLights < 0)
+            {
+                return;
+            }
+
+            _lightsVisible = false;
+            _shownLights = -1;
+            _shownLightsGreen = false;
+
+            foreach (Image light in _startLights)
+            {
+                if (light != null && light.gameObject.activeSelf)
+                {
+                    light.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        /// <summary>Shows the one-time control hint over the road.</summary>
+        public void ShowHint(string text)
+        {
+            if (_hintText == null)
+            {
+                return;
+            }
+
+            if (!_hintText.gameObject.activeSelf)
+            {
+                _hintText.gameObject.SetActive(true);
+            }
+
+            _hintVisible = true;
+            if (text != _shownHint)
+            {
+                _shownHint = text;
+                _hintText.text = text;
+            }
+        }
+
+        /// <summary>Hides the control hint.</summary>
+        public void HideHint()
+        {
+            _hintVisible = false;
+            _shownHint = null;
+            if (_hintText != null && _hintText.gameObject.activeSelf)
+            {
+                _hintText.gameObject.SetActive(false);
+            }
+        }
+
         /// <summary>Shows seconds since the Countdown ended, to hundredths.</summary>
         public void SetRaceTime(float seconds)
         {
@@ -176,17 +319,25 @@ namespace Unbounded.UI
                 return;
             }
 
+            bool changed = _shownPosition > 0 && position != _shownPosition;
             _shownPosition = position;
             _shownField = field;
             _positionText.text = "POS " + position + "/" + field;
+
+            if (changed)
+            {
+                _positionFlash = PositionFlashSeconds;
+                _positionText.color = PositionFlashColor;
+            }
         }
 
         /// <summary>
-        /// Shows the finish screen with the total time, the best Lap, and every
-        /// car in final order. The standings are ordered by the Race flow.
+        /// Shows the finish screen with the total time, every Lap time, the
+        /// best Lap, and every car in final order. The standings are ordered by
+        /// the Race flow.
         /// </summary>
         public void ShowFinish(float totalTime, float bestLapTime, bool hasBestLap,
-            IReadOnlyList<string> standings)
+            IReadOnlyList<float> lapTimes, bool newBest, IReadOnlyList<string> standings)
         {
             if (_finishScreen == null || _finishSummaryText == null || _finishShown)
             {
@@ -201,6 +352,29 @@ namespace Unbounded.UI
             if (hasBestLap)
             {
                 summary.Append("\nBEST LAP   ").Append(FormatTime(bestLapTime));
+            }
+
+            if (newBest)
+            {
+                summary.Append("\nNEW BEST LAP!");
+            }
+
+            if (lapTimes != null && lapTimes.Count > 0)
+            {
+                summary.Append("\n\n");
+                for (int i = 0; i < lapTimes.Count; i++)
+                {
+                    summary.Append("LAP ").Append(i + 1).Append("   ").Append(FormatTime(lapTimes[i]));
+                    if (hasBestLap && Mathf.Abs(lapTimes[i] - bestLapTime) < 0.005f)
+                    {
+                        summary.Append("   BEST");
+                    }
+
+                    if (i < lapTimes.Count - 1)
+                    {
+                        summary.Append('\n');
+                    }
+                }
             }
 
             summary.Append("\n\n");
@@ -305,11 +479,15 @@ namespace Unbounded.UI
             menu.Append('\n');
             menu.Append(Row(selection == 1, "STEERING      ", sensitivity,
                 settings.SteeringSensitivity.ToString("0.00", CultureInfo.InvariantCulture) + "x"));
+            menu.Append('\n');
+            menu.Append(selection == 2
+                ? "> RESTART RACE   PRESS R / Y"
+                : "  RESTART RACE");
             menu.Append("\n\nBEST LAP   ");
             menu.Append(hasBestLap ? FormatTime(bestLapTime) : "--:--.--");
             menu.Append("\n\n");
             menu.Append("UP / DOWN SELECT    LEFT / RIGHT ADJUST\n");
-            menu.Append("BACKSPACE / X CLEAR BEST LAP\n");
+            menu.Append("R / Y RESTART RACE    BACKSPACE / X CLEAR BEST LAP\n");
             menu.Append("ESC / START RESUME    Q / SELECT QUIT");
             return menu.ToString();
         }
@@ -330,6 +508,7 @@ namespace Unbounded.UI
         {
             _readout = _readoutSource as IRaceReadout;
             _nitro = _nitroSource as INitroReadout;
+            _speed = _speedSource as ISpeedReadout;
             if (_readout == null)
             {
                 Debug.LogWarning("The HUD has no race readout to display.", this);
@@ -339,6 +518,13 @@ namespace Unbounded.UI
 
         private void Update()
         {
+            if (_positionFlash > 0f && _positionText != null)
+            {
+                _positionFlash = Mathf.Max(0f, _positionFlash - Time.deltaTime);
+                float blend = _positionFlash / PositionFlashSeconds;
+                _positionText.color = Color.Lerp(Color.white, PositionFlashColor, blend);
+            }
+
             Refresh();
         }
 
@@ -366,6 +552,29 @@ namespace Unbounded.UI
             }
 
             RefreshNitro();
+            RefreshSpeed();
+        }
+
+        /// <summary>
+        /// Draws the speedometer in km/h. The handling model and the Track are
+        /// in metres per second, so the conversion lives here, at the display.
+        /// </summary>
+        private void RefreshSpeed()
+        {
+            if (_speed == null || _speedValueText == null)
+            {
+                return;
+            }
+
+            int kmh = Mathf.Max(0, Mathf.RoundToInt(_speed.SpeedMetresPerSecond * 3.6f));
+            if (kmh == _shownSpeed)
+            {
+                return;
+            }
+
+            _shownSpeed = kmh;
+            SpeedKilometresPerHour = kmh;
+            _speedValueText.text = kmh.ToString(CultureInfo.InvariantCulture);
         }
 
         /// <summary>

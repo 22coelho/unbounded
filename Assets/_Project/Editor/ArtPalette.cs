@@ -182,6 +182,84 @@ namespace Unbounded.Editor
         }
 
         /// <summary>
+        /// A transparent particle material. It uses URP's unlit particle shader,
+        /// so the smoke is lit by its own colour and fades with its vertex alpha
+        /// instead of picking up an opaque quad's shading.
+        /// </summary>
+        public static Material Particle(string name, Color color, Texture2D map)
+        {
+            Material material = LoadOrCreate(name);
+            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader != null && material.shader != shader)
+            {
+                material.shader = shader;
+            }
+
+            material.SetColor("_BaseColor", color);
+            material.SetTexture("_BaseMap", map);
+            SetTransparent(material);
+            return material;
+        }
+
+        /// <summary>
+        /// A transparent unlit material, for the dark strips a locked tyre leaves
+        /// on the Road. Unlit keeps the mark the same darkness under the low sun
+        /// as it is at noon.
+        /// </summary>
+        public static Material TransparentUnlit(string name, Color color)
+        {
+            Material material = LoadOrCreate(name);
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader != null && material.shader != shader)
+            {
+                material.shader = shader;
+            }
+
+            material.SetColor("_BaseColor", color);
+            SetTransparent(material);
+            return material;
+        }
+
+        private static void SetTransparent(Material material)
+        {
+            material.SetFloat("_Surface", 1f);
+            material.SetFloat("_Blend", 0f);
+            material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            material.SetFloat("_ZWrite", 0f);
+            material.SetFloat("_AlphaClip", 0f);
+            material.DisableKeyword("_ALPHATEST_ON");
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.renderQueue = (int)RenderQueue.Transparent;
+            EditorUtility.SetDirty(material);
+        }
+
+        /// <summary>A soft white disc, so a particle is a puff rather than a hard quad.</summary>
+        public static Texture2D SoftCircle(string name, int size = 96)
+        {
+            EnsureFolder(TexturesFolder);
+            string path = Path.Combine(TexturesFolder, name + ".png");
+
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            float radius = size * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f - radius) / radius;
+                    float dy = (y + 0.5f - radius) / radius;
+                    float distance = Mathf.Sqrt(dx * dx + dy * dy);
+                    float alpha = Mathf.Clamp01(1f - distance);
+                    alpha *= alpha;
+                    texture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+                }
+            }
+
+            texture.Apply();
+            return Save(texture, path, TextureWrapMode.Clamp);
+        }
+
+        /// <summary>
         /// The Road, Grass, and sky are imported photographs rather than
         /// generated textures, so their import settings are part of the look:
         /// big enough to hold up at speed, repeating where the Track tiles them,
@@ -240,7 +318,7 @@ namespace Unbounded.Editor
         }
 
         /// <summary>Stripes that run around the Track, which is how a Kerb reads at speed.</summary>
-        public static Texture2D Stripes(string name, Color stripe, Color body, int count)
+        public static Texture2D Stripes(string name, Color stripe, Color body, int count, bool mipmaps = true)
         {
             EnsureFolder(TexturesFolder);
             string path = Path.Combine(TexturesFolder, name + ".png");
@@ -257,7 +335,7 @@ namespace Unbounded.Editor
             }
 
             texture.Apply();
-            return Save(texture, path);
+            return Save(texture, path, mipmaps: mipmaps);
         }
 
         /// <summary>The start/finish line: two rows of squares across the Road.</summary>
@@ -440,7 +518,11 @@ namespace Unbounded.Editor
             return material;
         }
 
-        private static Texture2D Save(Texture2D texture, string path, TextureWrapMode wrap = TextureWrapMode.Repeat)
+        private static Texture2D Save(
+            Texture2D texture,
+            string path,
+            TextureWrapMode wrap = TextureWrapMode.Repeat,
+            bool mipmaps = true)
         {
             File.WriteAllBytes(path, texture.EncodeToPNG());
             Object.DestroyImmediate(texture);
@@ -449,8 +531,11 @@ namespace Unbounded.Editor
             var importer = (TextureImporter)AssetImporter.GetAtPath(path);
             importer.wrapMode = wrap;
             importer.filterMode = FilterMode.Bilinear;
-            importer.mipmapEnabled = true;
-            importer.anisoLevel = 4;
+            importer.mipmapEnabled = mipmaps;
+            // Striped surfaces are viewed almost edge-on along the Barriers and
+            // Kerbs; stronger anisotropy keeps the bands from mip-averaging to
+            // a flat pink at grazing angles.
+            importer.anisoLevel = 8;
             importer.SaveAndReimport();
 
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);

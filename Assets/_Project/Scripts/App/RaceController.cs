@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using Unbounded.Core;
 using Unbounded.Race;
 using Unbounded.UI;
@@ -17,12 +16,14 @@ namespace Unbounded.App
     public sealed class RaceController : MonoBehaviour
     {
         private const float GoDisplaySeconds = 0.8f;
-        private const int PauseRowCount = 2;
+        private const int PauseRowCount = 3;
         private const float PauseThreshold = 0.5f;
         private const float VolumeStep = 0.05f;
         private const float SensitivityStep = 0.05f;
         private const float PauseRepeatDelay = 0.35f;
         private const float PauseRepeatInterval = 0.1f;
+        private const float HintSeconds = 6f;
+        private const string ControlHint = "SPACE / B  HANDBRAKE    |    R / Y  RESET";
 
         [SerializeField] private LapProgressTracker _lapProgress;
         [SerializeField] private PlayerInputReader _input;
@@ -35,6 +36,9 @@ namespace Unbounded.App
         private RacePhase _lastPhase;
         private bool _paused;
         private float _goRemaining;
+        private float _hintRemaining;
+        private bool _hintShown;
+        private bool _bestLapImprovedThisRace;
         private RacerProgress[] _field;
         private string[] _racerNames;
         private string[] _finishOrder;
@@ -79,6 +83,8 @@ namespace Unbounded.App
             _race.Restart();
             _paused = false;
             _goRemaining = 0f;
+            _hintRemaining = 0f;
+            _bestLapImprovedThisRace = false;
             _lastPhase = _race.Phase;
             _finishOrder = null;
             Time.timeScale = 1f;
@@ -86,6 +92,7 @@ namespace Unbounded.App
 
             _lapProgress?.RestartLap();
             _input?.Car?.ResetNitro();
+            _input?.Car?.GetComponent<DriftEffects>()?.ClearMarks();
             ResetCarAudio();
             ReturnOpponentsToTheGrid();
             ApplyControls(false);
@@ -192,12 +199,22 @@ namespace Unbounded.App
             if (_lastPhase == RacePhase.Countdown && _race.Phase == RacePhase.Racing)
             {
                 _goRemaining = GoDisplaySeconds;
+                if (!_hintShown)
+                {
+                    _hintRemaining = HintSeconds;
+                    _hintShown = true;
+                }
             }
 
             _lastPhase = _race.Phase;
             if (_goRemaining > 0f)
             {
                 _goRemaining = Mathf.Max(0f, _goRemaining - Time.deltaTime);
+            }
+
+            if (_hintRemaining > 0f)
+            {
+                _hintRemaining = Mathf.Max(0f, _hintRemaining - Time.deltaTime);
             }
 
             // The same button resets to the Track while racing and restarts the
@@ -226,6 +243,7 @@ namespace Unbounded.App
             // faster Lap replaces the stored record and is written out at once.
             if (_race.LastLapTime > 0f && _bestLap.TryRecord(_race.LastLapTime))
             {
+                _bestLapImprovedThisRace = true;
                 PlayerSettingsStore.SaveBestLap(_bestLap.Time);
             }
         }
@@ -289,6 +307,8 @@ namespace Unbounded.App
             _lastPhase = _race.Phase;
             _paused = false;
             _goRemaining = 0f;
+            _hintRemaining = 0f;
+            _bestLapImprovedThisRace = false;
             _finishOrder = null;
 
             BuildRacerField();
@@ -423,16 +443,29 @@ namespace Unbounded.App
 
             if (_race.Phase == RacePhase.Countdown)
             {
-                int seconds = Mathf.Max(1, Mathf.CeilToInt(_race.CountdownRemaining));
-                _hud.ShowCountdown(seconds.ToString(CultureInfo.InvariantCulture));
+                _hud.HideCountdown();
+                float fraction = _race.CountdownRemaining / Mathf.Max(0.01f, _countdownSeconds);
+                int lit = Mathf.Clamp(Mathf.CeilToInt((1f - fraction) * 5f), 1, 5);
+                _hud.ShowStartLights(lit, false);
             }
             else if (_goRemaining > 0f)
             {
+                _hud.ShowStartLights(5, true);
                 _hud.ShowCountdown("GO!");
             }
             else
             {
+                _hud.HideStartLights();
                 _hud.HideCountdown();
+            }
+
+            if (_hintRemaining > 0f && _race.Phase == RacePhase.Racing && !_paused)
+            {
+                _hud.ShowHint(ControlHint);
+            }
+            else
+            {
+                _hud.HideHint();
             }
 
             _hud.SetRaceTime(_race.RaceTime);
@@ -454,7 +487,8 @@ namespace Unbounded.App
                     _finishOrder = BuildFinishOrder();
                 }
 
-                _hud.ShowFinish(_race.RaceTime, _bestLap.Time, _bestLap.HasTime, _finishOrder);
+                _hud.ShowFinish(_race.RaceTime, _bestLap.Time, _bestLap.HasTime,
+                    _race.LapTimes, _bestLapImprovedThisRace, _finishOrder);
             }
             else
             {
@@ -463,9 +497,9 @@ namespace Unbounded.App
         }
 
         /// <summary>
-        /// Moves between the two settings and nudges the selected one. The
-        /// vertical axis steps the row on each push; the horizontal axis
-        /// adjusts immediately and then repeats while held.
+        /// Moves between the two settings and the restart row, and nudges the
+        /// selected setting. The vertical axis steps the row on each push; the
+        /// horizontal axis adjusts immediately and then repeats while held.
         /// </summary>
         private void HandlePauseMenu()
         {
@@ -493,6 +527,33 @@ namespace Unbounded.App
             else
             {
                 _pauseVerticalHeld = false;
+            }
+
+            // The last row is an action, not a value: left/right or the reset
+            // button restarts the Race, and there is nothing to adjust.
+            if (_pauseRow == PauseRowCount - 1)
+            {
+                if (_input.ResetPressed)
+                {
+                    RestartRace();
+                    return;
+                }
+
+                if (Mathf.Abs(navigate.x) > PauseThreshold)
+                {
+                    if (!_pauseAxisHeld)
+                    {
+                        _pauseAxisHeld = true;
+                        RestartRace();
+                        return;
+                    }
+                }
+                else
+                {
+                    _pauseAxisHeld = false;
+                }
+
+                return;
             }
 
             if (Mathf.Abs(navigate.x) <= PauseThreshold)

@@ -157,7 +157,7 @@ run_tests() {
 run_capture() {
   local app="$ROOT/Builds/macOS/Unbounded.app/Contents/MacOS/Unbounded"
   local out="${CAPTURE_DIR:-$LOGS/capture}"
-  local seconds="${CAPTURE_SECONDS:-10}"
+  local seconds="${CAPTURE_SECONDS:-60}"
   local session=$((seconds / 60 + 2))
 
   if [ ! -x "$app" ]; then

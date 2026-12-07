@@ -27,10 +27,11 @@ namespace Unbounded.App
         private const float ReleaseDistance = 1080f;
 
         /// <summary>Long enough to break the rear loose, short enough to catch.</summary>
-        private const float PullSeconds = 0.35f;
+        private const float PullSeconds = 0.32f;
 
         private const float PullSteer = 1f;
-        private const float ApproachSpeed = 18f;
+        private const float ApproachSpeed = 17f;
+        private const float EntryInset = 4.4f;
         private const float RecoverSeconds = 1.6f;
 
         private enum Phase
@@ -92,7 +93,8 @@ namespace Unbounded.App
                     _pull = 0f;
                     _turnSign = SignedCurvature(path, distance + 8f) >= 0f ? 1f : -1f;
                     Debug.Log("[capture] Handbrake pull at " + distance.ToString("0") +
-                              "m, " + speed.ToString("0.0") + " m/s.");
+                              "m, " + speed.ToString("0.0") + " m/s, lateral " +
+                              projection.LateralOffset.ToString("0.0") + " m.");
                 }
                 else
                 {
@@ -133,7 +135,8 @@ namespace Unbounded.App
                     _phase = Phase.Done;
                     Debug.Log("[capture] Handing the car back at " + distance.ToString("0") +
                               "m, " + speed.ToString("0.0") + " m/s, slip " +
-                              _car.SlipAngleDegrees.ToString("0") + " degrees.");
+                              _car.SlipAngleDegrees.ToString("0") + " degrees, lateral " +
+                              projection.LateralOffset.ToString("0.0") + " m.");
                     return;
                 }
 
@@ -163,12 +166,19 @@ namespace Unbounded.App
         /// Builds the entry speed the drift needs. The autopilot brakes for the
         /// hairpin far earlier than a drifting car has to, so the director
         /// follows the Track itself and asks for <see cref="ApproachSpeed"/>.
+        /// It also edges onto the inside of the corner, because a handbrake
+        /// pull from the Centreline slides the car out onto the Grass.
         /// </summary>
         private void DriveApproach(TrackPath path, TrackProjection projection, float speed)
         {
             float distance = projection.Distance;
             float lookahead = Mathf.Clamp(speed * 0.55f, 8f, 24f);
-            Vector3 target = path.SamplePosition(distance + lookahead);
+            float turnSign = SignedCurvature(path, distance + 16f) >= 0f ? 1f : -1f;
+            _turnSign = turnSign;
+
+            float inset = Mathf.Min(EntryInset, _track.Shape.HalfWidth - 1.6f);
+            Vector3 target = path.SamplePosition(distance + lookahead) +
+                             path.SampleRight(distance + lookahead) * turnSign * inset;
             Vector3 toTarget = target - _body.position;
             toTarget.y = 0f;
             float desired = Heading(toTarget);

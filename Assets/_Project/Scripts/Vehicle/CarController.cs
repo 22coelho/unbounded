@@ -9,7 +9,7 @@ namespace Unbounded.Vehicle
     /// resulting forces and yaw acceleration at the axles.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
-    public sealed class CarController : MonoBehaviour, INitroReadout
+    public sealed class CarController : MonoBehaviour, INitroReadout, ISpeedReadout
     {
         [SerializeField] private HandlingConfig _config = HandlingConfig.Default;
         [SerializeField] private float _frontAxleOffset = 1.4f;
@@ -42,6 +42,10 @@ namespace Unbounded.Vehicle
         public bool IsBoosting => _model != null && _model.IsNitroActive;
 
         public bool IsNitroLockedOut => _model != null && _model.IsNitroLockedOut;
+
+        /// <summary>The Rigidbody's speed, in metres per second.</summary>
+        public float SpeedMetresPerSecond =>
+            _body != null ? _body.linearVelocity.magnitude : 0f;
 
         /// <summary>Angle between the car's heading and its travel, in degrees. Positive points right.</summary>
         public float SlipAngleDegrees => _model?.SlipAngleDegrees ?? 0f;

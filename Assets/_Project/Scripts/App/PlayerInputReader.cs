@@ -137,6 +137,7 @@ namespace Unbounded.App
             if (ResetPressed && _lapProgress != null)
             {
                 _lapProgress.ResetCar();
+                _car.GetComponent<DriftEffects>()?.ClearMarks();
             }
 
             _car.SetInput(new HandlingInput

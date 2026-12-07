@@ -117,6 +117,7 @@ frames.
 | Pause menu adjust | D-pad or left stick left/right | Left / Right or A / D |
 | Clear best lap | X / Square | Backspace |
 | Restart after the finish | Y / Triangle | R |
+| Restart from the pause menu | Y / Triangle | R |
 
 ## The handling model
 
@@ -219,6 +220,15 @@ The generated circuit is about 1.24 km per lap. The scene builder saves the
 result into `Main.unity`; nothing about the road, kerbs, barriers, or checkpoints
 is hand-placed.
 
+The circuit sits in a raised venue rather than on a flat billiard table. The
+ground inside a 48 m corridor and the paddock beside the opening straight stay
+flat, so every prop and the Road keep their authored heights; beyond that the
+ground rolls with deterministic waves and the treeline follows the terrain. The
+opening-straight grandstands carry a static-batched crowd, the corners have
+marshal huts, checkered flags, tyre stacks, and yellow/black braking boards, and
+sponsor boards run down both sides. The Track itself stays flat: elevation is an
+environment change, not a physics one.
+
 ## The race
 
 `Race/RaceState` is pure: it owns the Countdown, the clock, the three laps, and
@@ -236,10 +246,21 @@ through the corners, a damped third-person follow holds the distance, and
 obstacle avoidance pulls the camera in rather than letting a Barrier block the
 view. A small Cinemachine extension reads the car's slip angle and speed, rolls
 the lens into a drift and widens the field of view with speed, so the car's
-angle reads without the camera seeming to be sideways. The HUD, countdown,
-pause, finish screen, and settings are UGUI. Engine
-pitch follows speed and throttle, tyre screech follows lateral slip, and impacts
-are one-shots scaled by closing speed; all audio is synthesised and diegetic.
+angle reads without the camera seeming to be sideways; a collision adds a short,
+closing-speed-scaled shake. The HUD carries lap, position, race and best-lap
+times, a km/h speedometer, and a Nitro meter. The Countdown is five start lights
+that fill red and turn green, a one-time control hint appears after the first
+start, the finish screen lists every lap time and flags a new best, and a place
+change flashes the position label. The pause menu can restart the race without
+reloading the scene. Engine pitch follows speed and throttle, tyre screech
+follows lateral slip, and impacts are one-shots scaled by closing speed; all
+audio is synthesised and diegetic.
+
+The player's car also carries the drift's visual feedback: rear-axle tyre smoke
+and two world-space skid marks, both switched by the same slip and lock state
+the handling model exposes to the HUD, so the effects cannot claim a slide the
+physics is not doing. The effect clears itself on a reset or a restart instead
+of drawing a line across the map.
 
 ## Layout
 
