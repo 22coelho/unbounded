@@ -125,6 +125,8 @@ namespace Unbounded.Editor
             public Material Smoke;
             public Material Skid;
             public Material BrakeBoard;
+            public Material ArchBanner;
+            public Material[] Billboards;
             public Material CrowdSkin;
             public Material[] CrowdShirts;
         }
@@ -181,9 +183,16 @@ namespace Unbounded.Editor
                 Skid = ArtPalette.TransparentUnlit(
                     "SkidMark", new Color(0.035f, 0.035f, 0.04f, 0.6f)),
                 BrakeBoard = ArtPalette.Lit("BrakeBoard", Color.white, 0.25f, map: brakeStripes),
+                ArchBanner = ArtPalette.Lit("ArchBanner", Color.white, 0.2f, map: SignArt.Banner("ArchBanner")),
                 CrowdSkin = ArtPalette.Lit("CrowdSkin", ArtPalette.Linear(0xD8, 0xAE, 0x8E), 0.15f),
                 CrowdShirts = new Material[6]
             };
+
+            // The Kit's billboard face runs from one to two up the texture, so
+            // the map is shifted down onto it.
+            materials.Billboards = System.Array.ConvertAll(SignArt.Billboards(), design =>
+                ArtPalette.Lit(design.name, Color.white, 0.2f, map: design,
+                    tiling: Vector2.one, offset: new Vector2(0f, -1f)));
 
             Color[] shirtColours =
             {
@@ -492,14 +501,16 @@ namespace Unbounded.Editor
 
             // The gantry spans the opening straight just past the Grid, so the
             // field launches under it instead of the chase camera starting
-            // inside its frame.
+            // inside its frame. It is wide enough for both legs to stand
+            // outside the Barriers.
             Pose gantry = track.SamplePose(26f);
-            KitAssets.Spawn(KitAssets.Racing, "overhead", palette, furniture, gantry.position, gantry.rotation,
-                new Vector3(1.65f, 1.05f, 1f));
+            GameObject arch = KitAssets.Spawn(KitAssets.Racing, "overhead", palette, furniture,
+                gantry.position, gantry.rotation, new Vector3(2.35f, 1.05f, 1f));
+            AddArchBanner(arch.transform, gantry, materials);
 
             foreach (int side in new[] { -1, 1 })
             {
-                Pose flag = track.SamplePose(26f, side * (shape.BarrierOffset + 2.2f));
+                Pose flag = track.SamplePose(26f, side * (shape.BarrierOffset + 5.2f));
                 KitAssets.Spawn(KitAssets.Racing, "flagCheckers", palette, furniture, flag.position,
                     flag.rotation * Quaternion.Euler(0f, side > 0 ? 90f : -90f, 0f), 0.72f);
             }
@@ -553,12 +564,12 @@ namespace Unbounded.Editor
 
             // Billboards face the approach to the three big corners.
             float[] corners = { 205f, 470f, 745f };
+            // Never the same design as the sponsor board before or after it.
+            int[] cornerDesigns = { 3, 0, 2 };
             for (int i = 0; i < corners.Length; i++)
             {
-                int side = i % 2 == 0 ? 1 : -1;
-                Pose board = track.SamplePose(corners[i], side * (shape.EdgeOffset + 6f));
-                KitAssets.Spawn(KitAssets.Racing, "billboard", palette, furniture, board.position,
-                    board.rotation * Quaternion.Euler(0f, side > 0 ? -90f : 90f, 0f), 1f);
+                AddBillboard(track, furniture, palette, corners[i], i % 2 == 0 ? 1 : -1, 1f,
+                    materials.Billboards[cornerDesigns[i]]);
             }
 
             // A handful of pylons along the verge, where a marshal would drop
@@ -579,7 +590,7 @@ namespace Unbounded.Editor
                     fence.rotation, 1f);
             }
 
-            AddSponsorBoards(track, furniture, palette);
+            AddSponsorBoards(track, furniture, palette, materials);
             AddTyreStacks(track, furniture, materials);
             AddMarshalPosts(track, furniture, palette, materials);
             AddBrakingBoards(track, furniture, materials);
@@ -589,19 +600,75 @@ namespace Unbounded.Editor
         }
 
         /// <summary>Sponsor boards down both sides, so the barriers read as a venue.</summary>
-        private static void AddSponsorBoards(TrackRoot track, Transform parent, KitPalette palette)
+        private static void AddSponsorBoards(
+            TrackRoot track, Transform parent, KitPalette palette, Materials materials)
         {
-            TrackShape shape = track.Shape;
             float length = track.Path.Length;
             int index = 0;
 
-            for (float distance = 90f; distance < length - 20f; distance += 145f)
+            for (float distance = 101f; distance < length - 20f; distance += 145f)
             {
-                int side = index % 2 == 0 ? 1 : -1;
-                Pose board = track.SamplePose(distance, side * (shape.BarrierOffset + 4.2f));
-                KitAssets.Spawn(KitAssets.Racing, "billboard", palette, parent, board.position,
-                    board.rotation * Quaternion.Euler(0f, side > 0 ? -90f : 90f, 0f), 0.95f);
+                AddBillboard(track, parent, palette, distance, index % 2 == 0 ? 1 : -1, 0.95f,
+                    materials.Billboards[index % materials.Billboards.Length]);
                 index++;
+            }
+        }
+
+        /// <summary>
+        /// A billboard turned toward the cars coming at it, as close to the
+        /// Barrier as it can stand without any part reaching over it.
+        /// </summary>
+        private static void AddBillboard(
+            TrackRoot track, Transform parent, KitPalette palette,
+            float distance, int side, float scale, Material design)
+        {
+            const float turnToRoad = 38f;
+            const float nudge = 0.25f;
+
+            // The Kit's board faces its own back, so unturned it already faces
+            // the traffic; the turn swings it toward the near side of the Road.
+            Pose edge = track.SamplePose(distance, side * (track.Shape.BarrierOffset + 5f));
+            GameObject board = KitAssets.Spawn(KitAssets.Racing, "billboard", palette, parent,
+                edge.position, edge.rotation * Quaternion.Euler(0f, side * turnToRoad, 0f), scale);
+            for (int i = 0; i < 40 && ReachesBarrier(track, board); i++)
+            {
+                board.transform.position += edge.rotation * Vector3.right * (side * nudge);
+            }
+
+            Material blank = palette.Resolve("tankco");
+            foreach (MeshRenderer renderer in board.GetComponentsInChildren<MeshRenderer>())
+            {
+                renderer.sharedMaterials = System.Array.ConvertAll(
+                    renderer.sharedMaterials, material => material == blank ? design : material);
+            }
+        }
+
+        /// <summary>
+        /// The sign on the start arch: a dark box round the beam with the banner
+        /// on both faces, so it reads the right way round from either side.
+        /// </summary>
+        private static void AddArchBanner(Transform arch, Pose pose, Materials materials)
+        {
+            const float height = 2.3f;
+            const float depth = 1.5f;
+            var centre = new Vector3(0f, 6.15f, 0.3f);
+            var size = new Vector2(height * SignArt.BannerAspect, height);
+
+            GameObject box = CreateBox(null, "Arch Sign",
+                pose.position + pose.rotation * centre, pose.rotation,
+                new Vector3(size.x + 0.2f, size.y + 0.2f, depth), materials.TrimDark);
+            box.transform.SetParent(arch, true);
+
+            foreach (float turn in new[] { 0f, 180f })
+            {
+                Quaternion rotation = pose.rotation * Quaternion.Euler(0f, turn, 0f);
+                GameObject face = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                face.name = "Arch Banner";
+                Object.DestroyImmediate(face.GetComponent<Collider>());
+                PlacePrimitive(face, null,
+                    pose.position + pose.rotation * centre + rotation * Vector3.back * (depth * 0.5f + 0.02f),
+                    rotation, new Vector3(size.x, size.y, 1f), materials.ArchBanner);
+                face.transform.SetParent(arch, true);
             }
         }
 

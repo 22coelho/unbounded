@@ -565,6 +565,19 @@ namespace Unbounded.Editor
             return material;
         }
 
+        /// <summary>
+        /// Saves a drawn sign. It is read from a distance and at an angle, so it
+        /// keeps its mips and is compressed at high quality.
+        /// </summary>
+        public static Texture2D SaveSign(Texture2D texture, string name)
+        {
+            EnsureFolder(TexturesFolder);
+            string path = Path.Combine(TexturesFolder, name + ".png");
+            Save(texture, path, TextureWrapMode.Clamp);
+            ConfigureTexture(path, 2048, TextureWrapMode.Clamp);
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
         private static Texture2D Save(
             Texture2D texture,
             string path,
