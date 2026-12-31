@@ -756,7 +756,7 @@ namespace Unbounded.Editor
         /// <summary>
         /// The treeline and the rocks. Placement is seeded, so the same
         /// circuit comes back every build, and every sample is kept clear of the
-        /// Road, the verge, and the paddock.
+        /// Barriers, everything between them, and the paddock.
         /// </summary>
         private static void ScatterNature(TrackRoot track, Transform parent, KitPalette palette)
         {
@@ -786,7 +786,7 @@ namespace Unbounded.Editor
                 float scale = 4.2f + (float)random.NextDouble() * 4.2f;
                 Quaternion rotation = Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f);
                 string tree = trees[random.Next(trees.Length)];
-                KitAssets.Spawn(KitAssets.Nature, tree, palette, parent,
+                SpawnOutsideBarriers(track, tree, palette, parent,
                     GroundedPoint(track, pose.position.x, pose.position.z, 0.25f), rotation, scale);
                 planted++;
             }
@@ -807,7 +807,7 @@ namespace Unbounded.Editor
                 }
 
                 float scale = 8f + (float)random.NextDouble() * 5f;
-                KitAssets.Spawn(KitAssets.Nature, trees[random.Next(trees.Length)], palette, parent,
+                SpawnOutsideBarriers(track, trees[random.Next(trees.Length)], palette, parent,
                     GroundedPoint(track, point.x, point.z, 0.4f),
                     Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), scale);
             }
@@ -824,7 +824,7 @@ namespace Unbounded.Editor
 
                 Pose pose = track.SamplePose(distance, lateral);
                 float scale = 3f + (float)random.NextDouble() * 5f;
-                KitAssets.Spawn(KitAssets.Nature, rocks[random.Next(rocks.Length)], palette, parent,
+                SpawnOutsideBarriers(track, rocks[random.Next(rocks.Length)], palette, parent,
                     GroundedPoint(track, pose.position.x, pose.position.z, 0.45f),
                     Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), scale);
             }
@@ -840,11 +840,64 @@ namespace Unbounded.Editor
                 }
 
                 Pose pose = track.SamplePose(distance, lateral);
-                KitAssets.Spawn(KitAssets.Nature,
+                SpawnOutsideBarriers(track,
                     random.Next(2) == 0 ? "plant_bushLarge" : "plant_bushDetailed", palette, parent,
                     GroundedPoint(track, pose.position.x, pose.position.z, 0.2f),
                     Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), 3.5f);
             }
+        }
+
+        /// <summary>
+        /// Spawns a Nature Kit model, unless it would reach a Barrier. A point
+        /// placed well to the side of one part of the Track can land on another
+        /// part, so the finished model is measured against the whole Track. It
+        /// is removed after it is placed, so leaving one out draws the same
+        /// random numbers and every other model keeps its place.
+        /// </summary>
+        private static void SpawnOutsideBarriers(
+            TrackRoot track, string model, KitPalette palette, Transform parent,
+            Vector3 position, Quaternion rotation, float scale)
+        {
+            GameObject instance = KitAssets.Spawn(
+                KitAssets.Nature, model, palette, parent, position, rotation, scale);
+            if (ReachesBarrier(track, instance))
+            {
+                Object.DestroyImmediate(instance);
+            }
+        }
+
+        /// <summary>
+        /// Whether any part of a model's bounds is on a Barrier or inside it. The
+        /// bounds are the mesh's own, turned with the model: a world-aligned box
+        /// around a turned model is wider than the model.
+        /// </summary>
+        private static bool ReachesBarrier(TrackRoot track, GameObject instance)
+        {
+            const int steps = 4;
+            float outerFace = track.Shape.BarrierOffset + track.Shape.BarrierThickness;
+
+            foreach (MeshFilter filter in instance.GetComponentsInChildren<MeshFilter>())
+            {
+                Bounds bounds = filter.sharedMesh.bounds;
+                for (int x = 0; x <= steps; x++)
+                {
+                    for (int y = 0; y <= steps; y++)
+                    {
+                        for (int z = 0; z <= steps; z++)
+                        {
+                            Vector3 point = filter.transform.TransformPoint(bounds.min +
+                                Vector3.Scale(bounds.size, new Vector3(x, y, z) / steps));
+                            point.y = 0f;
+                            if (Mathf.Abs(track.Project(point).LateralOffset) <= outerFace)
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return false;
         }
 
         private static Vector3 GroundedPoint(TrackRoot track, float x, float z, float sink)
