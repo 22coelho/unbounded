@@ -142,6 +142,23 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
+        public void ACarBehindTheLineRanksByWhereItIsNotByTheLapItBanked()
+        {
+            var field = new[]
+            {
+                new RacerProgress(0, 4, 990f, null, 1),
+                Racer(0, 0, 2f),
+                new RacerProgress(1, 4, 950f, null, 1),
+                Racer(0, 4, 970f),
+                Racer(0, 3, 700f),
+                Racer(1, 0, 1f)
+            };
+
+            Assert.That(Standings.Order(field), Is.EqualTo(new[] { 5, 3, 2, 4, 1, 0 }),
+                "Backing over the line must cost the places on the road and nothing more.");
+        }
+
+        [Test]
         public void ADeadHeatKeepsTheFieldOrder()
         {
             var field = new[]

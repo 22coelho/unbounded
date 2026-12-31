@@ -49,6 +49,12 @@ namespace Unbounded.App
         /// <summary>Checkpoints taken in order on the current Lap.</summary>
         public int CheckpointsPassed => _lapCounter?.CheckpointsPassed ?? 0;
 
+        /// <summary>Checkpoints that count towards the car's place, also behind the line.</summary>
+        public int StandingCheckpoints => _lapCounter?.StandingCheckpoints ?? 0;
+
+        /// <summary>Times the car has backed over the line and not yet returned.</summary>
+        public int LapsBehindLine => _lapCounter?.LapsBehindLine ?? 0;
+
         /// <summary>Metres along the current Lap at the last physics step.</summary>
         public float TrackDistance => _lastTrackDistance;
 
@@ -228,6 +234,10 @@ namespace Unbounded.App
             float length = _track.Path.Length;
             _lastTrackDistance = _track.Path.WrapDistance(_gridDistance);
             _progress = _lastTrackDistance > length * 0.5f ? _lastTrackDistance - length : _lastTrackDistance;
+
+            // The Grid slot is the first sample, so a car shoved off it before
+            // it has driven a step is still seen crossing the line.
+            _lapCounter?.Advance(_lastTrackDistance);
         }
     }
 }

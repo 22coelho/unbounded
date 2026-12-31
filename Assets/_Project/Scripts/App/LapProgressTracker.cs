@@ -60,6 +60,12 @@ namespace Unbounded.App
         /// <summary>Checkpoints taken in order on the current Lap.</summary>
         public int CheckpointsPassed => _counter?.CheckpointsPassed ?? 0;
 
+        /// <summary>Checkpoints that count towards the car's place, also behind the line.</summary>
+        public int StandingCheckpoints => _counter?.StandingCheckpoints ?? 0;
+
+        /// <summary>Times the car has backed over the line and not yet returned.</summary>
+        public int LapsBehindLine => _counter?.LapsBehindLine ?? 0;
+
         /// <summary>Metres along the current Lap at the last physics step.</summary>
         public float TrackDistance { get; private set; }
 
@@ -102,7 +108,7 @@ namespace Unbounded.App
                 LapCompleted?.Invoke();
             }
 
-            Progress = Mathf.Max(Progress, LapsCompleted * _track.Path.Length + distance);
+            Progress = Mathf.Max(Progress, (LapsCompleted - LapsBehindLine) * _track.Path.Length + distance);
 
             Vector3 trackForward = _track.transform.TransformDirection(
                 _track.Path.SampleDirection(distance));

@@ -230,5 +230,59 @@ namespace Unbounded.Tests.PlayMode
             yield return CarryAll((_body, 60f));
             Assert.That(Position, Is.Not.EqualTo("POS 6/6"));
         }
+
+        [UnityTest]
+        public IEnumerator ReversingOffTheGridKeepsThePlayerLast()
+        {
+            yield return StartRace();
+            Carry(_body, 2f);
+
+            for (int i = 0; i < 3; i++)
+            {
+                yield return CarryAll((_body, -30f));
+                Assert.That(Position, Is.EqualTo("POS 6/6"), "Reversing over the line must not gain a place.");
+                yield return CarryAll((_body, 5f));
+                Assert.That(Position, Is.EqualTo("POS 6/6"));
+            }
+
+            Assert.That(_player.LapsCompleted, Is.Zero);
+            Assert.That(_player.Progress, Is.LessThan(10f), "The player has driven a few metres.");
+            Assert.That(_field.All(opponent => opponent.Progress > _player.Progress), Is.True,
+                "Catch-up must not see the player ahead.");
+        }
+
+        [UnityTest]
+        public IEnumerator BackingOverTheLineAfterALapCostsOnlyThePlacesLost()
+        {
+            yield return StartRace();
+            PickUpTheWholeField();
+            float lap = _track.Path.Length;
+
+            yield return CarryAll((_body, lap + 10f), (BodyOf(0), lap + 30f), (BodyOf(1), lap + 5f),
+                (BodyOf(2), lap - 20f), (BodyOf(3), lap - 60f), (BodyOf(4), lap - 100f));
+            Assert.That(Position, Is.EqualTo("POS 2/6"));
+            float progress = _player.Progress;
+
+            yield return CarryAll((_body, lap - 40f));
+            Assert.That(Position, Is.EqualTo("POS 4/6"), "Three cars are further round the Track.");
+            Assert.That(_player.Progress, Is.EqualTo(progress).Within(0.01f));
+            Assert.That(_player.LapsCompleted, Is.EqualTo(1), "The Lap that was driven stays banked.");
+
+            // An opponent pushed back over the line gives its place up too.
+            yield return CarryAll((_body, lap + 10f), (BodyOf(0), lap - 10f));
+            Assert.That(Position, Is.EqualTo("POS 1/6"));
+            Assert.That(_player.LapsCompleted, Is.EqualTo(1), "Crossing back must not count a Lap.");
+        }
+
+        [UnityTest]
+        public IEnumerator AnOpponentPushedOffTheGridFallsBehindThePlayer()
+        {
+            yield return StartRace();
+            PickUpTheWholeField();
+
+            yield return CarryAll((BodyOf(0), -10f));
+
+            Assert.That(Position, Is.EqualTo("POS 5/6"));
+        }
     }
 }

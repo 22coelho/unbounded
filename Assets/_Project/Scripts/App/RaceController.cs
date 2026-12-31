@@ -377,8 +377,8 @@ namespace Unbounded.App
                 return;
             }
 
-            _field[0] = ReadProgress(0, _lapProgress.LapsCompleted, _lapProgress.CheckpointsPassed,
-                _lapProgress.TrackDistance, _lapProgress.LapCompletedAt);
+            _field[0] = ReadProgress(0, _lapProgress.LapsCompleted, _lapProgress.LapsBehindLine,
+                _lapProgress.StandingCheckpoints, _lapProgress.TrackDistance, _lapProgress.LapCompletedAt);
 
             int opponents = Mathf.Min(_opponents?.Length ?? 0, _field.Length - 1);
             for (int i = 0; i < opponents; i++)
@@ -386,15 +386,15 @@ namespace Unbounded.App
                 AiDriver opponent = _opponents[i];
                 _field[i + 1] = opponent == null
                     ? default
-                    : ReadProgress(i + 1, opponent.LapsCompleted, opponent.CheckpointsPassed,
-                        opponent.TrackDistance, opponent.LapCompletedAt);
+                    : ReadProgress(i + 1, opponent.LapsCompleted, opponent.LapsBehindLine,
+                        opponent.StandingCheckpoints, opponent.TrackDistance, opponent.LapCompletedAt);
             }
 
             _playerPosition = Standings.PositionOf(_field, 0);
         }
 
-        private RacerProgress ReadProgress(int index, int laps, int checkpoints, float distance,
-            double lapCompletedAt)
+        private RacerProgress ReadProgress(int index, int laps, int lapsBehindLine, int checkpoints,
+            float distance, double lapCompletedAt)
         {
             if (laps >= _race.TotalLaps && _finishTimes[index] == null)
             {
@@ -402,7 +402,7 @@ namespace Unbounded.App
             }
 
             return new RacerProgress(Mathf.Min(laps, _race.TotalLaps), checkpoints, distance,
-                _finishTimes[index]);
+                _finishTimes[index], lapsBehindLine);
         }
 
         private string[] BuildFinishOrder()
