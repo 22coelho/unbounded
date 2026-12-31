@@ -17,12 +17,8 @@ namespace Unbounded.App
     public sealed class RaceController : MonoBehaviour
     {
         private const float GoDisplaySeconds = 0.8f;
-        private const int PauseRowCount = 3;
-        private const float PauseThreshold = 0.5f;
         private const float VolumeStep = 0.05f;
         private const float SensitivityStep = 0.05f;
-        private const float PauseRepeatDelay = 0.35f;
-        private const float PauseRepeatInterval = 0.1f;
         private const float HintSeconds = 6f;
         private const string ControlHint = "SPACE / B  HANDBRAKE    |    R / Y  RESET";
 
@@ -30,6 +26,8 @@ namespace Unbounded.App
         [SerializeField] private PlayerInputReader _input;
         [SerializeField] private RaceHud _hud;
         [SerializeField] private AiDriver[] _opponents = new AiDriver[0];
+        [SerializeField] private PlayerCarLook _look;
+        [SerializeField] private CarScreen _carScreen;
         [SerializeField] private int _totalLaps = RaceState.DefaultLaps;
         [SerializeField] private float _countdownSeconds = RaceState.DefaultCountdown;
 
@@ -67,17 +65,20 @@ namespace Unbounded.App
 
         private GameSettings _settings = GameSettings.Default;
         private BestLapRecord _bestLap = new BestLapRecord();
-        private int _pauseRow;
-        private bool _pauseAxisHeld;
-        private bool _pauseVerticalHeld;
-        private bool _pausePushSpent;
-        private float _pauseRepeat;
+        private readonly MenuCursor _pauseMenu =
+            new MenuCursor(RaceHud.PauseRows, row => row >= RaceHud.ChangeCarRow);
+
+        // The car the Race is driven in; the car screen may show another.
+        private CarChoice _car;
 
         /// <summary>The Race being run.</summary>
         public RaceState Race => _race;
 
         /// <summary>Whether the simulation is frozen on the pause screen.</summary>
         public bool IsPaused => _paused;
+
+        /// <summary>Whether the player is choosing a car. The simulation is frozen then too.</summary>
+        public bool IsChoosingCar => _carScreen != null && _carScreen.IsOpen;
 
         /// <summary>
         /// Whether best Laps and settings are written to disk. Off while the
@@ -102,6 +103,19 @@ namespace Unbounded.App
             _totalLaps = Mathf.Max(1, totalLaps);
             BuildRace();
         }
+
+        /// <summary>Wires the player's car and its screen when the scene is built from the editor.</summary>
+        public void ConfigureCar(PlayerCarLook look, CarScreen carScreen)
+        {
+            _look = look;
+            _carScreen = carScreen;
+        }
+
+        /// <summary>
+        /// Drives the default car, whatever is saved, so automated runs always
+        /// look the same. The saved choice stays as it is.
+        /// </summary>
+        public void UseDefaultCar() => ShowCar(CarChoice.Default);
 
         /// <summary>
         /// Gives every opponent the <see cref="DriverForm"/> of this seed, for the
@@ -180,6 +194,7 @@ namespace Unbounded.App
             }
 
             ApplySettings();
+            ShowCar(PlayerSettingsStore.LoadCar());
 
             if (_opponents == null || _opponents.Length == 0)
             {
@@ -224,7 +239,7 @@ namespace Unbounded.App
                 _lapProgress.CarPlaced -= OnCarPlaced;
             }
 
-            if (_paused)
+            if (_paused || IsChoosingCar)
             {
                 _paused = false;
                 Time.timeScale = 1f;
@@ -246,6 +261,12 @@ namespace Unbounded.App
             if (_race.Phase == RacePhase.Racing)
             {
                 _startedAt = _steppedAt - _race.RaceTime;
+            }
+
+            if (IsChoosingCar)
+            {
+                ChooseCar();
+                return;
             }
 
             if (_input != null && _input.PausePressed && _race.Phase != RacePhase.Finished)
@@ -270,7 +291,11 @@ namespace Unbounded.App
             if (_paused)
             {
                 HandlePauseMenu();
-                RefreshHud();
+                if (!IsChoosingCar)
+                {
+                    RefreshHud();
+                }
+
                 return;
             }
 
@@ -303,9 +328,73 @@ namespace Unbounded.App
                 return;
             }
 
+            if (_race.Phase == RacePhase.Finished && _input != null && _input.ChangeCarPressed)
+            {
+                OpenCarScreen();
+                return;
+            }
+
             ApplyControls(_race.Phase == RacePhase.Racing);
 
             RefreshHud();
+        }
+
+        /// <summary>
+        /// Opens the car screen over the pause or finish screen. Nothing moves
+        /// until it closes, so the Race and the results wait as they are.
+        /// </summary>
+        private void OpenCarScreen()
+        {
+            if (_carScreen == null || _look == null)
+            {
+                return;
+            }
+
+            Time.timeScale = 0f;
+            AudioListener.pause = true;
+            _input.IgnoreHeldMenuControls();
+            _hud?.SetVisible(false);
+            _carScreen.Open(_look);
+        }
+
+        private void ChooseCar()
+        {
+            CarScreen.Outcome outcome = _carScreen.Step(_input);
+            if (outcome == CarScreen.Outcome.StillChoosing)
+            {
+                return;
+            }
+
+            _carScreen.Close();
+            _hud?.SetVisible(true);
+
+            if (outcome == CarScreen.Outcome.Race)
+            {
+                ShowCar(_look.Choice);
+                if (SavesProgress)
+                {
+                    PlayerSettingsStore.SaveCar(_car);
+                }
+
+                RestartRace();
+                return;
+            }
+
+            ShowCar(_car);
+            _pauseMenu.Reset(RaceHud.ChangeCarRow);
+            _input.IgnoreHeldMenuControls();
+            if (!_paused)
+            {
+                Time.timeScale = 1f;
+                AudioListener.pause = false;
+            }
+        }
+
+        private void ShowCar(CarChoice choice)
+        {
+            _car = choice;
+            _look?.Show(choice);
+            _hud?.SetPlayerColor(choice.Color);
         }
 
         /// <summary>
@@ -381,11 +470,7 @@ namespace Unbounded.App
 
             if (paused)
             {
-                _pauseRow = 0;
-                _pauseAxisHeld = false;
-                _pauseVerticalHeld = false;
-                _pausePushSpent = false;
-                _pauseRepeat = 0f;
+                _pauseMenu.Reset();
                 _input?.IgnoreHeldMenuControls();
             }
             else
@@ -802,7 +887,7 @@ namespace Unbounded.App
 
             if (_paused)
             {
-                _hud.ShowPauseMenu(_settings, _pauseRow, _bestLap.HasTime, _bestLap.Time);
+                _hud.ShowPauseMenu(_settings, _pauseMenu.Row, _bestLap.HasTime, _bestLap.Time);
             }
 
             RefreshStandings();
@@ -822,10 +907,8 @@ namespace Unbounded.App
         }
 
         /// <summary>
-        /// Moves between the two settings and the restart row, and nudges the
-        /// selected setting. The vertical axis steps the row on each push; the
-        /// horizontal axis adjusts immediately and then repeats while held. A push
-        /// that selected a row does nothing sideways until it is back at centre.
+        /// Moves between the rows of the pause screen: nudges the selected
+        /// setting, opens the car screen, or restarts the Race.
         /// </summary>
         private void HandlePauseMenu()
         {
@@ -846,82 +929,30 @@ namespace Unbounded.App
                 return;
             }
 
-            Vector2 navigate = _input.MenuNavigate;
-
-            if (navigate == Vector2.zero)
+            int direction = _pauseMenu.Step(_input.MenuNavigate, Time.unscaledDeltaTime);
+            if (_pauseMenu.Row < RaceHud.ChangeCarRow)
             {
-                _pausePushSpent = false;
-            }
-
-            // In a diagonal push the larger axis counts, and a tie selects,
-            // because moving a row loses nothing.
-            if (Mathf.Abs(navigate.y) > PauseThreshold)
-            {
-                if (!_pauseVerticalHeld && Mathf.Abs(navigate.y) >= Mathf.Abs(navigate.x))
+                if (direction != 0)
                 {
-                    _pauseVerticalHeld = true;
-                    _pausePushSpent = true;
-                    int step = navigate.y > 0f ? PauseRowCount - 1 : 1;
-                    _pauseRow = (_pauseRow + step) % PauseRowCount;
+                    AdjustPauseRow(direction);
                 }
             }
-            else
+            else if (direction != 0 || _input.ConfirmPressed)
             {
-                _pauseVerticalHeld = false;
-            }
-
-            if (_pausePushSpent)
-            {
-                navigate.x = 0f;
-            }
-
-            // The last row is an action, not a value: left/right restarts the
-            // Race, and there is nothing to adjust.
-            if (_pauseRow == PauseRowCount - 1)
-            {
-                if (Mathf.Abs(navigate.x) > PauseThreshold)
+                if (_pauseMenu.Row == RaceHud.ChangeCarRow)
                 {
-                    if (!_pauseAxisHeld)
-                    {
-                        _pauseAxisHeld = true;
-                        RestartRace();
-                        return;
-                    }
+                    OpenCarScreen();
                 }
                 else
                 {
-                    _pauseAxisHeld = false;
+                    RestartRace();
                 }
-
-                return;
-            }
-
-            if (Mathf.Abs(navigate.x) <= PauseThreshold)
-            {
-                _pauseAxisHeld = false;
-                _pauseRepeat = 0f;
-                return;
-            }
-
-            if (!_pauseAxisHeld)
-            {
-                _pauseAxisHeld = true;
-                AdjustPauseRow(Mathf.Sign(navigate.x));
-                _pauseRepeat = PauseRepeatDelay;
-                return;
-            }
-
-            _pauseRepeat -= Time.unscaledDeltaTime;
-            if (_pauseRepeat <= 0f)
-            {
-                AdjustPauseRow(Mathf.Sign(navigate.x));
-                _pauseRepeat = PauseRepeatInterval;
             }
         }
 
         private void AdjustPauseRow(float direction)
         {
-            _settings = _pauseRow == 0
+            _settings = _pauseMenu.Row == 0
                 ? _settings.WithMasterVolume(_settings.MasterVolume + direction * VolumeStep)
                 : _settings.WithSteeringSensitivity(
                     _settings.SteeringSensitivity + direction * SensitivityStep);

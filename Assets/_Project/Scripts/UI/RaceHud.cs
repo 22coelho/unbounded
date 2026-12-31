@@ -46,8 +46,9 @@ namespace Unbounded.UI
         [SerializeField] private MonoBehaviour _speedSource;
         [SerializeField] private Image[] _startLights = new Image[0];
 
-        /// <summary>The widest shape, 16:9, that the overlays were laid out for.</summary>
-        private const float DesignAspect = 16f / 9f;
+        /// <summary>The rows of the pause screen: two settings, then two that do something.</summary>
+        public const int PauseRows = 4;
+        public const int ChangeCarRow = 2;
 
         private const float PositionFlashSeconds = 0.65f;
         private const float SplitSeconds = 3f;
@@ -614,13 +615,17 @@ namespace Unbounded.UI
             menu.Append(Row(selection == 1, "STEERING      ", sensitivity,
                 settings.SteeringSensitivity.ToString("0.00", CultureInfo.InvariantCulture) + "x"));
             menu.Append('\n');
-            menu.Append(selection == 2
+            menu.Append(selection == ChangeCarRow
+                ? "> CHANGE CAR   PRESS ENTER / A"
+                : "  CHANGE CAR");
+            menu.Append('\n');
+            menu.Append(selection == PauseRows - 1
                 ? "> RESTART RACE   PRESS R / Y"
                 : "  RESTART RACE");
             menu.Append("\n\nBEST LAP   ");
             menu.Append(hasBestLap ? RaceClock.Format(bestLapTime) : "--:--.--");
             menu.Append("\n\n");
-            menu.Append("UP / DOWN SELECT    LEFT / RIGHT ADJUST\n");
+            menu.Append("UP / DOWN SELECT    LEFT / RIGHT ADJUST    ENTER / A CONFIRM\n");
             menu.Append("R / Y RESTART RACE    BACKSPACE / X CLEAR BEST LAP\n");
             menu.Append("ESC / START RESUME    Q / SELECT QUIT");
             return menu.ToString();
@@ -643,7 +648,7 @@ namespace Unbounded.UI
             _readout = _readoutSource as IRaceReadout;
             _nitro = _nitroSource as INitroReadout;
             _speed = _speedSource as ISpeedReadout;
-            FitScreenShape();
+            ScreenShape.Fit(this);
             if (_readout == null)
             {
                 Debug.LogWarning("The HUD has no race readout to display.", this);
@@ -651,23 +656,7 @@ namespace Unbounded.UI
             }
         }
 
-        private void OnRectTransformDimensionsChange() => FitScreenShape();
-
-        /// <summary>
-        /// Scales the HUD by height alone on screens wider than 16:9. Scaling by
-        /// width as well would enlarge it there, until the finish screen no
-        /// longer fits from top to bottom.
-        /// </summary>
-        private void FitScreenShape()
-        {
-            if (!TryGetComponent(out CanvasScaler scaler))
-            {
-                return;
-            }
-
-            Rect screen = ((RectTransform)transform).rect;
-            scaler.matchWidthOrHeight = screen.width > screen.height * DesignAspect ? 1f : 0.5f;
-        }
+        private void OnRectTransformDimensionsChange() => ScreenShape.Fit(this);
 
         private void Update()
         {

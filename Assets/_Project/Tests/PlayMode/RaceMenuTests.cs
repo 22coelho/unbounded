@@ -214,6 +214,7 @@ namespace Unbounded.Tests.PlayMode
                 "Down must reach the steering row.");
 
             yield return Tap(Key.S);
+            yield return Tap(Key.S);
             Assert.That(_race.IsPaused, Is.True);
             yield return Tap(Key.D);
             Assert.That(_race.IsPaused, Is.False);
@@ -457,7 +458,7 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator ResetRestartsFromEveryPauseRow([Values(0, 1, 2)] int row)
+        public IEnumerator ResetRestartsFromEveryPauseRow([Values(0, 1, 2, 3)] int row)
         {
             yield return LoadRacing();
             yield return Tap(Key.Escape);

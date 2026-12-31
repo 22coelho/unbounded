@@ -97,6 +97,7 @@ namespace Unbounded.Editor
             var raceObject = new GameObject("Race Controller");
             var race = raceObject.AddComponent<RaceController>();
             race.Configure(lapProgress, input, hud, opponents: opponents);
+            race.ConfigureCar(car.GetComponent<PlayerCarLook>(), CreateCarScreen());
             EditorUtility.SetDirty(race);
 
             if (!EditorSceneManager.SaveScene(scene, MainScenePath))
@@ -1537,6 +1538,10 @@ namespace Unbounded.Editor
                 // clock: a fixed-rate camera would stand still between physics
                 // ticks and make the car slide in frame and then snap.
                 brain.UpdateMethod = CinemachineBrain.UpdateMethods.SmartUpdate;
+
+                // The only other camera shows the car on its own screen, and a
+                // blend would fly through the scenery to get there.
+                brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.Cut, 0f);
             }
 
             camera.fieldOfView = ChaseCameraFeedback.DefaultFieldOfView;
@@ -1560,6 +1565,9 @@ namespace Unbounded.Editor
             };
             virtualCamera.Lens.FieldOfView = ChaseCameraFeedback.DefaultFieldOfView;
             virtualCamera.Priority = 10;
+
+            // It waits exactly where it is while the car screen is open.
+            virtualCamera.StandbyUpdate = CinemachineVirtualCameraBase.StandbyUpdateMode.Never;
 
             // The body keeps its distance; the composer is what actually points
             // the lens at the car, so the view swings through the corners.
@@ -1780,9 +1788,10 @@ namespace Unbounded.Editor
             pauseSummary.text =
                 "  MASTER VOLUME   [########--]   80%\n" +
                 "> STEERING        [#####-----]   1.00x\n" +
+                "  CHANGE CAR\n" +
                 "  RESTART RACE\n\n" +
                 "BEST LAP   --:--.--\n\n" +
-                "UP / DOWN SELECT    LEFT / RIGHT ADJUST\n" +
+                "UP / DOWN SELECT    LEFT / RIGHT ADJUST    ENTER / A CONFIRM\n" +
                 "R / Y RESTART RACE    BACKSPACE / X CLEAR BEST LAP\n" +
                 "ESC / START RESUME    Q / SELECT QUIT";
 
@@ -1798,6 +1807,93 @@ namespace Unbounded.Editor
             hud.ConfigureLapTimes(lapTime, bestLap, split);
             hud.Bind(lapProgress);
             return hud;
+        }
+
+        /// <summary>
+        /// The screen for choosing a car: a panel at the left edge on a canvas of
+        /// its own, and the camera that circles the car beside it.
+        /// </summary>
+        private static CarScreen CreateCarScreen()
+        {
+            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var screenObject = new GameObject("Car Screen");
+            var screen = screenObject.AddComponent<CarScreen>();
+
+            var canvasObject = new GameObject("Car Menu");
+            canvasObject.transform.SetParent(screenObject.transform, false);
+            canvasObject.AddComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+
+            var background = new GameObject("Panel", typeof(RectTransform)).AddComponent<Image>();
+            background.transform.SetParent(canvasObject.transform, false);
+            background.color = new Color(0.01f, 0.01f, 0.02f, 0.82f);
+            background.raycastTarget = false;
+            RectTransform panel = background.rectTransform;
+            panel.anchorMin = new Vector2(0f, 0.5f);
+            panel.anchorMax = new Vector2(0f, 0.5f);
+            panel.pivot = new Vector2(0f, 0.5f);
+            panel.anchoredPosition = new Vector2(48f, 0f);
+            panel.sizeDelta = new Vector2(560f, 520f);
+
+            Text title = CreateLine("Title", 48, 32f, 36f, 500f);
+            title.text = "CHOOSE YOUR CAR";
+            title.fontStyle = FontStyle.Bold;
+
+            string[] names = { "CAR", "COLOUR", "RACE" };
+            var labels = new Text[names.Length];
+            var values = new Text[names.Length];
+            for (int i = 0; i < names.Length; i++)
+            {
+                labels[i] = CreateLine(names[i], 34, 32f, 138f + i * 66f, 180f);
+                labels[i].text = names[i];
+                values[i] = CreateLine(names[i] + " Value", 34, 214f, 138f + i * 66f, 330f);
+            }
+
+            var swatch = new GameObject("Swatch", typeof(RectTransform)).AddComponent<Image>();
+            swatch.transform.SetParent(panel, false);
+            swatch.raycastTarget = false;
+            Place(swatch.rectTransform, 484f, 210f, 40f, 32f);
+
+            Text hint = CreateLine("Hint", 24, 32f, 366f, 500f);
+            hint.rectTransform.sizeDelta = new Vector2(500f, 120f);
+            hint.alignment = TextAnchor.UpperLeft;
+            hint.color = new Color(0.92f, 0.95f, 1f, 0.9f);
+            hint.text = "UP / DOWN SELECT\nLEFT / RIGHT CHANGE\nENTER / A CONFIRM    ESC / B BACK";
+
+            var menu = canvasObject.AddComponent<CarScreenPanel>();
+            menu.Configure(panel, labels, values, swatch);
+            canvasObject.SetActive(false);
+
+            var cameraObject = new GameObject("Car Camera");
+            cameraObject.transform.SetParent(screenObject.transform, false);
+            cameraObject.AddComponent<CinemachineCamera>().Priority = 100;
+            var preview = cameraObject.AddComponent<CarPreviewCamera>();
+            cameraObject.SetActive(false);
+
+            screen.Configure(menu, preview);
+            EditorUtility.SetDirty(screen);
+            return screen;
+
+            Text CreateLine(string name, int size, float x, float y, float width)
+            {
+                Text line = CreateText(panel, name, font, size, TextAnchor.MiddleLeft);
+                Place(line.rectTransform, x, y, width, 52f);
+                return line;
+            }
+
+            // From the panel's top left corner.
+            void Place(RectTransform rect, float x, float y, float width, float height)
+            {
+                rect.anchorMin = new Vector2(0f, 1f);
+                rect.anchorMax = new Vector2(0f, 1f);
+                rect.pivot = new Vector2(0f, 1f);
+                rect.anchoredPosition = new Vector2(x, -y);
+                rect.sizeDelta = new Vector2(width, height);
+            }
         }
 
         /// <summary>
@@ -2030,7 +2126,7 @@ namespace Unbounded.Editor
             Text prompt = CreateText(screen.transform, "Prompt", font, 32, TextAnchor.MiddleCenter);
             prompt.rectTransform.anchoredPosition = new Vector2(0f, -380f);
             prompt.rectTransform.sizeDelta = new Vector2(1400f, 48f);
-            prompt.text = "PRESS R / Y TO RESTART    Q / SELECT TO QUIT";
+            prompt.text = "PRESS R / Y TO RESTART    C / X TO CHANGE CAR    Q / SELECT TO QUIT";
             prompt.color = new Color(1f, 0.93f, 0.55f);
 
             var tableObject = new GameObject("Results", typeof(RectTransform));

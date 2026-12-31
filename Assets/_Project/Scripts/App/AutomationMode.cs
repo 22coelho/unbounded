@@ -104,6 +104,8 @@ namespace Unbounded.App
                 return;
             }
 
+            _race.UseDefaultCar();
+
             if (!autopilot)
             {
                 return;

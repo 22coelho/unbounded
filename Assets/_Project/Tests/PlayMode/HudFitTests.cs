@@ -79,6 +79,68 @@ namespace Unbounded.Tests.PlayMode
             yield return AssertAllTextFits(hud, "pause screen at " + size);
         }
 
+        /// <summary>Every line stays in the panel, the panel on the screen, and the car beside it in full view.</summary>
+        [UnityTest]
+        public IEnumerator TheCarScreenShowsItsTextAndTheWholeCar(
+            [Values("1024x768", "1280x1024", "1280x720", "1920x1200", "1920x1080", "2560x1080", "3440x1440", "3840x1080", "5120x1440")]
+            string size)
+        {
+            string[] sides = size.Split('x');
+            SceneManager.LoadScene("Main");
+            yield return null;
+            yield return null;
+
+            RaceHud hud = Object.FindAnyObjectByType<RaceHud>();
+            Object.FindAnyObjectByType<RaceController>().enabled = false;
+            ShowOnAScreenOf(hud, int.Parse(sides[0]), int.Parse(sides[1]));
+
+            CarScreen screen = Object.FindAnyObjectByType<CarScreen>();
+            PlayerCarLook look = Object.FindAnyObjectByType<PlayerCarLook>();
+            CarScreenPanel menu = screen.GetComponentInChildren<CarScreenPanel>(true);
+            Canvas canvas = menu.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = Camera.main;
+            canvas.planeDistance = 0.5f;
+            screen.Open(look);
+
+            var preview = Object.FindAnyObjectByType<CarPreviewCamera>();
+            for (int body = 0; body < CarChoice.Bodies.Count; body++)
+            {
+                look.Show(new CarChoice(body, CarChoice.PaintCount - 1));
+                for (int view = 0; view < 12; view++)
+                {
+                    // Once round the car, whatever the frame rate.
+                    menu.Show(look.Choice, view % CarScreenPanel.Rows);
+                    preview.Step(30f / CarPreviewCamera.DegreesPerSecond, menu.Share);
+                    for (int i = 0; i < 2; i++)
+                    {
+                        yield return null;
+                    }
+
+                    var screenBox = ((RectTransform)menu.transform).rect;
+                    Rect panel = BoxOf(menu.transform, (RectTransform)menu.transform.Find("Panel"));
+                    AssertInside(panel, screenBox, "The panel at " + size);
+                    foreach (Text text in menu.GetComponentsInChildren<Text>())
+                    {
+                        if (text.text.Length > 0 && text.name != "RACE Value")
+                        {
+                            AssertInside(DrawnBox(menu.transform, text), panel, text.name + " at " + size);
+                        }
+                    }
+
+                    Rect car = CarBox(menu.transform);
+                    AssertInside(car, screenBox, look.Choice.BodyName + " in view " + view + " at " + size);
+                    Assert.That(car.Overlaps(panel), Is.False,
+                        look.Choice.BodyName + " " + car + " is behind the panel " + panel + " at " + size);
+                }
+            }
+        }
+
+        private static void AssertInside(Rect inner, Rect outer, string what) =>
+            Assert.That(inner.xMin >= outer.xMin && inner.xMax <= outer.xMax &&
+                        inner.yMin >= outer.yMin && inner.yMax <= outer.yMax, Is.True,
+                what + ": " + inner + " leaves " + outer);
+
         private static string LongestName()
         {
             string longest = string.Empty;
@@ -210,7 +272,7 @@ namespace Unbounded.Tests.PlayMode
         }
 
         /// <summary>Where the letters of a text are drawn, in HUD units; its own box may be larger or smaller.</summary>
-        private static Rect DrawnBox(RaceHud hud, Text text)
+        private static Rect DrawnBox(Component hud, Text text)
         {
             var points = new List<Vector3>();
             IList<UIVertex> vertices = text.cachedTextGenerator.verts;
@@ -232,14 +294,14 @@ namespace Unbounded.Tests.PlayMode
             return Around(hud, points);
         }
 
-        private static Rect BoxOf(RaceHud hud, RectTransform rect)
+        private static Rect BoxOf(Component hud, RectTransform rect)
         {
             var corners = new Vector3[4];
             rect.GetWorldCorners(corners);
             return Around(hud, corners);
         }
 
-        private static Rect CarBox(RaceHud hud)
+        private static Rect CarBox(Component hud)
         {
             Camera camera = Camera.main;
             var hudRect = (RectTransform)hud.transform;
@@ -259,7 +321,7 @@ namespace Unbounded.Tests.PlayMode
             return Around(hud, points);
         }
 
-        private static Rect Around(RaceHud hud, IEnumerable<Vector3> worldPoints)
+        private static Rect Around(Component hud, IEnumerable<Vector3> worldPoints)
         {
             Vector2 min = Vector2.positiveInfinity;
             Vector2 max = Vector2.negativeInfinity;
