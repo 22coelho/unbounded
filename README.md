@@ -4,9 +4,7 @@ A single-player arcade circuit racer built in Unity 6 and C#.
 Developed solely with the intention of making a simple car racing game, with no financial purposes.
 
 [Watch the 60-second gameplay clip](docs/media/gameplay.mp4), captured from the
-macOS build. The handbrake drift is at 0:35. The clip is a
-little older than this page: it still shows a tree on the Road at 0:34, which is
-gone now.
+macOS build. The handbrake drift is at 0:36.
 
 ## Running the game
 
@@ -109,8 +107,8 @@ Unattended runs of a built player read these flags, defined in
 | `-capturePath DIR` | where the sequence goes |
 | `-captureSeconds N` | clip length in seconds (default 60) |
 
-Runs with `-autopilot` or `-captureClip` never save a best lap or settings, so
-they cannot replace the player's. Every run with one of these flags is muted.
+Runs with `-autopilot` or `-captureClip` never save a best lap, its splits, or
+settings, so they cannot replace the player's. Every run with one of these flags is muted.
 
 A visual bug is reproduced, not argued about: capture it, then compare the
 frames.
@@ -129,7 +127,7 @@ frames.
 | Quit from the pause menu or the finish screen | Select | Q |
 | Pause menu select | D-pad up/down | Up / Down or W / S |
 | Pause menu adjust | D-pad or left stick left/right | Left / Right or A / D |
-| Clear best lap | X / Square | Backspace |
+| Clear best lap and its splits | X / Square | Backspace |
 | Restart after the finish | Y / Triangle | R |
 | Restart from the pause menu, on any row | Y / Triangle | R |
 
@@ -255,9 +253,10 @@ flat, so every prop and the Road keep their authored heights; beyond that the
 ground rolls with deterministic waves and the treeline follows the terrain. The
 opening-straight grandstands carry a static-batched crowd, the corners have
 marshal huts, checkered flags, tyre stacks, and yellow/black braking boards, and
-sponsor boards run down both sides. Trees, rocks, and bushes that would reach a
-Barrier or the Road are left out. The Track itself stays flat: elevation is an
-environment change, not a physics one.
+sponsor boards for invented brands run down both sides. A painted arch spans the
+start line. Trees, rocks, and bushes that would reach a Barrier or the Road are
+left out. The Track itself stays flat: elevation is an environment change, not a
+physics one.
 
 ## The race
 
@@ -266,12 +265,14 @@ the finish. Laps are timed at the exact moment the car crosses the line, not at
 the next drawn frame. `App/RaceController` is the scene adapter around it.
 Standings order cars by laps completed, then checkpoints passed, then distance
 along the Track, and update live. A finished car ranks ahead of every car still
-racing, by the moment it crossed the line, and the places on the HUD and the
-finish screen settle when the player finishes. A car that has backed over the
-line ranks where it really is, keeps its completed laps, and starts that lap's
-checkpoints again. After the finish each car steers and brakes itself to a stop
-on the Road. Restart resets the state object and repositions every car on the
-Grid without reloading the scene.
+racing, by the moment it crossed the line, and the player's place, with those
+ahead of it, settles when the player finishes. The cars behind race on, and
+their rows in the results table fill in as they cross the line. A car that has
+backed over the line ranks where it really is, keeps its completed laps, and
+starts that lap's checkpoints again. After its own finish each car steers and
+brakes itself to a stop on the Road, and until the restart other cars pass
+through it, so nobody still racing runs into a braking car. Restart resets the
+state object and repositions every car on the Grid without reloading the scene.
 
 A reset returns the player to the last checkpoint. If other cars are there it
 uses a free lane beside the checkpoint, or a spot just behind it, never further
@@ -292,9 +293,17 @@ appears a few metres in front of a fast opponent can still be hit. Catch-up is a
 small pace boost, at most 0.05, that helps every opponent but only while the
 player is more than 80 metres ahead, measured from where the cars are now, so a
 reset that drops the player back ends it. It never slows a leader and never
-teleports a car. In test races the opponents finish three laps in about 129 to
-135 seconds: a cautious scripted driver that never uses nitro comes last in
-about 154 seconds, and a quick one wins in about 128.
+teleports a car. In test races the opponents finish three laps in about 130 to
+136 seconds. A cautious scripted driver that never uses nitro comes last in
+about 154 seconds, and a quick one takes about 128 to 133 and wins some of the
+races.
+
+Each opponent has its own usual pace and a form drawn for every race, with a
+little variation each lap, so the finish order changes from race to race.
+Opponents pull out to pass each other, leave room alongside, fall into line
+before tight corners, and save nitro for a pass. Form never depends on the
+player's place, and restarting draws a new one. Automated runs always use the
+same draws.
 
 The chase camera is a Cinemachine rig: a rotation composer points the lens
 through the corners, a damped third-person follow holds the distance, and
@@ -302,29 +311,35 @@ obstacle avoidance pulls the camera in rather than letting a Barrier block the
 view. A small Cinemachine extension reads the car's slip angle and speed, rolls
 the lens into a drift and widens the field of view with speed, so the car's
 angle reads without the camera seeming to be sideways; a collision adds a short,
-closing-speed-scaled shake. A reset or restart cuts straight to the settled view
-instead of sweeping across the map. The HUD carries lap, position, race and
-best-lap times, a km/h speedometer, and a Nitro meter. Every time is rounded
-down to the hundredth, so the finish screen always matches the race clock. On
-screens wider than 16:9 the HUD scales with the height, so every line still
-fits. The Countdown is five start lights that fill red and turn green, a
-one-time control hint appears after the first start, the finish screen lists
-every lap time and flags a new best, and a place change flashes the position
-label. The pause menu can restart the race without reloading the scene. Engine
-pitch follows speed and throttle, tyre screech follows lateral slip, and impacts
-are one-shots scaled by closing speed; all audio is synthesised and diegetic.
+closing-speed-scaled shake. Nitro pushes the field of view 5° wider, with a
+light tremor and streaks at the edges of the picture. A reset or restart cuts
+straight to the settled view instead of sweeping across the map. The HUD carries
+lap, position, race, current-lap and best-lap times, a km/h speedometer, a Nitro
+meter, a map of the Track with every car on it, and the time gap to the car
+ahead and the car behind. At each Checkpoint and at the line it shows for three
+seconds how far the lap is ahead of the best one (green) or behind it (red). A
+best lap saved before splits existed shows none until it is beaten. Every time
+is rounded down to the hundredth, so the finish screen always matches the race
+clock. On screens wider than 16:9 the HUD scales with the height, so every line
+still fits. The Countdown is five start lights that fill red and turn green, a
+one-time control hint appears after the first start, the finish screen has a
+results table with every driver's time and best lap, lists the player's lap
+times, and flags a new best, and a place change flashes the position label. The
+pause menu can restart the race without reloading the scene. Engine pitch
+follows speed and throttle, tyre screech follows lateral slip, and impacts are
+one-shots scaled by closing speed; all audio is synthesised and diegetic.
 Barriers, other cars, and any low edge that takes real speed off the car make an
-impact sound and shake the camera: driving over the Road, Kerbs, and Grass is
-silent on purpose.
+impact sound and shake the camera: driving over the Road and Kerbs is silent on
+purpose, and Grass only rumbles under the tyres.
 
 The player's car also carries the drift's visual feedback: rear-axle tyre smoke
 and two world-space skid marks. The handling model decides when the rear tyres
 are sliding (a drift, a locked rear axle, or 12° of slip at the tyre itself) and
 the effects follow that alone, so they cannot claim a slide the physics is not
-doing. A tight, slow turn does not smoke. The effects are drawn once, too small
-to see, while the game loads, so the first burst and the first drift do not
-stall the picture. The effect clears itself on a reset or a restart instead of
-drawing a line across the map.
+doing. A tight, slow turn does not smoke. On the Grass the wheels throw up dust
+and blades. The effects are drawn once, too small to see, while the game loads,
+so the first burst and the first drift do not stall the picture. The effect
+clears itself on a reset or a restart instead of drawing a line across the map.
 
 ## Layout
 
