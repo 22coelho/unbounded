@@ -5,10 +5,12 @@ using NUnit.Framework;
 using Unbounded.App;
 using Unbounded.Race;
 using Unbounded.Track;
+using Unbounded.UI;
 using Unbounded.Vehicle;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 namespace Unbounded.Tests.PlayMode
 {
@@ -124,6 +126,48 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(_tracker.CheckpointsPassed, Is.EqualTo(1));
             Assert.That(_tracker.LapsCompleted, Is.Zero);
             Assert.That(_tracker.ResetDistance, Is.EqualTo(_checkpoint).Within(0.01f));
+        }
+
+        [UnityTest]
+        public IEnumerator ResetBehindTheLineGainsNoPlaceOrLap()
+        {
+            yield return LoadPastTheFirstCheckpoint();
+            _race.RestartRace();
+            yield return null;
+            while (_race.Race.Phase != RacePhase.Racing)
+            {
+                yield return null;
+            }
+
+            HoldTheField();
+            Place(_body, 40f, 0f, 0f);
+            for (int i = 0; i < _rivals.Length; i++)
+            {
+                Place(_rivals[i], 0f, -5f + i * 2.5f, 0f);
+            }
+
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            _tracker.ResetCar();
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            yield return null;
+
+            Assert.That(_track.Project(_body.position).Distance, Is.GreaterThan(_track.Path.Length * 0.9f),
+                "With the line blocked the reset falls back behind it.");
+            Assert.That(_tracker.Progress, Is.LessThan(100f), "Standing behind the line is not a Lap driven.");
+            Text position = Object.FindAnyObjectByType<RaceHud>().transform.Find("Position").GetComponent<Text>();
+            Assert.That(position.text,
+                Is.EqualTo("POS 6/6"), "Every rival is ahead on the line.");
+
+            for (float distance = -4f; distance <= 20f; distance += 4f)
+            {
+                Place(_body, distance, 0f, 0f);
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(_tracker.LapsCompleted, Is.Zero, "Driving back over the line completes no Lap.");
+            Assert.That(_tracker.LapsBehindLine, Is.Zero);
         }
 
         [UnityTest]
