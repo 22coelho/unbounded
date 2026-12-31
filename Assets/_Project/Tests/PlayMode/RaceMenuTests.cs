@@ -12,7 +12,6 @@ using Unbounded.Vehicle;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -331,7 +330,7 @@ namespace Unbounded.Tests.PlayMode
             yield return Tap(Key.Escape);
             yield return PushUpAndRight(push);
             AssertPausedAndUntouched();
-            Assert.That(SelectedRow, Does.Contain("RESTART"), "The push must still select a row.");
+            Assert.That(SelectedRow, Does.Contain("MAIN MENU"), "The push must still select a row.");
 
             // Longer than the hold repeat, then rolled sideways without letting go.
             yield return new WaitForSecondsRealtime(0.6f);
@@ -343,8 +342,7 @@ namespace Unbounded.Tests.PlayMode
             yield return Pad(new GamepadState());
             yield return PushRight(push);
             Assert.That(_race.IsPaused, Is.False);
-            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown),
-                "A fresh push on the restart row must restart the Race.");
+            Assert.That(_race.IsInMainMenu, Is.True, "A fresh push on the main menu row must act on it.");
         }
 
         [UnityTest]
@@ -630,9 +628,7 @@ namespace Unbounded.Tests.PlayMode
         private IEnumerator LoadRacing(bool keepOpponents = false)
         {
             Time.timeScale = 1f;
-            SceneManager.LoadScene("Main");
-            yield return null;
-            yield return null;
+            yield return MainScene.LoadRace();
 
             new GameObject("Test Input Pump").AddComponent<TestInputPump>();
             _race = Object.FindAnyObjectByType<RaceController>();
@@ -661,7 +657,7 @@ namespace Unbounded.Tests.PlayMode
         private void AssertFreshPress(Key key)
         {
             Assert.That(_race.IsPaused, Is.True);
-            string row = key == Key.W ? "RESTART" : key == Key.S ? "STEERING" : "VOLUME";
+            string row = key == Key.W ? "MAIN MENU" : key == Key.S ? "STEERING" : "VOLUME";
             float volume = key == Key.D ? 0.55f : key == Key.A ? 0.45f : 0.5f;
             Assert.That(SelectedRow, Does.Contain(row));
             Assert.That(Volume, Is.EqualTo(volume).Within(0.001f));

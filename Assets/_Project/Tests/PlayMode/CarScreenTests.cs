@@ -13,7 +13,6 @@ using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -428,9 +427,7 @@ namespace Unbounded.Tests.PlayMode
         private IEnumerator Load()
         {
             Time.timeScale = 1f;
-            SceneManager.LoadScene("Main");
-            yield return null;
-            yield return null;
+            yield return MainScene.LoadRace();
             new GameObject("Test Input Pump").AddComponent<TestInputPump>();
             _race = Object.FindAnyObjectByType<RaceController>();
             _look = Object.FindAnyObjectByType<PlayerCarLook>();

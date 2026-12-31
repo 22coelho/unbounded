@@ -7,7 +7,6 @@ using Unbounded.Track;
 using Unbounded.UI;
 using Unbounded.Vehicle;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -28,9 +27,7 @@ namespace Unbounded.Tests.PlayMode
         private IEnumerator StartRace(bool keepOpponents, int laps = 3)
         {
             Time.timeScale = 4f;
-            SceneManager.LoadScene("Main");
-            yield return null;
-            yield return null;
+            yield return MainScene.LoadRace();
 
             _track = Object.FindAnyObjectByType<TrackRoot>();
             _race = Object.FindAnyObjectByType<RaceController>();

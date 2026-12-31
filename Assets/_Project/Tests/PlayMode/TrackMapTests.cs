@@ -6,7 +6,6 @@ using Unbounded.App;
 using Unbounded.Track;
 using Unbounded.UI;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using Allocation = UnityEngine.TestTools.Constraints.ConstraintExtensions;
 
@@ -21,9 +20,7 @@ namespace Unbounded.Tests.PlayMode
 
         private IEnumerator Load()
         {
-            SceneManager.LoadScene("Main");
-            yield return null;
-            yield return null;
+            yield return MainScene.LoadRace();
             _track = Object.FindAnyObjectByType<TrackRoot>();
             _map = Object.FindAnyObjectByType<TrackMap>();
             _outline = _map.GetComponentInChildren<TrackOutline>();

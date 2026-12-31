@@ -4,7 +4,6 @@ using Unbounded.App;
 using Unbounded.Track;
 using Unbounded.UI;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace Unbounded.Tests.PlayMode
@@ -20,9 +19,7 @@ namespace Unbounded.Tests.PlayMode
 
         private IEnumerator Load()
         {
-            SceneManager.LoadScene("Main");
-            yield return null;
-            yield return null;
+            yield return MainScene.LoadRace();
 
             foreach (AiDriver driver in Object.FindObjectsByType<AiDriver>())
             {

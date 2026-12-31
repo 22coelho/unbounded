@@ -4,7 +4,6 @@ using Unbounded.App;
 using Unbounded.Track;
 using Unbounded.Vehicle;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace Unbounded.Tests.PlayMode
@@ -23,9 +22,7 @@ namespace Unbounded.Tests.PlayMode
 
         private IEnumerator Load(bool opponent = false)
         {
-            SceneManager.LoadScene("Main");
-            yield return null;
-            yield return null;
+            yield return MainScene.LoadRace();
 
             _track = Object.FindAnyObjectByType<TrackRoot>();
             LapProgressTracker player = Object.FindAnyObjectByType<LapProgressTracker>();

@@ -6,7 +6,6 @@ using Unbounded.Track;
 using Unbounded.UI;
 using Unbounded.Vehicle;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -26,9 +25,7 @@ namespace Unbounded.Tests.PlayMode
 
         private IEnumerator Load()
         {
-            SceneManager.LoadScene("Main");
-            yield return null;
-            yield return null;
+            yield return MainScene.LoadRace();
 
             foreach (PlayerInputReader reader in Object.FindObjectsByType<PlayerInputReader>())
             {

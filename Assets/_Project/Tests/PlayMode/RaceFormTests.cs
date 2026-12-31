@@ -4,7 +4,6 @@ using NUnit.Framework;
 using Unbounded.AI;
 using Unbounded.App;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace Unbounded.Tests.PlayMode
@@ -17,9 +16,7 @@ namespace Unbounded.Tests.PlayMode
 
         private IEnumerator Load()
         {
-            SceneManager.LoadScene("Main");
-            yield return null;
-            yield return null;
+            yield return MainScene.LoadRace();
             _race = Object.FindAnyObjectByType<RaceController>();
             _race.SavesProgress = false;
             _field = Object.FindObjectsByType<AiDriver>().OrderBy(driver => driver.name).ToArray();
