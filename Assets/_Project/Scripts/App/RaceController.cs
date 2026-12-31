@@ -44,6 +44,10 @@ namespace Unbounded.App
         private double?[] _finishTimes;
         private string[] _racerNames;
         private string[] _finishOrder;
+        private int[] _order;
+        private PassingTimes[] _passing;
+        private readonly GapReading _gapAhead = new GapReading();
+        private readonly GapReading _gapBehind = new GapReading();
         private int _playerPosition = 1;
 
         private GameSettings _settings = GameSettings.Default;
@@ -103,6 +107,7 @@ namespace Unbounded.App
             _lastPhase = _race.Phase;
             _finishOrder = null;
             Array.Clear(_finishTimes, 0, _finishTimes.Length);
+            ForgetGaps();
             Time.timeScale = 1f;
             AudioListener.pause = false;
 
@@ -170,6 +175,7 @@ namespace Unbounded.App
             {
                 _lapProgress.LapCompleted += OnLapCompleted;
                 _lapProgress.CheckpointPassed += OnCheckpointPassed;
+                _lapProgress.CarPlaced += OnCarPlaced;
             }
         }
 
@@ -179,6 +185,7 @@ namespace Unbounded.App
             {
                 _lapProgress.LapCompleted -= OnLapCompleted;
                 _lapProgress.CheckpointPassed -= OnCheckpointPassed;
+                _lapProgress.CarPlaced -= OnCarPlaced;
             }
 
             if (_paused)
@@ -301,6 +308,12 @@ namespace Unbounded.App
             }
         }
 
+        /// <summary>
+        /// The player was put back on the Track, so when it first drove past the
+        /// points behind it says nothing about the cars that follow it now.
+        /// </summary>
+        private void OnCarPlaced() => _passing?[0]?.Clear();
+
         private void ShowSplit(float time, float best)
         {
             _hud?.ShowSplit(RaceClock.HundredthsBetween(time, best));
@@ -384,11 +397,13 @@ namespace Unbounded.App
             _finishTimes = new double?[opponents + 1];
             _racerNames = new string[opponents + 1];
             _racerNames[0] = "You";
+            _order = new int[opponents + 1];
+            _passing = null;
+            ForgetGaps();
 
             for (int i = 0; i < opponents; i++)
             {
-                AiDriver opponent = _opponents[i];
-                _racerNames[i + 1] = opponent != null ? opponent.name : "Opponent " + (i + 1);
+                _racerNames[i + 1] = RaceGrid.NameFor(i);
             }
 
             _playerPosition = 1;
@@ -422,7 +437,91 @@ namespace Unbounded.App
             }
 
             _playerPosition = Standings.PositionOf(_field, 0);
+            RefreshGaps();
         }
+
+        /// <summary>
+        /// Works out the time gaps to the cars placed directly ahead of and
+        /// behind the player, from when each car passed each point of the Track.
+        /// Read after the physics steps of a frame, so all cars are seen at the
+        /// same moment.
+        /// </summary>
+        private void RefreshGaps()
+        {
+            float lap = _lapProgress.Track?.Path?.Length ?? 0f;
+            if (_race.Phase != RacePhase.Racing || lap <= 0f)
+            {
+                _gapAhead.Clear();
+                _gapBehind.Clear();
+                return;
+            }
+
+            if (_passing == null)
+            {
+                _passing = new PassingTimes[_field.Length];
+                for (int i = 0; i < _passing.Length; i++)
+                {
+                    _passing[i] = new PassingTimes(lap);
+                }
+            }
+
+            double now = Time.fixedTimeAsDouble;
+            _passing[0].Record(
+                (_lapProgress.LapsCompleted - _lapProgress.LapsBehindLine) * lap + _lapProgress.TrackDistance, now);
+            for (int i = 1; i < _passing.Length; i++)
+            {
+                AiDriver opponent = _opponents[i - 1];
+                if (opponent != null)
+                {
+                    _passing[i].Record(
+                        (opponent.LapsCompleted - opponent.LapsBehindLine) * lap + opponent.TrackDistance, now);
+                }
+            }
+
+            Standings.Order(_field, _order);
+            int player = Array.IndexOf(_order, 0);
+            int ahead = Neighbour(player, -1);
+            int behind = Neighbour(player, 1);
+            _gapAhead.Follow(ahead, ahead < 0 ? null : _passing[ahead], _passing[0], lap, Time.deltaTime);
+            _gapBehind.Follow(behind, _passing[0], behind < 0 ? null : _passing[behind], lap, Time.deltaTime);
+        }
+
+        /// <summary>The next car in the order that is really there, or none.</summary>
+        private int Neighbour(int place, int step)
+        {
+            for (int i = place + step; i >= 0 && i < _order.Length; i += step)
+            {
+                if (_opponents[_order[i] - 1] != null)
+                {
+                    return _order[i];
+                }
+            }
+
+            return GapReading.NoCar;
+        }
+
+        private void ForgetGaps()
+        {
+            _gapAhead.Clear();
+            _gapBehind.Clear();
+            if (_passing == null)
+            {
+                return;
+            }
+
+            foreach (PassingTimes car in _passing)
+            {
+                car.Clear();
+            }
+        }
+
+        private void ShowGaps()
+        {
+            _hud.SetGapAhead(NameOf(_gapAhead), _gapAhead.Laps, _gapAhead.Tenths);
+            _hud.SetGapBehind(NameOf(_gapBehind), _gapBehind.Laps, _gapBehind.Tenths);
+        }
+
+        private string NameOf(GapReading gap) => gap.Car == GapReading.NoCar ? null : _racerNames[gap.Car];
 
         private RacerProgress ReadProgress(int index, int laps, int lapsBehindLine, int checkpoints,
             float distance, double lapCompletedAt)
@@ -559,6 +658,7 @@ namespace Unbounded.App
 
             RefreshStandings();
             _hud.SetPosition(_playerPosition, _field.Length);
+            ShowGaps();
 
             if (_race.Phase == RacePhase.Finished)
             {

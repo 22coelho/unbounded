@@ -21,6 +21,8 @@ namespace Unbounded.UI
 
         [SerializeField] private Text _lapText;
         [SerializeField] private Text _positionText;
+        [SerializeField] private Text _gapAheadText;
+        [SerializeField] private Text _gapBehindText;
         [SerializeField] private Text _wrongWayText;
         [SerializeField] private Text _countdownText;
         [SerializeField] private Text _timerText;
@@ -62,6 +64,8 @@ namespace Unbounded.UI
         private int _shownPosition = -1;
         private int _shownField = -1;
         private int _shownWrongWay = -1;
+        private (string Name, int Laps, int Tenths) _shownGapAhead;
+        private (string Name, int Laps, int Tenths) _shownGapBehind;
         private int _shownTime = -1;
         private int _shownLapTime = -1;
         private int _shownNitro = -1;
@@ -100,6 +104,13 @@ namespace Unbounded.UI
             _positionText = positionText;
             _wrongWayText = wrongWayText;
             Refresh();
+        }
+
+        /// <summary>Wires the gaps to the cars around the player when the scene is built from the editor.</summary>
+        public void ConfigureGaps(Text ahead, Text behind)
+        {
+            _gapAheadText = ahead;
+            _gapBehindText = behind;
         }
 
         /// <summary>Wires the Nitro meter when the scene is built from the editor.</summary>
@@ -386,6 +397,33 @@ namespace Unbounded.UI
                 _positionFlash = PositionFlashSeconds;
                 _positionText.color = PositionFlashColor;
             }
+        }
+
+        /// <summary>
+        /// Shows the car one place ahead and the time to it, in tenths of a
+        /// second or in whole Laps. A null name shows nothing: there is no such car.
+        /// </summary>
+        public void SetGapAhead(string driver, int laps, int tenths) =>
+            SetGap(_gapAheadText, "AHEAD   ", ref _shownGapAhead, (driver, laps, laps > 0 ? 0 : tenths));
+
+        /// <summary>The same for the car one place behind.</summary>
+        public void SetGapBehind(string driver, int laps, int tenths) =>
+            SetGap(_gapBehindText, "BEHIND   ", ref _shownGapBehind, (driver, laps, laps > 0 ? 0 : tenths));
+
+        private static void SetGap(Text text, string label, ref (string Name, int Laps, int Tenths) shown,
+            (string Name, int Laps, int Tenths) gap)
+        {
+            if (text == null || gap.Equals(shown))
+            {
+                return;
+            }
+
+            shown = gap;
+            text.text = gap.Name == null
+                ? string.Empty
+                : label + gap.Name.ToUpperInvariant() + "   " + (gap.Laps > 0
+                    ? "+" + gap.Laps + (gap.Laps == 1 ? " LAP" : " LAPS")
+                    : string.Format(CultureInfo.InvariantCulture, "{0}.{1}", gap.Tenths / 10, gap.Tenths % 10));
         }
 
         /// <summary>

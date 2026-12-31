@@ -1641,6 +1641,9 @@ namespace Unbounded.Editor
             position.text = "POS 6/6";
             position.fontStyle = FontStyle.Bold;
 
+            Text gapAhead = CreateGapText(hudObject.transform, "Gap Ahead", font, -174f);
+            Text gapBehind = CreateGapText(hudObject.transform, "Gap Behind", font, -216f);
+
             Text timer = CreateText(hudObject.transform, "Race Timer", font, 34, TextAnchor.MiddleRight);
             RectTransform timerRect = timer.rectTransform;
             timerRect.anchorMin = new Vector2(1f, 1f);
@@ -1763,6 +1766,7 @@ namespace Unbounded.Editor
 
             var hud = hudObject.AddComponent<RaceHud>();
             hud.Configure(lap, position, wrongWay);
+            hud.ConfigureGaps(gapAhead, gapBehind);
             hud.ConfigureRace(countdown, timer, finishScreen, finishSummary, pauseScreen, pauseSummary);
             hud.ConfigureNitro(nitroFill, nitroFillImage, nitroLabel, car);
             hud.ConfigureSpeed(speedValue, speedUnit, car);
@@ -1771,6 +1775,24 @@ namespace Unbounded.Editor
             hud.ConfigureLapTimes(lapTime, bestLap, split);
             hud.Bind(lapProgress);
             return hud;
+        }
+
+        /// <summary>
+        /// One line under the position for the car ahead or behind. It starts
+        /// empty: the gaps mean nothing before the Race runs.
+        /// </summary>
+        private static Text CreateGapText(Transform parent, string name, Font font, float y)
+        {
+            Text gap = CreateText(parent, name, font, 32, TextAnchor.MiddleLeft);
+            RectTransform rect = gap.rectTransform;
+            rect.anchorMin = new Vector2(0f, 1f);
+            rect.anchorMax = new Vector2(0f, 1f);
+            rect.pivot = new Vector2(0f, 1f);
+            rect.anchoredPosition = new Vector2(36f, y);
+            rect.sizeDelta = new Vector2(420f, 42f);
+            gap.text = string.Empty;
+            gap.color = new Color(0.92f, 0.95f, 1f);
+            return gap;
         }
 
         /// <summary>

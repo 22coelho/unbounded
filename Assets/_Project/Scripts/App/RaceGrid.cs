@@ -10,6 +10,13 @@ namespace Unbounded.App
         /// <summary>How many AI opponents make a full field.</summary>
         public const int OpponentCount = 5;
 
+        // Invented, one for each Grid slot and so for each livery.
+        private static readonly string[] OpponentNames = { "Rook", "Juno", "Sable", "Orin", "Vesper" };
+
+        /// <summary>The driver in an opponent slot, numbered from zero.</summary>
+        public static string NameFor(int slot) =>
+            slot < OpponentNames.Length ? OpponentNames[slot] : "Driver " + (slot + 1);
+
         /// <summary>Distance between Grid rows, in metres.</summary>
         public const float RowSpacing = 6f;
 

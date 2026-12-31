@@ -25,18 +25,28 @@ namespace Unbounded.Race
             }
 
             var order = new int[field.Count];
+            Order(field, order);
+            return order;
+        }
+
+        /// <summary>
+        /// The same order written into an array that is used again every frame.
+        /// The field is small and rarely changes order, so it is sorted by
+        /// insertion.
+        /// </summary>
+        public static void Order(IReadOnlyList<RacerProgress> field, int[] order)
+        {
             for (int i = 0; i < order.Length; i++)
             {
-                order[i] = i;
+                int place = i;
+                while (place > 0 && field[order[place - 1]].CompareTo(field[i]) < 0)
+                {
+                    order[place] = order[place - 1];
+                    place--;
+                }
+
+                order[place] = i;
             }
-
-            Array.Sort(order, (left, right) =>
-            {
-                int byProgress = field[right].CompareTo(field[left]);
-                return byProgress != 0 ? byProgress : left.CompareTo(right);
-            });
-
-            return order;
         }
 
         /// <summary>

@@ -136,7 +136,7 @@ namespace Unbounded.Tests.PlayMode
             return rows.Split('\n').Take(_field.Length + 1).Select(row => row.Substring(4)).ToArray();
         }
 
-        private string NameOf(int opponent) => _field[opponent].name.ToUpperInvariant();
+        private string NameOf(int opponent) => RaceGrid.NameFor(opponent).ToUpperInvariant();
 
         [UnityTest]
         public IEnumerator CarsThatFinishedKeepTheOrderTheyFinishedIn()
@@ -324,6 +324,104 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(_field[0].LapCompletedAt - start, Is.LessThan(race.RaceTime),
                 "The rival crossed first, so its time must be the shorter one.");
             Assert.That(FinishRows()[0], Is.EqualTo(NameOf(0)));
+        }
+
+        private string GapAhead => _hud.transform.Find("Gap Ahead").GetComponent<Text>().text;
+
+        private string GapBehind => _hud.transform.Find("Gap Behind").GetComponent<Text>().text;
+
+        /// <summary>Moves the whole field on at 50 m/s for some seconds of the game.</summary>
+        private IEnumerator DriveTogether(float seconds)
+        {
+            for (float t = 0f; t < seconds; t += Time.fixedDeltaTime)
+            {
+                foreach (Rigidbody body in _carried.Keys.ToArray())
+                {
+                    Carry(body, _carried[body] + 50f * Time.fixedDeltaTime);
+                }
+
+                yield return new WaitForFixedUpdate();
+            }
+
+            yield return null;
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator TheGapsNameTheCarsAroundThePlayer()
+        {
+            Time.captureDeltaTime = 0.02f;
+            yield return StartRace();
+            Carry(_body, 60f);
+            Carry(BodyOf(0), 90f);
+            Carry(BodyOf(1), 20f);
+            Carry(BodyOf(2), 15f);
+            Carry(BodyOf(3), 10f);
+            Carry(BodyOf(4), 5f);
+            yield return DriveTogether(2f);
+            string ahead = RaceGrid.NameFor(0).ToUpperInvariant();
+            string behind = RaceGrid.NameFor(1).ToUpperInvariant();
+            Assert.That(GapAhead, Is.EqualTo("AHEAD   " + ahead + "   0.6"));
+            Assert.That(GapBehind, Is.EqualTo("BEHIND   " + behind + "   0.8"));
+
+            // The leader has nobody ahead, and the last car nobody behind.
+            Carry(BodyOf(0), _carried[_body] - 20f);
+            yield return DriveTogether(0.1f);
+            Assert.That(Position, Is.EqualTo("POS 1/6"));
+            Assert.That(GapAhead, Is.Empty);
+            Assert.That(GapBehind, Does.StartWith("BEHIND   " + ahead));
+
+            Carry(_body, 2f);
+            yield return DriveTogether(0.1f);
+            Assert.That(Position, Is.EqualTo("POS 6/6"));
+            Assert.That(GapBehind, Is.Empty);
+            Assert.That(GapAhead, Does.StartWith("AHEAD   "));
+
+            // Behind the line the gap grows a little; it does not become a Lap.
+            Carry(_body, -10f);
+            yield return DriveTogether(0.1f);
+            Assert.That(GapAhead, Does.Not.Contain("LAP").And.StartWith("AHEAD   "));
+
+            _race.RestartRace();
+            yield return null;
+            Assert.That(GapAhead, Is.Empty, "The gaps mean nothing on the Grid.");
+            Assert.That(GapBehind, Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator AResetForgetsTheTimesFromBeforeIt()
+        {
+            Time.captureDeltaTime = 0.02f;
+            yield return StartRace();
+            PickUpTheWholeField();
+            Carry(_body, 200f);
+            Carry(BodyOf(0), 190f);
+            yield return DriveTogether(1.4f);
+
+            // The player waits past the first Checkpoint while the rival follows it slowly.
+            Rigidbody rival = BodyOf(0);
+            float gate = _track.Checkpoints.DistanceAt(0);
+            Assert.That(_player.CheckpointsPassed, Is.EqualTo(1));
+            Carry(rival, gate - 15f);
+            for (float t = 0f; t < 6f; t += Time.fixedDeltaTime)
+            {
+                Carry(_body, _carried[_body]);
+                Carry(rival, gate - 15f);
+                yield return new WaitForFixedUpdate();
+            }
+
+            _carried.Remove(_body);
+            _player.ResetCar();
+            for (int i = 0; i < 20; i++)
+            {
+                Carry(rival, gate - 15f);
+                yield return new WaitForFixedUpdate();
+            }
+
+            yield return null;
+            string shown = GapBehind.Split(' ').Last();
+            Assert.That(float.Parse(shown, System.Globalization.CultureInfo.InvariantCulture),
+                Is.LessThanOrEqualTo(1.1f), "The rival is 15 metres behind: " + GapBehind);
         }
 
         [UnityTest]

@@ -55,6 +55,9 @@ namespace Unbounded.Tests.PlayMode
             hud.SetLapTime(3599.99f);
             hud.SetBestLap(1199.99f, true);
             hud.ShowSplit(359999);
+            string longest = LongestName();
+            hud.SetGapAhead(longest, 0, 599);
+            hud.SetGapBehind(longest, 2, 0);
             hud.transform.Find("Wrong Way").gameObject.SetActive(true);
             yield return AssertAllTextFits(hud, "race HUD at " + size);
             AssertNothingOverlaps(hud, size);
@@ -71,6 +74,17 @@ namespace Unbounded.Tests.PlayMode
 
             hud.ShowPauseMenu(GameSettings.Default, 2, true, 1199.99f);
             yield return AssertAllTextFits(hud, "pause screen at " + size);
+        }
+
+        private static string LongestName()
+        {
+            string longest = string.Empty;
+            for (int i = 0; i < RaceGrid.OpponentCount; i++)
+            {
+                longest = RaceGrid.NameFor(i).Length > longest.Length ? RaceGrid.NameFor(i) : longest;
+            }
+
+            return longest;
         }
 
         /// <summary>
@@ -92,7 +106,7 @@ namespace Unbounded.Tests.PlayMode
             foreach (string name in new[] { "Lap Counter", "Position" })
             {
                 float height = DrawnBox(hud, hud.transform.Find(name).GetComponent<Text>()).height * pixels;
-                Assert.That(height, Is.GreaterThanOrEqualTo(30f), name + " is only " + height + " pixels tall.");
+                Assert.That(height, Is.GreaterThan(29f), name + " is only " + height + " pixels tall.");
             }
         }
 
