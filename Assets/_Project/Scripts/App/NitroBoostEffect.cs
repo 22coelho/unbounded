@@ -20,6 +20,12 @@ namespace Unbounded.App
 
         private float _seed;
 
+        /// <summary>The exhaust jets, active only during a burst.</summary>
+        public GameObject Flames => _flames;
+
+        /// <summary>The light the burst throws, enabled only during a burst.</summary>
+        public Light Glow => _glow;
+
         /// <summary>Wires the effect when the scene is built from the editor.</summary>
         public void Configure(CarController car, GameObject flames, Light glow, AudioSource audio)
         {

@@ -29,6 +29,12 @@ namespace Unbounded.App
         /// <summary>Whether the rear tyres are currently smoking and marking.</summary>
         public bool IsSliding => _sliding;
 
+        /// <summary>The tyre smoke behind the rear axle.</summary>
+        public ParticleSystem Smoke => _smoke;
+
+        /// <summary>One of the two skid marks; both draw the same way.</summary>
+        public TrailRenderer Mark => _leftMark;
+
         /// <summary>Live smoke particles, for tests.</summary>
         public int SmokeParticles => _smoke != null ? _smoke.particleCount : 0;
 
