@@ -46,9 +46,11 @@ namespace Unbounded.UI
         [SerializeField] private MonoBehaviour _speedSource;
         [SerializeField] private Image[] _startLights = new Image[0];
 
-        /// <summary>The rows of the pause screen: two settings, then two that do something.</summary>
-        public const int PauseRows = 4;
+        /// <summary>The rows of the pause screen: two settings, then three that do something.</summary>
+        public const int PauseRows = 5;
         public const int ChangeCarRow = 2;
+        public const int RestartRow = 3;
+        public const int MainMenuRow = 4;
 
         private const float PositionFlashSeconds = 0.65f;
         private const float SplitSeconds = 3f;
@@ -619,9 +621,13 @@ namespace Unbounded.UI
                 ? "> CHANGE CAR   PRESS ENTER / A"
                 : "  CHANGE CAR");
             menu.Append('\n');
-            menu.Append(selection == PauseRows - 1
+            menu.Append(selection == RestartRow
                 ? "> RESTART RACE   PRESS R / Y"
                 : "  RESTART RACE");
+            menu.Append('\n');
+            menu.Append(selection == MainMenuRow
+                ? "> MAIN MENU   PRESS ENTER / A"
+                : "  MAIN MENU");
             menu.Append("\n\nBEST LAP   ");
             menu.Append(hasBestLap ? RaceClock.Format(bestLapTime) : "--:--.--");
             menu.Append("\n\n");

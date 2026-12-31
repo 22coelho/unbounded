@@ -4,7 +4,6 @@ using System.Linq;
 using NUnit.Framework;
 using Unbounded.App;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace Unbounded.Tests.PlayMode
@@ -18,9 +17,7 @@ namespace Unbounded.Tests.PlayMode
         [UnityTest]
         public IEnumerator WarmupDrawsEveryEffectOnceAndLeavesNoTrace()
         {
-            SceneManager.LoadScene("Main");
-            yield return null;
-            yield return null;
+            yield return MainScene.LoadRace();
 
             NitroBoostEffect nitro = Object.FindAnyObjectByType<DriftEffects>().GetComponent<NitroBoostEffect>();
             DriftEffects drift = nitro.GetComponent<DriftEffects>();

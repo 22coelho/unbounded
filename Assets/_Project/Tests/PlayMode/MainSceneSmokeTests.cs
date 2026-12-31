@@ -10,7 +10,6 @@ using Unbounded.UI;
 using Unbounded.Vehicle;
 using Unity.Cinemachine;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -25,9 +24,7 @@ namespace Unbounded.Tests.PlayMode
     {
         private static IEnumerator LoadMainScene(bool keepOpponents = false)
         {
-            SceneManager.LoadScene("Main");
-            yield return null;
-            yield return null;
+            yield return MainScene.LoadRace();
 
             if (!keepOpponents)
             {

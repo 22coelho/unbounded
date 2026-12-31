@@ -6,7 +6,6 @@ using Unbounded.Core;
 using Unbounded.Race;
 using Unbounded.UI;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -40,9 +39,7 @@ namespace Unbounded.Tests.PlayMode
             string size)
         {
             string[] sides = size.Split('x');
-            SceneManager.LoadScene("Main");
-            yield return null;
-            yield return null;
+            yield return MainScene.LoadRace();
 
             RaceHud hud = Object.FindAnyObjectByType<RaceHud>();
             Object.FindAnyObjectByType<RaceController>().enabled = false;
@@ -86,9 +83,7 @@ namespace Unbounded.Tests.PlayMode
             string size)
         {
             string[] sides = size.Split('x');
-            SceneManager.LoadScene("Main");
-            yield return null;
-            yield return null;
+            yield return MainScene.LoadRace();
 
             RaceHud hud = Object.FindAnyObjectByType<RaceHud>();
             Object.FindAnyObjectByType<RaceController>().enabled = false;
@@ -117,21 +112,102 @@ namespace Unbounded.Tests.PlayMode
                         yield return null;
                     }
 
-                    var screenBox = ((RectTransform)menu.transform).rect;
-                    Rect panel = BoxOf(menu.transform, (RectTransform)menu.transform.Find("Panel"));
-                    AssertInside(panel, screenBox, "The panel at " + size);
-                    foreach (Text text in menu.GetComponentsInChildren<Text>())
+                    AssertTheMenuAndTheCarFit(menu, look.Choice.BodyName + " in view " + view + " at " + size);
+                }
+            }
+        }
+
+        /// <summary>The same for the main screen, on each row of both of its pages.</summary>
+        [UnityTest]
+        public IEnumerator TheMainScreenShowsItsTextAndTheWholeCar(
+            [Values("1024x768", "1280x1024", "1280x720", "1920x1200", "1920x1080", "2560x1080", "3440x1440", "3840x1080", "5120x1440")]
+            string size)
+        {
+            string[] sides = size.Split('x');
+            yield return MainScene.LoadRace();
+
+            RaceHud hud = Object.FindAnyObjectByType<RaceHud>();
+            Object.FindAnyObjectByType<RaceController>().enabled = false;
+            ShowOnAScreenOf(hud, int.Parse(sides[0]), int.Parse(sides[1]));
+
+            MainScreen screen = Object.FindAnyObjectByType<MainScreen>();
+            PlayerCarLook look = Object.FindAnyObjectByType<PlayerCarLook>();
+            MainScreenPanel menu = screen.GetComponentInChildren<MainScreenPanel>(true);
+            Canvas canvas = menu.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = Camera.main;
+            canvas.planeDistance = 0.5f;
+            screen.Open(look);
+            menu.ShowBestLap(true, 1199.99f);
+
+            var preview = Object.FindAnyObjectByType<CarPreviewCamera>();
+            for (int body = 0; body < CarChoice.Bodies.Count; body++)
+            {
+                look.Show(new CarChoice(body, 0));
+                for (int view = 0; view < 2 * MainScreenPanel.Rows; view++)
+                {
+                    if (view < MainScreenPanel.Rows)
                     {
-                        if (text.text.Length > 0 && text.name != "RACE Value")
-                        {
-                            AssertInside(DrawnBox(menu.transform, text), panel, text.name + " at " + size);
-                        }
+                        menu.ShowMain(look.Choice, view);
+                    }
+                    else
+                    {
+                        menu.ShowSettings(new GameSettings(1f, 2f), view - MainScreenPanel.Rows);
                     }
 
-                    Rect car = CarBox(menu.transform);
-                    AssertInside(car, screenBox, look.Choice.BodyName + " in view " + view + " at " + size);
-                    Assert.That(car.Overlaps(panel), Is.False,
-                        look.Choice.BodyName + " " + car + " is behind the panel " + panel + " at " + size);
+                    preview.Step(45f / CarPreviewCamera.DegreesPerSecond, menu.Share);
+                    for (int i = 0; i < 2; i++)
+                    {
+                        yield return null;
+                    }
+
+                    AssertTheMenuAndTheCarFit(menu, look.Choice.BodyName + " in view " + view + " at " + size);
+                    AssertNoLineCoversAnother(menu, "view " + view + " at " + size);
+                }
+            }
+        }
+
+        private static void AssertTheMenuAndTheCarFit(SideMenuPanel menu, string where)
+        {
+            Rect screenBox = ((RectTransform)menu.transform).rect;
+            Rect panel = BoxOf(menu.transform, (RectTransform)menu.transform.Find("Panel"));
+            AssertInside(panel, screenBox, "The panel, " + where);
+            foreach (Text text in menu.GetComponentsInChildren<Text>())
+            {
+                if (text.text.Length > 0)
+                {
+                    AssertInside(DrawnBox(menu.transform, text), panel, text.name + ", " + where);
+                }
+            }
+
+            Rect car = CarBox(menu.transform);
+            AssertInside(car, screenBox, where);
+            Assert.That(car.Overlaps(panel), Is.False, where + ": " + car + " is behind the panel " + panel);
+        }
+
+        private static void AssertNoLineCoversAnother(SideMenuPanel menu, string where)
+        {
+            var boxes = new List<(string Name, Rect Box)>();
+            foreach (Text text in menu.GetComponentsInChildren<Text>())
+            {
+                if (text.text.Length > 0)
+                {
+                    boxes.Add((text.name, DrawnBox(menu.transform, text)));
+                }
+            }
+
+            Image swatch = menu.transform.Find("Panel/Swatch").GetComponent<Image>();
+            if (swatch.enabled)
+            {
+                boxes.Add((swatch.name, BoxOf(menu.transform, swatch.rectTransform)));
+            }
+
+            for (int a = 0; a < boxes.Count; a++)
+            {
+                for (int b = a + 1; b < boxes.Count; b++)
+                {
+                    Assert.That(boxes[a].Box.Overlaps(boxes[b].Box), Is.False,
+                        boxes[a].Name + " and " + boxes[b].Name + " overlap, " + where);
                 }
             }
         }
@@ -159,9 +235,7 @@ namespace Unbounded.Tests.PlayMode
         [UnityTest]
         public IEnumerator TheLapAndPositionReadAt720p()
         {
-            SceneManager.LoadScene("Main");
-            yield return null;
-            yield return null;
+            yield return MainScene.LoadRace();
 
             RaceHud hud = Object.FindAnyObjectByType<RaceHud>();
             ShowOnAScreenOf(hud, 1280, 720);

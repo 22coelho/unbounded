@@ -8,7 +8,6 @@ using Unbounded.Race;
 using Unbounded.Track;
 using Unbounded.UI;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 using Allocation = UnityEngine.TestTools.Constraints.ConstraintExtensions;
@@ -49,9 +48,7 @@ namespace Unbounded.Tests.PlayMode
         private IEnumerator StartRace()
         {
             _carried.Clear();
-            SceneManager.LoadScene("Main");
-            yield return null;
-            yield return null;
+            yield return MainScene.LoadRace();
 
             _track = Object.FindAnyObjectByType<TrackRoot>();
             _race = Object.FindAnyObjectByType<RaceController>();

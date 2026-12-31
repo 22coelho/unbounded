@@ -97,7 +97,9 @@ namespace Unbounded.Editor
             var raceObject = new GameObject("Race Controller");
             var race = raceObject.AddComponent<RaceController>();
             race.Configure(lapProgress, input, hud, opponents: opponents);
-            race.ConfigureCar(car.GetComponent<PlayerCarLook>(), CreateCarScreen());
+            CarPreviewCamera preview = CreateCarPreview();
+            race.ConfigureCar(car.GetComponent<PlayerCarLook>(), CreateCarScreen(preview));
+            race.ConfigureMainScreen(CreateMainScreen(preview));
             EditorUtility.SetDirty(race);
 
             if (!EditorSceneManager.SaveScene(scene, MainScenePath))
@@ -1789,7 +1791,8 @@ namespace Unbounded.Editor
                 "  MASTER VOLUME   [########--]   80%\n" +
                 "> STEERING        [#####-----]   1.00x\n" +
                 "  CHANGE CAR\n" +
-                "  RESTART RACE\n\n" +
+                "  RESTART RACE\n" +
+                "  MAIN MENU\n\n" +
                 "BEST LAP   --:--.--\n\n" +
                 "UP / DOWN SELECT    LEFT / RIGHT ADJUST    ENTER / A CONFIRM\n" +
                 "R / Y RESTART RACE    BACKSPACE / X CLEAR BEST LAP\n" +
@@ -1809,84 +1812,136 @@ namespace Unbounded.Editor
             return hud;
         }
 
-        /// <summary>
-        /// The screen for choosing a car: a panel at the left edge on a canvas of
-        /// its own, and the camera that circles the car beside it.
-        /// </summary>
-        private static CarScreen CreateCarScreen()
+        /// <summary>The camera that circles the player's car beside the menus.</summary>
+        private static CarPreviewCamera CreateCarPreview()
         {
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            var screenObject = new GameObject("Car Screen");
-            var screen = screenObject.AddComponent<CarScreen>();
+            var cameraObject = new GameObject("Car Camera");
+            cameraObject.AddComponent<CinemachineCamera>().Priority = 100;
+            var preview = cameraObject.AddComponent<CarPreviewCamera>();
+            cameraObject.SetActive(false);
+            return preview;
+        }
 
-            var canvasObject = new GameObject("Car Menu");
-            canvasObject.transform.SetParent(screenObject.transform, false);
-            canvasObject.AddComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = canvasObject.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0.5f;
-
-            var background = new GameObject("Panel", typeof(RectTransform)).AddComponent<Image>();
-            background.transform.SetParent(canvasObject.transform, false);
-            background.color = new Color(0.01f, 0.01f, 0.02f, 0.82f);
-            background.raycastTarget = false;
-            RectTransform panel = background.rectTransform;
-            panel.anchorMin = new Vector2(0f, 0.5f);
-            panel.anchorMax = new Vector2(0f, 0.5f);
-            panel.pivot = new Vector2(0f, 0.5f);
-            panel.anchoredPosition = new Vector2(48f, 0f);
-            panel.sizeDelta = new Vector2(560f, 520f);
-
-            Text title = CreateLine("Title", 48, 32f, 36f, 500f);
-            title.text = "CHOOSE YOUR CAR";
-            title.fontStyle = FontStyle.Bold;
+        private static CarScreen CreateCarScreen(CarPreviewCamera preview)
+        {
+            var screen = new GameObject("Car Screen").AddComponent<CarScreen>();
+            var side = new SideMenu(screen.transform, "Car Menu", 520f);
+            side.Title("CHOOSE YOUR CAR", 48);
 
             string[] names = { "CAR", "COLOUR", "RACE" };
             var labels = new Text[names.Length];
             var values = new Text[names.Length];
             for (int i = 0; i < names.Length; i++)
             {
-                labels[i] = CreateLine(names[i], 34, 32f, 138f + i * 66f, 180f);
+                labels[i] = side.Line(names[i], 34, 32f, 138f + i * 66f, 180f);
                 labels[i].text = names[i];
-                values[i] = CreateLine(names[i] + " Value", 34, 214f, 138f + i * 66f, 330f);
+                values[i] = side.Line(names[i] + " Value", 34, 214f, 138f + i * 66f, 330f);
             }
 
-            var swatch = new GameObject("Swatch", typeof(RectTransform)).AddComponent<Image>();
-            swatch.transform.SetParent(panel, false);
-            swatch.raycastTarget = false;
-            Place(swatch.rectTransform, 484f, 210f, 40f, 32f);
+            Image swatch = side.Swatch(484f, 210f);
+            side.Hint(366f).text = "UP / DOWN SELECT\nLEFT / RIGHT CHANGE\nENTER / A CONFIRM    ESC / B BACK";
 
-            Text hint = CreateLine("Hint", 24, 32f, 366f, 500f);
-            hint.rectTransform.sizeDelta = new Vector2(500f, 120f);
-            hint.alignment = TextAnchor.UpperLeft;
-            hint.color = new Color(0.92f, 0.95f, 1f, 0.9f);
-            hint.text = "UP / DOWN SELECT\nLEFT / RIGHT CHANGE\nENTER / A CONFIRM    ESC / B BACK";
-
-            var menu = canvasObject.AddComponent<CarScreenPanel>();
-            menu.Configure(panel, labels, values, swatch);
-            canvasObject.SetActive(false);
-
-            var cameraObject = new GameObject("Car Camera");
-            cameraObject.transform.SetParent(screenObject.transform, false);
-            cameraObject.AddComponent<CinemachineCamera>().Priority = 100;
-            var preview = cameraObject.AddComponent<CarPreviewCamera>();
-            cameraObject.SetActive(false);
+            var menu = side.Canvas.AddComponent<CarScreenPanel>();
+            menu.Configure(side.Panel, labels, values, swatch);
+            side.Canvas.SetActive(false);
 
             screen.Configure(menu, preview);
             EditorUtility.SetDirty(screen);
             return screen;
+        }
 
-            Text CreateLine(string name, int size, float x, float y, float width)
+        private static MainScreen CreateMainScreen(CarPreviewCamera preview)
+        {
+            var screen = new GameObject("Main Screen").AddComponent<MainScreen>();
+            var side = new SideMenu(screen.transform, "Main Menu", 600f);
+            Text title = side.Title("UNBOUNDED", 60);
+
+            var labels = new Text[MainScreenPanel.Rows];
+            var values = new Text[MainScreenPanel.Rows];
+            for (int i = 0; i < labels.Length; i++)
             {
-                Text line = CreateText(panel, name, font, size, TextAnchor.MiddleLeft);
+                labels[i] = side.Line("Row " + i, 34, 32f, 138f + i * 66f, 210f);
+                values[i] = side.Line("Row " + i + " Value", 34, 252f, 138f + i * 66f, 290f);
+            }
+
+            Image swatch = side.Swatch(500f, 214f);
+            Text bestLap = side.Line("Best Lap", 28, 32f, 414f, 500f);
+            Text hint = side.Hint(490f);
+
+            var menu = side.Canvas.AddComponent<MainScreenPanel>();
+            menu.Configure(side.Panel, title, labels, values, swatch, bestLap, hint);
+            side.Canvas.SetActive(false);
+
+            screen.Configure(menu, preview);
+            EditorUtility.SetDirty(screen);
+            return screen;
+        }
+
+        /// <summary>A menu panel at the left edge, on a canvas of its own. Places are from the panel's top left corner.</summary>
+        private sealed class SideMenu
+        {
+            private readonly Font _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+            public readonly GameObject Canvas;
+            public readonly RectTransform Panel;
+
+            public SideMenu(Transform parent, string name, float height)
+            {
+                Canvas = new GameObject(name);
+                Canvas.transform.SetParent(parent, false);
+                Canvas.AddComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+                var scaler = Canvas.AddComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920f, 1080f);
+                scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+                scaler.matchWidthOrHeight = 0.5f;
+
+                var background = new GameObject("Panel", typeof(RectTransform)).AddComponent<Image>();
+                background.transform.SetParent(Canvas.transform, false);
+                background.color = new Color(0.01f, 0.01f, 0.02f, 0.82f);
+                background.raycastTarget = false;
+                Panel = background.rectTransform;
+                Panel.anchorMin = new Vector2(0f, 0.5f);
+                Panel.anchorMax = new Vector2(0f, 0.5f);
+                Panel.pivot = new Vector2(0f, 0.5f);
+                Panel.anchoredPosition = new Vector2(48f, 0f);
+                Panel.sizeDelta = new Vector2(560f, height);
+            }
+
+            public Text Title(string text, int size)
+            {
+                Text title = Line("Title", size, 32f, 36f, 500f);
+                title.text = text;
+                title.fontStyle = FontStyle.Bold;
+                return title;
+            }
+
+            public Text Line(string name, int size, float x, float y, float width)
+            {
+                Text line = CreateText(Panel, name, _font, size, TextAnchor.MiddleLeft);
                 Place(line.rectTransform, x, y, width, 52f);
                 return line;
             }
 
-            // From the panel's top left corner.
-            void Place(RectTransform rect, float x, float y, float width, float height)
+            public Text Hint(float y)
+            {
+                Text hint = Line("Hint", 24, 32f, y, 500f);
+                hint.rectTransform.sizeDelta = new Vector2(500f, 120f);
+                hint.alignment = TextAnchor.UpperLeft;
+                hint.color = new Color(0.92f, 0.95f, 1f, 0.9f);
+                return hint;
+            }
+
+            public Image Swatch(float x, float y)
+            {
+                var swatch = new GameObject("Swatch", typeof(RectTransform)).AddComponent<Image>();
+                swatch.transform.SetParent(Panel, false);
+                swatch.raycastTarget = false;
+                Place(swatch.rectTransform, x, y, 40f, 32f);
+                return swatch;
+            }
+
+            private static void Place(RectTransform rect, float x, float y, float width, float height)
             {
                 rect.anchorMin = new Vector2(0f, 1f);
                 rect.anchorMax = new Vector2(0f, 1f);
@@ -2124,9 +2179,10 @@ namespace Unbounded.Editor
             summary.rectTransform.sizeDelta = new Vector2(1400f, 270f);
 
             Text prompt = CreateText(screen.transform, "Prompt", font, 32, TextAnchor.MiddleCenter);
-            prompt.rectTransform.anchoredPosition = new Vector2(0f, -380f);
-            prompt.rectTransform.sizeDelta = new Vector2(1400f, 48f);
-            prompt.text = "PRESS R / Y TO RESTART    C / X TO CHANGE CAR    Q / SELECT TO QUIT";
+            prompt.rectTransform.anchoredPosition = new Vector2(0f, -396f);
+            prompt.rectTransform.sizeDelta = new Vector2(1400f, 84f);
+            prompt.text = "PRESS R / Y TO RESTART    C / X TO CHANGE CAR\n" +
+                          "ESC / START FOR MAIN MENU    Q / SELECT TO QUIT";
             prompt.color = new Color(1f, 0.93f, 0.55f);
 
             var tableObject = new GameObject("Results", typeof(RectTransform));
