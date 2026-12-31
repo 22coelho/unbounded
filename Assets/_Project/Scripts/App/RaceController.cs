@@ -50,6 +50,7 @@ namespace Unbounded.App
         private int _pauseRow;
         private bool _pauseAxisHeld;
         private bool _pauseVerticalHeld;
+        private bool _pausePushSpent;
         private float _pauseRepeat;
         private bool _pauseAxisStale;
         private bool _pauseVerticalStale;
@@ -300,6 +301,7 @@ namespace Unbounded.App
                 _pauseRow = 0;
                 _pauseAxisHeld = false;
                 _pauseVerticalHeld = false;
+                _pausePushSpent = false;
                 _pauseRepeat = 0f;
                 _pauseAxisStale = true;
                 _pauseVerticalStale = true;
@@ -547,7 +549,8 @@ namespace Unbounded.App
         /// <summary>
         /// Moves between the two settings and the restart row, and nudges the
         /// selected setting. The vertical axis steps the row on each push; the
-        /// horizontal axis adjusts immediately and then repeats while held.
+        /// horizontal axis adjusts immediately and then repeats while held. A push
+        /// that selected a row does nothing sideways until it is back at centre.
         /// </summary>
         private void HandlePauseMenu()
         {
@@ -570,11 +573,19 @@ namespace Unbounded.App
 
             Vector2 navigate = IgnoreStaleAxes(_input.MenuNavigate);
 
+            if (navigate == Vector2.zero)
+            {
+                _pausePushSpent = false;
+            }
+
+            // In a diagonal push the larger axis counts, and a tie selects,
+            // because moving a row loses nothing.
             if (Mathf.Abs(navigate.y) > PauseThreshold)
             {
-                if (!_pauseVerticalHeld)
+                if (!_pauseVerticalHeld && Mathf.Abs(navigate.y) >= Mathf.Abs(navigate.x))
                 {
                     _pauseVerticalHeld = true;
+                    _pausePushSpent = true;
                     int step = navigate.y > 0f ? PauseRowCount - 1 : 1;
                     _pauseRow = (_pauseRow + step) % PauseRowCount;
                 }
@@ -582,6 +593,11 @@ namespace Unbounded.App
             else
             {
                 _pauseVerticalHeld = false;
+            }
+
+            if (_pausePushSpent)
+            {
+                navigate.x = 0f;
             }
 
             // The last row is an action, not a value: left/right restarts the

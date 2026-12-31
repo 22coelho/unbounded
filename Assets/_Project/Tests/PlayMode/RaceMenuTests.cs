@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using Unbounded.AI;
 using Unbounded.App;
@@ -215,6 +216,56 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(_race.IsPaused, Is.False);
             Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown),
                 "Pressing right on the restart row must restart the Race.");
+        }
+
+        [UnityTest]
+        public IEnumerator ADiagonalPushSelectsARowWithoutActingOnIt(
+            [Values("d-pad", "keys", "stick 50", "stick 55")] string push)
+        {
+            yield return LoadRacing();
+            yield return Tap(Key.Escape);
+            yield return PushUpAndRight(push);
+            AssertPausedAndUntouched();
+            Assert.That(SelectedRow, Does.Contain("RESTART"), "The push must still select a row.");
+
+            // Longer than the hold repeat, then rolled sideways without letting go.
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return PushRight(push);
+            yield return new WaitForSecondsRealtime(0.6f);
+            AssertPausedAndUntouched();
+
+            yield return Hold();
+            yield return Pad(new GamepadState());
+            yield return PushRight(push);
+            Assert.That(_race.IsPaused, Is.False);
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown),
+                "A fresh push on the restart row must restart the Race.");
+        }
+
+        [UnityTest]
+        public IEnumerator ADiagonalPushNeverAdjustsTheRowItSelects()
+        {
+            yield return LoadRacing();
+            yield return Tap(Key.Escape);
+            yield return Pad(new GamepadState().WithButton(GamepadButton.DpadDown).WithButton(GamepadButton.DpadRight));
+            yield return new WaitForSecondsRealtime(0.6f);
+            AssertPausedAndUntouched();
+            Assert.That(SelectedRow, Does.Contain("STEERING"));
+
+            yield return Pad(new GamepadState());
+            yield return Pad(new GamepadState().WithButton(GamepadButton.DpadRight));
+            Assert.That(PlayerPrefs.GetFloat(SteeringKey), Is.EqualTo(1.05f).Within(0.001f));
+        }
+
+        [UnityTest]
+        public IEnumerator AMostlySidewaysPushAdjustsWithoutChangingTheRow()
+        {
+            yield return LoadRacing();
+            yield return Tap(Key.Escape);
+            yield return Pad(new GamepadState { leftStick = new Vector2(0.8f, 0.6f) });
+            Assert.That(_race.IsPaused, Is.True);
+            Assert.That(Volume, Is.EqualTo(0.55f).Within(0.001f));
+            Assert.That(SelectedRow, Does.Contain("VOLUME"));
         }
 
         [UnityTest]
@@ -439,6 +490,11 @@ namespace Unbounded.Tests.PlayMode
 
         private static float Volume => PlayerPrefs.GetFloat(VolumeKey);
 
+        /// <summary>The pause menu line that carries the selection mark.</summary>
+        private static string SelectedRow => Object.FindAnyObjectByType<RaceHud>().transform
+            .Find("Pause Screen/Summary").GetComponent<Text>().text
+            .Split('\n').Single(line => line.StartsWith(">"));
+
         private void AssertPausedAndUntouched()
         {
             Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Racing), "Pausing must not restart the Race.");
@@ -488,6 +544,46 @@ namespace Unbounded.Tests.PlayMode
         {
             yield return Hold(key);
             yield return Hold();
+        }
+
+        private IEnumerator PushUpAndRight(string push)
+        {
+            switch (push)
+            {
+                case "keys":
+                    yield return Hold(Key.UpArrow, Key.RightArrow);
+                    break;
+                case "d-pad":
+                    yield return Pad(new GamepadState()
+                        .WithButton(GamepadButton.DpadUp).WithButton(GamepadButton.DpadRight));
+                    break;
+                default:
+                    // A thumb takes some frames, so one axis crosses the threshold first.
+                    float angle = float.Parse(push.Substring("stick ".Length)) * Mathf.Deg2Rad;
+                    var direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                    for (int i = 1; i <= 12; i++)
+                    {
+                        var state = new GamepadState { leftStick = direction * (i / 12f) };
+                        TestInputPump.Pending.Enqueue(() => InputSystem.QueueStateEvent(_gamepad, state));
+                        yield return null;
+                    }
+
+                    yield return Frames();
+                    break;
+            }
+        }
+
+        private IEnumerator PushRight(string push)
+        {
+            switch (push)
+            {
+                case "keys":
+                    return Hold(Key.RightArrow);
+                case "d-pad":
+                    return Pad(new GamepadState().WithButton(GamepadButton.DpadRight));
+                default:
+                    return Pad(new GamepadState { leftStick = Vector2.right });
+            }
         }
 
         private IEnumerator Pad(GamepadState state)
