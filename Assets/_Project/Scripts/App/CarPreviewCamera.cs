@@ -54,14 +54,16 @@ namespace Unbounded.App
         private CinemachineBrain _brain;
         private Canvas _streaks;
         private Transform _car;
-        private float _angle;
+        private float _angle = StartAngle;
 
-        /// <summary>Starts circling a car, and clears the picture around it.</summary>
+        /// <summary>
+        /// Starts circling a car, and clears the picture around it. It goes on from
+        /// where it last stood, so the view does not jump from one menu to the next.
+        /// </summary>
         public void Begin(PlayerCarLook look)
         {
             _car = look.transform;
             _camera = GetComponent<CinemachineCamera>();
-            _angle = StartAngle;
             HideEverythingBut(look);
             FindTheWayRound();
 
@@ -210,13 +212,19 @@ namespace Unbounded.App
         /// <summary>The cars are not: the player's is the subject and the others are hidden.</summary>
         private static bool IsInTheWay(Collider other) => other.GetComponentInParent<CarController>() == null;
 
+        /// <summary>
+        /// The game opens on a menu, so the effects warm up in this picture. Their
+        /// copies are too small to see, but they must be drawn.
+        /// </summary>
+        private static bool IsWarmingUp(Component part) => part.GetComponentInParent<EffectWarmup>(true) != null;
+
         private void HideEverythingBut(PlayerCarLook look)
         {
             foreach (CarController car in FindObjectsByType<CarController>())
             {
                 foreach (Renderer part in car.GetComponentsInChildren<Renderer>(true))
                 {
-                    if (part.enabled && part.GetComponentInParent<WheelVisuals>(true) is var body &&
+                    if (part.enabled && !IsWarmingUp(part) && part.GetComponentInParent<WheelVisuals>(true) is var body &&
                         (body == null || car.gameObject != look.gameObject))
                     {
                         part.enabled = false;
@@ -226,7 +234,7 @@ namespace Unbounded.App
 
                 foreach (Light glow in car.GetComponentsInChildren<Light>(true))
                 {
-                    if (glow.enabled)
+                    if (glow.enabled && !IsWarmingUp(glow))
                     {
                         glow.enabled = false;
                         _darkened.Add(glow);
