@@ -60,7 +60,7 @@ namespace Unbounded.UI
         public void ShowSettings(GameSettings settings, int selected)
         {
             _title.text = "SETTINGS";
-            _hint.text = "UP / DOWN SELECT    LEFT / RIGHT CHANGE\nENTER / A CONFIRM    ESC / B BACK";
+            _hint.text = "UP / DOWN SELECT\nLEFT / RIGHT CHANGE\nENTER / A CONFIRM    ESC / B BACK";
             ShowRows(SettingsLabels, selected, SteeringRow);
             _values[VolumeRow].text =
                 Between(Mathf.RoundToInt(settings.MasterVolume * 100f) + "%", selected == VolumeRow);
