@@ -1289,6 +1289,44 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ASpunOrSidewaysCarComesToRestOnItsTyres()
+        {
+            yield return LoadMainScene();
+            CarController car = Object.FindAnyObjectByType<CarController>();
+            Rigidbody body = PutOnAnOpenPad(car);
+
+            car.SetInput(new HandlingInput { Steer = 1f });
+            yield return WaitFixedSteps(25);
+            Assert.That(body.linearVelocity.magnitude, Is.LessThan(0.01f), "A parked car must not creep.");
+            Assert.That(Mathf.Abs(body.angularVelocity.y), Is.LessThan(0.01f));
+
+            car.SetInput(default);
+            body.angularVelocity = Vector3.up * 5f;
+            yield return WaitFixedSteps(50);
+            Assert.That(Mathf.Abs(body.angularVelocity.y), Is.LessThan(0.02f),
+                "A stationary car given a spin must stop spinning.");
+
+            LaunchAt(body, OpenPadPose, 0f);
+            body.linearVelocity = Vector3.right * 10f;
+            yield return WaitFixedSteps(10);
+            float afterSlide = body.linearVelocity.magnitude;
+            Assert.That(afterSlide, Is.InRange(6.5f, 8.5f), "A sideways slide must scrub speed.");
+
+            yield return WaitFixedSteps(90);
+            float sideways = Vector3.Dot(body.linearVelocity, body.rotation * Vector3.right);
+            TestContext.WriteLine($"Sideways at 10 m/s: {afterSlide:0.0} m/s after 0.2 s, {sideways:0.000} sideways after 2 s.");
+            Assert.That(Mathf.Abs(sideways), Is.LessThan(0.1f), "The car kept sliding sideways.");
+        }
+
+        private static IEnumerator WaitFixedSteps(int steps)
+        {
+            for (int i = 0; i < steps; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+        }
+
+        [UnityTest]
         public IEnumerator HudShowsTheLapAndWarnsWhenTheCarTurnsAround()
         {
             yield return LoadMainScene(keepOpponents: true);

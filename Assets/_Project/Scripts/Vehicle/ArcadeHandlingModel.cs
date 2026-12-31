@@ -116,7 +116,7 @@ namespace Unbounded.Vehicle
 
             // The slip angle is measured, not commanded: it is what the body is
             // actually doing, so the camera and the tests read the same number.
-            float slipDegrees = speed > _config.GripEngageSpeed
+            float slipDegrees = _lastSpeed > _config.GripEngageSpeed
                 ? MathF.Atan2(motion.LateralSpeed, speed) * Rad2Deg
                 : 0f;
             SlipAngleDegrees = slipDegrees;
@@ -140,29 +140,28 @@ namespace Unbounded.Vehicle
             // What each axle's slip angle is asking for sideways, before any
             // budget clamps it. This is also how much turning has already spent
             // of the axle's one grip budget.
-            float frontSlip = 0f;
-            float rearSlip = 0f;
-            float frontLateralDemand = 0f;
-            float rearLateralDemand = 0f;
+            //
+            // The angle is contact speed over road speed. Near a standstill the
+            // road speed is held at a floor, so the same tyres that corner the
+            // car also stop it sliding sideways or spinning on the spot, and
+            // fade to nothing as the car comes to rest.
+            float frontSlipSpeed = SlipSpeed(
+                speed, _config.FrontCorneringStiffness, _config.FrontAxleDistance, dt);
+            float rearSlipSpeed = SlipSpeed(
+                speed, _config.RearCorneringStiffness, _config.RearAxleDistance, dt);
 
-            if (speed >= _config.GripEngageSpeed)
-            {
-                float inverseSpeed = 1f / MathF.Max(speed, 0.0001f);
-                float steerSign = forwardSpeed < 0f ? -1f : 1f;
+            float frontSlip = Clamp(
+                (motion.LateralSpeed +
+                 motion.YawRate * _config.FrontAxleDistance -
+                 _steeringAngle * Deg2Rad * forwardSpeed) / frontSlipSpeed,
+                -MaxAxleSlip, MaxAxleSlip);
+            float rearSlip = Clamp(
+                (motion.LateralSpeed -
+                 motion.YawRate * _config.RearAxleDistance) / rearSlipSpeed,
+                -MaxAxleSlip, MaxAxleSlip);
 
-                frontSlip = Clamp(
-                    motion.LateralSpeed * inverseSpeed +
-                    motion.YawRate * _config.FrontAxleDistance * inverseSpeed -
-                    _steeringAngle * Deg2Rad * steerSign,
-                    -MaxAxleSlip, MaxAxleSlip);
-                rearSlip = Clamp(
-                    motion.LateralSpeed * inverseSpeed -
-                    motion.YawRate * _config.RearAxleDistance * inverseSpeed,
-                    -MaxAxleSlip, MaxAxleSlip);
-
-                frontLateralDemand = -_config.FrontCorneringStiffness * frontSlip * grip;
-                rearLateralDemand = -_config.RearCorneringStiffness * rearSlip * grip;
-            }
+            float frontLateralDemand = -_config.FrontCorneringStiffness * frontSlip * grip;
+            float rearLateralDemand = -_config.RearCorneringStiffness * rearSlip * grip;
 
             float frontLongCapacity = MathF.Max(1f, _config.FrontLongitudinalGrip * grip);
             float rearLongCapacity = MathF.Max(1f, _config.RearLongitudinalGrip * grip);
@@ -220,21 +219,14 @@ namespace Unbounded.Vehicle
                 MathF.Max(0.01f, _config.SlipClampRange));
             rearCapacity = Lerp(rearCapacity, _config.RearLateralGrip * grip, overSlip);
 
-            float frontLateral = 0f;
-            float rearLateral = 0f;
-            float tyreYawAcceleration = 0f;
-
-            if (speed >= _config.GripEngageSpeed)
-            {
-                frontLateral = Clamp(
-                    frontLateralDemand, -frontCapacity, frontCapacity);
-                rearLateral = Clamp(
-                    rearLateralDemand, -rearCapacity, rearCapacity);
-
-                tyreYawAcceleration = (frontLateral * _config.FrontAxleDistance -
-                                       rearLateral * _config.RearAxleDistance) /
-                                      MathF.Max(1f, _config.YawInertia);
-            }
+            float frontLateral = Clamp(
+                frontLateralDemand, -frontCapacity, frontCapacity);
+            float rearLateral = Clamp(
+                rearLateralDemand, -rearCapacity, rearCapacity);
+            float tyreYawAcceleration =
+                (frontLateral * _config.FrontAxleDistance -
+                 rearLateral * _config.RearAxleDistance) /
+                MathF.Max(1f, _config.YawInertia);
 
             float guardYawAcceleration = 0f;
 
@@ -248,8 +240,11 @@ namespace Unbounded.Vehicle
                 MathF.Max(0.01f, _config.SlipClampRange));
             if (guardRamp > 0f && forwardSpeed > 0f)
             {
+                // It only acts on a car moving forwards, so it fades in from
+                // zero: a car sliding exactly sideways sits on that boundary.
                 guardYawAcceleration =
-                    MathF.Sign(slipDegrees) * _config.SlipGuardStrength * guardRamp;
+                    MathF.Sign(slipDegrees) * _config.SlipGuardStrength * guardRamp *
+                    Clamp01(forwardSpeed / _config.GripEngageSpeed);
             }
 
             float yawAcceleration = Clamp(
@@ -362,6 +357,20 @@ namespace Unbounded.Vehicle
         {
             float factor = MathF.Sqrt(MathF.Max(0f, 1f - longitudinalUtilisation * longitudinalUtilisation));
             return lateralGrip * grip * factor;
+        }
+
+        /// <summary>
+        /// The road speed an axle's slip is measured against. It never falls
+        /// below the speed at which the tyre would undo its own sideways motion
+        /// in one step: any lower and the force overshoots, so the car would
+        /// shake from side to side instead of settling.
+        /// </summary>
+        private float SlipSpeed(float speed, float stiffness, float axleDistance, float dt)
+        {
+            float settling = stiffness * dt * axleDistance *
+                             (_config.FrontAxleDistance + _config.RearAxleDistance) /
+                             MathF.Max(1f, _config.YawInertia);
+            return MathF.Max(speed, MathF.Max(_config.GripEngageSpeed, settling));
         }
 
         /// <summary>
