@@ -108,7 +108,9 @@ Unattended runs of a built player read these flags, defined in
 | `-captureSeconds N` | clip length in seconds (default 60) |
 
 Runs with `-autopilot` or `-captureClip` never save a best lap, its splits, or
-settings, so they cannot replace the player's. Every run with one of these flags is muted.
+settings, so they cannot replace the player's. Every run with one of these flags is
+muted and drives the default car, whatever the player has chosen, so runs can be
+compared.
 
 A visual bug is reproduced, not argued about: capture it, then compare the
 frames.
@@ -127,6 +129,9 @@ frames.
 | Quit from the pause menu or the finish screen | Select | Q |
 | Pause menu select | D-pad up/down | Up / Down or W / S |
 | Pause menu adjust | D-pad or left stick left/right | Left / Right or A / D |
+| Confirm a menu row | A / Cross | Enter |
+| Change car from the finish screen | X / Square | C |
+| Leave the car screen without changing | B / Circle or Start | Escape |
 | Clear best lap and its splits | X / Square | Backspace |
 | Restart after the finish | Y / Triangle | R |
 | Restart from the pause menu, on any row | Y / Triangle | R |
@@ -135,6 +140,12 @@ A key or stick still held from driving does nothing in the pause menu until it
 is released, even when two opposite keys are held. A push that selects a row does
 nothing else until it returns to centre, so a diagonal push never restarts the
 Race. Q and Select do nothing while racing.
+
+**Changing car.** CHANGE CAR in the pause menu, or C on the finish screen, opens
+the car screen: three cars (Testarossa, R35, and C63) in eight colours, shown on
+the real car while the race waits. RACE saves the choice and starts a new race in
+it; going back leaves the race and the car as they were. The cars differ in looks
+only and share one handling model, so a best lap counts for all of them.
 
 ## The handling model
 
@@ -325,7 +336,11 @@ still fits. The Countdown is five start lights that fill red and turn green, a
 one-time control hint appears after the first start, the finish screen has a
 results table with every driver's time and best lap, lists the player's lap
 times, and flags a new best, and a place change flashes the position label. The
-pause menu can restart the race without reloading the scene. Engine pitch
+pause menu can restart the race without reloading the scene. The player's car
+carries every body, each with its own wheels, and `App/PlayerCarLook` shows the
+chosen one and paints it; the map dot and the player's row in the results take the
+same colour. On the car screen a second camera circles the car on real time, rises
+to look over a Barrier beside it, and hides the opponents until it closes. Engine pitch
 follows speed and throttle, tyre screech follows lateral slip, and impacts are
 one-shots scaled by closing speed; all audio is synthesised and diegetic.
 Barriers, other cars, and any low edge that takes real speed off the car make an
