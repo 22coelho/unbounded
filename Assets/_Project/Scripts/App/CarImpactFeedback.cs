@@ -3,9 +3,9 @@ using UnityEngine;
 namespace Unbounded.App
 {
     /// <summary>
-    /// Turns a car collision into a chase-camera impact. It reads the closing
-    /// speed Unity reports for the contact and maps it through the camera's own
-    /// shake curve, so a kerb tap is invisible and a barrier hit is not.
+    /// Turns a car collision into a chase-camera impact. It maps the closing
+    /// speed of the hit through the camera's own shake curve, so a kerb tap is
+    /// invisible and a barrier hit is not.
     /// </summary>
     public sealed class CarImpactFeedback : MonoBehaviour
     {
@@ -30,22 +30,7 @@ namespace Unbounded.App
                 return;
             }
 
-            // Unity's relative velocity is the whole velocity difference, so a
-            // car merely rolling over the Road reports its forward speed as a
-            // "hit". What a contact actually delivers is the closing speed
-            // along the contact normal: near zero for a floor under the wheels,
-            // large for a Barrier met head-on.
-            float closingSpeed = 0f;
-            for (int i = 0; i < collision.contactCount; i++)
-            {
-                ContactPoint contact = collision.GetContact(i);
-                float into = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, contact.normal));
-                if (into > closingSpeed)
-                {
-                    closingSpeed = into;
-                }
-            }
-
+            float closingSpeed = CollisionClosingSpeed.Of(collision, transform);
             LastClosingSpeed = closingSpeed;
             float strength = _rig.ShakeForClosingSpeed(closingSpeed);
             if (strength <= 0f)
