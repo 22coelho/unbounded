@@ -34,6 +34,7 @@ namespace Unbounded.App
 
         private RaceState _race;
         private RacePhase _lastPhase;
+        private double _steppedAt;
         private bool _paused;
         private float _goRemaining;
         private float _hintRemaining;
@@ -191,6 +192,11 @@ namespace Unbounded.App
                 return;
             }
 
+            // Before the pause button is read: the cars have already driven this
+            // frame, so its time counts even when the Race is paused in it.
+            _race.Step(Time.deltaTime);
+            _steppedAt = Time.timeAsDouble;
+
             if (_input != null && _input.PausePressed && _race.Phase != RacePhase.Finished)
             {
                 SetPaused(!_paused);
@@ -216,8 +222,6 @@ namespace Unbounded.App
                 RefreshHud();
                 return;
             }
-
-            _race.Step(Time.deltaTime);
 
             if (_lastPhase == RacePhase.Countdown && _race.Phase == RacePhase.Racing)
             {
@@ -253,14 +257,18 @@ namespace Unbounded.App
             RefreshHud();
         }
 
-        private void OnLapCompleted()
+        /// <summary>
+        /// Laps end within a physics step, which runs before this frame's clock
+        /// step, so the Race is told how far from its clock the line was crossed.
+        /// </summary>
+        private void OnLapCompleted(double crossedAt)
         {
             if (_race == null)
             {
                 return;
             }
 
-            _race.CompleteLap();
+            _race.CompleteLap(crossedAt - _steppedAt);
 
             // The player's Lap event is the only one that reaches here, so a
             // faster Lap replaces the stored record and is written out at once.

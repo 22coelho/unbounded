@@ -25,8 +25,11 @@ namespace Unbounded.App
         private readonly WrongWayDetector _wrongWay = new WrongWayDetector();
         private LapCounter _counter;
 
-        /// <summary>A validated Lap was completed and the next one has begun.</summary>
-        public event Action LapCompleted;
+        /// <summary>
+        /// A validated Lap was completed and the next one has begun. Carries
+        /// <see cref="LapCompletedAt"/>.
+        /// </summary>
+        public event Action<double> LapCompleted;
 
         /// <summary>
         /// The car was put somewhere else on the Track instead of driving there,
@@ -116,7 +119,7 @@ namespace Unbounded.App
             if (update.LapCompleted)
             {
                 LapCompletedAt = Time.fixedTimeAsDouble - (1f - update.LineFraction) * Time.fixedDeltaTime;
-                LapCompleted?.Invoke();
+                LapCompleted?.Invoke(LapCompletedAt);
             }
 
             Progress = Mathf.Max(Progress, (LapsCompleted - LapsBehindLine) * _track.Path.Length + distance);

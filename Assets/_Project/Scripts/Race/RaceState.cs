@@ -29,7 +29,9 @@ namespace Unbounded.Race
         private readonly float _countdownSeconds;
         private readonly List<float> _lapTimes = new List<float>();
 
-        private float _lapStartTime;
+        // Doubles, because thousands of small float steps drift by milliseconds.
+        private double _clock;
+        private double _lapStartTime;
 
         public RaceState(int totalLaps = DefaultLaps, float countdownSeconds = DefaultCountdown)
         {
@@ -60,7 +62,7 @@ namespace Unbounded.Race
         public float CountdownRemaining { get; private set; }
 
         /// <summary>Seconds since the Countdown ended. Stops when the Race finishes.</summary>
-        public float RaceTime { get; private set; }
+        public float RaceTime => (float)_clock;
 
         /// <summary>Validated Laps taken since the Race started.</summary>
         public int LapsCompleted { get; private set; }
@@ -100,14 +102,14 @@ namespace Unbounded.Race
 
                 Phase = RacePhase.Racing;
                 CountdownRemaining = 0f;
-                RaceTime = -remaining;
-                _lapStartTime = 0f;
+                _clock = -remaining;
+                _lapStartTime = 0d;
                 return;
             }
 
             if (Phase == RacePhase.Racing)
             {
-                RaceTime += deltaTime;
+                _clock += deltaTime;
             }
         }
 
@@ -116,15 +118,20 @@ namespace Unbounded.Race
         /// it and stops the clock. Laps crossed outside the racing phase, such
         /// as while the Countdown is still running, are ignored.
         /// </summary>
-        public void CompleteLap()
+        /// <param name="sinceStep">
+        /// Seconds from the last <see cref="Step"/> to the moment the line was
+        /// crossed; negative when it was crossed before that step.
+        /// </param>
+        public void CompleteLap(double sinceStep = 0d)
         {
             if (Phase != RacePhase.Racing)
             {
                 return;
             }
 
-            float lapTime = RaceTime - _lapStartTime;
-            _lapStartTime = RaceTime;
+            double crossedAt = Math.Max(_lapStartTime, _clock + sinceStep);
+            float lapTime = (float)(crossedAt - _lapStartTime);
+            _lapStartTime = crossedAt;
 
             LastLapTime = lapTime;
             _lapTimes.Add(lapTime);
@@ -137,6 +144,7 @@ namespace Unbounded.Race
             if (LapsCompleted >= TotalLaps)
             {
                 Phase = RacePhase.Finished;
+                _clock = crossedAt;
             }
         }
 
@@ -148,11 +156,11 @@ namespace Unbounded.Race
         {
             Phase = _countdownSeconds > 0f ? RacePhase.Countdown : RacePhase.Racing;
             CountdownRemaining = _countdownSeconds;
-            RaceTime = 0f;
+            _clock = 0d;
             LapsCompleted = 0;
             LastLapTime = 0f;
             BestLapTime = 0f;
-            _lapStartTime = 0f;
+            _lapStartTime = 0d;
             _lapTimes.Clear();
         }
     }

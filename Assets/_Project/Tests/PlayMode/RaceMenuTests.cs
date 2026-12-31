@@ -89,6 +89,7 @@ namespace Unbounded.Tests.PlayMode
             }
 
             Time.timeScale = 1f;
+            Time.captureDeltaTime = 0f;
             TestInputPump.Pending.Clear();
             InputSystem.RemoveDevice(_keyboard);
             InputSystem.RemoveDevice(_gamepad);
@@ -370,6 +371,28 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator PausingNeitherAddsNorLosesRaceTime()
+        {
+            yield return LoadRacing();
+            Time.captureDeltaTime = 1f / 15f;
+            yield return Frames();
+            double start = Time.timeAsDouble - _race.Race.RaceTime;
+
+            for (int i = 0; i < 5; i++)
+            {
+                yield return Tap(Key.Escape);
+                Assert.That(_race.IsPaused, Is.True);
+                float held = _race.Race.RaceTime;
+                yield return new WaitForSecondsRealtime(0.1f);
+                Assert.That(_race.Race.RaceTime, Is.EqualTo(held), "The clock must stand still while paused.");
+                yield return Tap(Key.Escape);
+            }
+
+            Assert.That(_race.Race.RaceTime, Is.EqualTo(Time.timeAsDouble - start).Within(0.002),
+                "The clock must count exactly the time the cars could drive.");
+        }
+
+        [UnityTest]
         public IEnumerator QuitLeavesFromTheFinishScreenOnly()
         {
             yield return LoadRacing(keepOpponents: true);
@@ -587,7 +610,7 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(PlayerPrefs.GetFloat(BestLapKey), Is.EqualTo(_race.Race.LastLapTime));
         }
 
-        private void RaiseLapCompleted() => _race.SendMessage("OnLapCompleted");
+        private void RaiseLapCompleted() => _race.SendMessage("OnLapCompleted", Time.timeAsDouble);
 
         private static float Volume => PlayerPrefs.GetFloat(VolumeKey);
 

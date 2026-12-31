@@ -50,6 +50,7 @@ namespace Unbounded.Tests.PlayMode
             }
 
             PlayerSettingsStore.Flush();
+            Time.captureDeltaTime = 0f;
         }
 
         private IEnumerator StartRace()
@@ -283,6 +284,54 @@ namespace Unbounded.Tests.PlayMode
             yield return CarryAll((BodyOf(0), -10f));
 
             Assert.That(Position, Is.EqualTo("POS 5/6"));
+        }
+
+        /// <summary>
+        /// The player and a rival cross every line within one frame of each
+        /// other, so only the exact crossing tells their times apart.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator LapTimesComeFromTheLineCrossing([Values(15, 30, 60)] int fps)
+        {
+            yield return StartRace();
+            Time.captureDeltaTime = 1f / fps;
+            yield return null;
+            yield return null;
+            double start = Time.timeAsDouble - _race.Race.RaceTime;
+            PickUpTheWholeField();
+
+            var crossings = new List<double> { 0d };
+            float lap = _track.Path.Length;
+            for (int i = 1; i <= _race.Race.TotalLaps; i++)
+            {
+                yield return CarryAll((_body, i * lap - 11f - i * 2f), (BodyOf(0), i * lap - 9f - i * 2f));
+
+                // Cross in a different physics step of the frame on each Lap.
+                for (int step = 0; step < i; step++)
+                {
+                    Carry(_body, _carried[_body]);
+                    Carry(BodyOf(0), _carried[BodyOf(0)]);
+                    yield return new WaitForFixedUpdate();
+                }
+
+                yield return CarryAll((_body, i * lap + 5f), (BodyOf(0), i * lap + 7f));
+                crossings.Add(_player.LapCompletedAt - start);
+            }
+
+            RaceState race = _race.Race;
+            Assert.That(race.Phase, Is.EqualTo(RacePhase.Finished));
+            for (int i = 0; i < race.LapTimes.Count; i++)
+            {
+                Assert.That(race.LapTimes[i], Is.EqualTo(crossings[i + 1] - crossings[i]).Within(0.003),
+                    "Lap " + (i + 1));
+            }
+
+            Assert.That(race.RaceTime, Is.EqualTo(crossings[race.TotalLaps]).Within(0.003));
+            Assert.That(race.LapTimes.Sum(), Is.EqualTo(race.RaceTime).Within(0.001f),
+                "The Laps must add up to the Race.");
+            Assert.That(_field[0].LapCompletedAt - start, Is.LessThan(race.RaceTime),
+                "The rival crossed first, so its time must be the shorter one.");
+            Assert.That(FinishRows()[0], Is.EqualTo(NameOf(0)));
         }
     }
 }

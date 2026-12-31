@@ -120,6 +120,39 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
+        public void ALapEndsWhenTheLineWasCrossedNotAtTheLastStep()
+        {
+            RaceState race = CreateRacing();
+
+            race.Step(30f);
+            race.CompleteLap(0.02);
+            race.Step(30f);
+            race.CompleteLap(-0.01);
+            race.Step(30f);
+            race.CompleteLap(0.015);
+
+            Assert.That(race.LapTimes[0], Is.EqualTo(30.02f).Within(0.0001f));
+            Assert.That(race.LapTimes[1], Is.EqualTo(29.97f).Within(0.0001f));
+            Assert.That(race.LapTimes[2], Is.EqualTo(30.025f).Within(0.0001f));
+            Assert.That(race.BestLapTime, Is.EqualTo(race.LapTimes[1]));
+            Assert.That(race.RaceTime, Is.EqualTo(90.015f).Within(0.0001f),
+                "The Race ends at the last crossing, so the Laps add up to it.");
+        }
+
+        [Test]
+        public void ManyShortStepsDoNotDrift()
+        {
+            RaceState race = CreateRacing();
+
+            for (int frame = 0; frame < 130 * 60; frame++)
+            {
+                race.Step(1f / 60f);
+            }
+
+            Assert.That(race.RaceTime, Is.EqualTo(130f).Within(0.0005f));
+        }
+
+        [Test]
         public void TheBestLapIsTheFastestOne()
         {
             RaceState race = CreateRacing();
