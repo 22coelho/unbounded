@@ -367,11 +367,12 @@ namespace Unbounded.App
         /// Reads every car's live progress into the field and works out the
         /// player's place. Read every frame, so a place changes as cars pass
         /// each other rather than only when a Checkpoint is crossed. A car's
-        /// finish is noted once, so driving on does not cost it its place.
+        /// finish is noted once, so driving on does not cost it its place. The
+        /// places are settled once the finish screen has listed them.
         /// </summary>
         private void RefreshStandings()
         {
-            if (_field == null || _lapProgress == null || _race == null)
+            if (_field == null || _lapProgress == null || _race == null || _finishOrder != null)
             {
                 return;
             }

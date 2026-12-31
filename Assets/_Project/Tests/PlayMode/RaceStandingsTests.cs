@@ -178,5 +178,57 @@ namespace Unbounded.Tests.PlayMode
             yield return null;
             Assert.That(Position, Is.EqualTo("POS 6/6"), "A restart must forget the previous finishes.");
         }
+
+        /// <summary>
+        /// The player finishes behind a rival and coasts on past it, over the
+        /// next Checkpoint, while the rest of the field stands still.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ThePositionIsSettledAtTheFinish([Values(true, false)] bool drivenToTheLine)
+        {
+            yield return StartRace();
+            PickUpTheWholeField();
+            float end = _track.Path.Length * _race.Race.TotalLaps;
+            float place = drivenToTheLine ? end : 200f;
+
+            yield return CarryAll((BodyOf(0), place + 20f), (BodyOf(1), place + 25f), (_body, place - 5f),
+                (BodyOf(2), place - 40f), (BodyOf(3), place - 60f), (BodyOf(4), place - 80f));
+
+            if (drivenToTheLine)
+            {
+                yield return CarryAll((_body, place + 2f));
+            }
+            else
+            {
+                // The Race flow ends without the car's own Lap count behind it.
+                for (int lap = 0; lap < _race.Race.TotalLaps; lap++)
+                {
+                    _race.Race.CompleteLap();
+                }
+
+                yield return null;
+            }
+
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Finished));
+            Assert.That(System.Array.IndexOf(FinishRows(), "YOU"), Is.EqualTo(2));
+            Assert.That(Position, Is.EqualTo("POS 3/6"));
+
+            for (float beyond = 60f; beyond <= 300f; beyond += 60f)
+            {
+                yield return CarryAll((_body, place + beyond));
+                Assert.That(Position, Is.EqualTo("POS 3/6"),
+                    "Coasting after the finish must not change the place.");
+            }
+
+            _race.RestartRace();
+            yield return null;
+            Assert.That(Position, Is.EqualTo("POS 6/6"), "The next Race must have live places again.");
+
+            _carried.Clear();
+            yield return WaitForTheStart();
+            Carry(_body, 2f);
+            yield return CarryAll((_body, 60f));
+            Assert.That(Position, Is.Not.EqualTo("POS 6/6"));
+        }
     }
 }
