@@ -296,14 +296,14 @@ namespace Unbounded.UI
                 return;
             }
 
-            int hundredths = Mathf.FloorToInt(Mathf.Max(0f, seconds) * 100f);
+            int hundredths = RaceClock.Hundredths(seconds);
             if (hundredths == _shownTime)
             {
                 return;
             }
 
             _shownTime = hundredths;
-            _timerText.text = FormatTime(hundredths / 100f);
+            _timerText.text = RaceClock.Format(seconds);
         }
 
         /// <summary>Shows the player's place out of the field, counting from one.</summary>
@@ -348,10 +348,10 @@ namespace Unbounded.UI
             _finishScreen.SetActive(true);
 
             var summary = new StringBuilder();
-            summary.Append("TIME   ").Append(FormatTime(totalTime));
+            summary.Append("TIME   ").Append(RaceClock.Format(totalTime));
             if (hasBestLap)
             {
-                summary.Append("\nBEST LAP   ").Append(FormatTime(bestLapTime));
+                summary.Append("\nBEST LAP   ").Append(RaceClock.Format(bestLapTime));
             }
 
             if (newBest)
@@ -364,8 +364,8 @@ namespace Unbounded.UI
                 summary.Append("\n\n");
                 for (int i = 0; i < lapTimes.Count; i++)
                 {
-                    summary.Append("LAP ").Append(i + 1).Append("   ").Append(FormatTime(lapTimes[i]));
-                    if (hasBestLap && Mathf.Abs(lapTimes[i] - bestLapTime) < 0.005f)
+                    summary.Append("LAP ").Append(i + 1).Append("   ").Append(RaceClock.Format(lapTimes[i]));
+                    if (hasBestLap && RaceClock.Hundredths(lapTimes[i]) == RaceClock.Hundredths(bestLapTime))
                     {
                         summary.Append("   BEST");
                     }
@@ -402,7 +402,7 @@ namespace Unbounded.UI
                 return;
             }
 
-            int hundredths = hasBestLap ? Mathf.FloorToInt(Mathf.Max(0f, seconds) * 100f) : -1;
+            int hundredths = hasBestLap ? RaceClock.Hundredths(seconds) : -1;
             if (hundredths == _shownBestLap)
             {
                 return;
@@ -410,7 +410,7 @@ namespace Unbounded.UI
 
             _shownBestLap = hundredths;
             _bestLapText.text = hasBestLap
-                ? "BEST " + FormatTime(seconds)
+                ? "BEST " + RaceClock.Format(seconds)
                 : "BEST --:--.--";
         }
 
@@ -484,7 +484,7 @@ namespace Unbounded.UI
                 ? "> RESTART RACE   PRESS R / Y"
                 : "  RESTART RACE");
             menu.Append("\n\nBEST LAP   ");
-            menu.Append(hasBestLap ? FormatTime(bestLapTime) : "--:--.--");
+            menu.Append(hasBestLap ? RaceClock.Format(bestLapTime) : "--:--.--");
             menu.Append("\n\n");
             menu.Append("UP / DOWN SELECT    LEFT / RIGHT ADJUST\n");
             menu.Append("R / Y RESTART RACE    BACKSPACE / X CLEAR BEST LAP\n");
@@ -613,14 +613,6 @@ namespace Unbounded.UI
                     ? "NITRO EMPTY"
                     : (boosting ? "NITRO BOOST" : (charge >= 0.999f ? "NITRO READY" : "NITRO"));
             }
-        }
-
-        private static string FormatTime(float seconds)
-        {
-            int minutes = Mathf.FloorToInt(seconds / 60f);
-            float rest = seconds - minutes * 60f;
-            return minutes.ToString(CultureInfo.InvariantCulture) + ":" +
-                   rest.ToString("00.00", CultureInfo.InvariantCulture);
         }
     }
 }

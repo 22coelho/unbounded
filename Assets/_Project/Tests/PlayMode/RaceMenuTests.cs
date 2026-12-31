@@ -4,6 +4,7 @@ using System.IO;
 using NUnit.Framework;
 using Unbounded.AI;
 using Unbounded.App;
+using Unbounded.Core;
 using Unbounded.Race;
 using Unbounded.UI;
 using UnityEngine;
@@ -310,6 +311,47 @@ namespace Unbounded.Tests.PlayMode
             yield return Pad(new GamepadState());
             yield return Pad(held);
             Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown), "A fresh Y press must restart.");
+        }
+
+        [UnityTest]
+        public IEnumerator EveryTimeOnScreenIsRoundedTheSameWay()
+        {
+            yield return LoadRacing();
+            RaceHud hud = Object.FindAnyObjectByType<RaceHud>();
+            Text timer = hud.transform.Find("Race Timer").GetComponent<Text>();
+            Text best = hud.transform.Find("Best Lap").GetComponent<Text>();
+            Text finish = hud.transform.Find("Finish Screen/Summary").GetComponent<Text>();
+            Text pause = hud.transform.Find("Pause Screen/Summary").GetComponent<Text>();
+
+            var cases = new (float seconds, string shown)[]
+            {
+                (59.994f, "0:59.99"), (59.996f, "0:59.99"), (60f, "1:00.00"),
+                (119.998f, "1:59.99"), (75.236f, "1:15.23")
+            };
+
+            foreach ((float seconds, string shown) in cases)
+            {
+                hud.SetRaceTime(seconds);
+                hud.SetBestLap(seconds, true);
+                hud.HideFinish();
+                hud.ShowFinish(seconds, seconds, true, new[] { seconds }, false, null);
+                hud.ShowPauseMenu(GameSettings.Default, 0, true, seconds);
+                hud.SetPaused(false);
+
+                Assert.That(timer.text, Does.EndWith(shown), "timer");
+                Assert.That(finish.text, Does.StartWith("TIME   " + shown + "\n"), "finish time");
+                Assert.That(finish.text, Does.Contain("BEST LAP   " + shown + "\n"), "finish best Lap");
+                Assert.That(finish.text, Does.Contain("LAP 1   " + shown + "   BEST\n"), "finish Lap");
+                Assert.That(best.text, Is.EqualTo("BEST " + shown), "best Lap");
+                Assert.That(pause.text, Does.Contain("BEST LAP   " + shown + "\n"), "pause best Lap");
+            }
+
+            // Two thousandths apart but shown a hundredth apart: only one is the best.
+            hud.HideFinish();
+            hud.ShowFinish(125f, 62.349f, true, new[] { 62.351f, 62.349f }, false, null);
+            Assert.That(finish.text, Does.Contain("LAP 1   1:02.35\n"));
+            Assert.That(finish.text, Does.Contain("LAP 2   1:02.34   BEST"));
+            hud.HideFinish();
         }
 
         [UnityTest]
