@@ -160,6 +160,32 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
+        public void TheOpponentSlowsWhenItHasToCrossTheWholeWidthOfAStoppedCar()
+        {
+            Run run = Drive(new StraightRoad(), 8f, 30f, Car(45f, 1.5f), Car(45f, -1.5f));
+
+            Assert.That(run.ClosestBeside, Is.GreaterThan(TrafficPlanner.OverlapWidth),
+                $"The opponent passed {run.ClosestBeside:0.0}m from a stopped car's centre and hit it.");
+            Assert.That(run.Distance, Is.GreaterThan(100f), "The opponent never got past the stopped cars.");
+        }
+
+        [Test]
+        public void ACarComingAlongsideDoesNotPushTheOpponentInFrontOfAStoppedOne()
+        {
+            var planner = new TrafficPlanner(AiConfig.Default);
+            var road = new StraightRoad(halfWidth: 9f);
+
+            for (int i = 0; i < 50; i++)
+            {
+                planner.Step(
+                    Among(100f, 25f, Car(130f, 3.4f), Car(97f, -0.9f, 27f)), road, 100f, 25f, Step);
+            }
+
+            Assert.That(planner.Offset, Is.LessThan(3.4f - TrafficPlanner.OverlapWidth),
+                "The way past the stopped car was clear until the opponent moved over.");
+        }
+
+        [Test]
         public void CarsThatDoNotMatterLeaveTheOpponentOnItsLine()
         {
             var planner = new TrafficPlanner(AiConfig.Default);

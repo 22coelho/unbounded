@@ -7,7 +7,9 @@ namespace Unbounded.AI
     /// Decides how an opponent deals with the cars around it: how far beside
     /// the Racing line to drive, and how fast it may go behind a car it cannot
     /// clear yet. Going round is the first choice, and slowing is for when there
-    /// is no Road left or no time to move over.
+    /// is no Road left or no time to move over. A slow or stopped car matters
+    /// more than the rest of the field: nothing is worth driving into it, not
+    /// even keeping the usual distance to a car alongside.
     /// </summary>
     public sealed class TrafficPlanner
     {
@@ -17,8 +19,17 @@ namespace Unbounded.AI
         /// <summary>Sideways distance below which two cars would touch, with a little to spare.</summary>
         public const float OverlapWidth = 2.05f;
 
-        /// <summary>Sideways room left between car centres when the Road is too narrow for more.</summary>
-        private const float TightClearance = 2.3f;
+        /// <summary>
+        /// Sideways room planned beside a slow car. A car at an angle in a corner
+        /// is wider than its body, and there is no second chance at this speed.
+        /// </summary>
+        private const float SlowCarClearance = 2.6f;
+
+        /// <summary>Sideways distance at which a slow car counts as cleared.</summary>
+        private const float SlowCarWidth = 2.2f;
+
+        /// <summary>Share of the driver's own speed below which another car is a slow one.</summary>
+        private const float SlowCarShare = 0.65f;
 
         /// <summary>
         /// Road kept between the planned path and the edge. A car runs a little
@@ -38,6 +49,12 @@ namespace Unbounded.AI
 
         private const float RoadSampleSpacing = 6f;
         private const float RoadSampleSeconds = 1f;
+
+        /// <summary>Finer spacing for a slow car, where a missed narrow place ends in a crash.</summary>
+        private const float SlowCarSampleSpacing = 2f;
+
+        /// <summary>The furthest the Road is checked for passing a car that is itself moving.</summary>
+        private const float LongestPass = 140f;
 
         /// <summary>Distance either side of a car that still counts as alongside it.</summary>
         private const float AlongsideLength = CarLength + 1f;
@@ -60,8 +77,36 @@ namespace Unbounded.AI
         /// </summary>
         private const float QueueDeceleration = 5f;
 
+        /// <summary>
+        /// The same behind a slow car, where the driver is often still turning to
+        /// get round it and has less grip left for the brakes.
+        /// </summary>
+        private const float SlowCarDeceleration = 4f;
+
+        /// <summary>
+        /// Sideways speed a driver counts on when it judges whether it can move
+        /// over in time. Its tyres lean as it does, so this is well below the most.
+        /// </summary>
+        private const float MaxPlannedShiftRate = 2.1f;
+
+        /// <summary>Metres of detour worth taking for each metre of braking distance the driver is short of.</summary>
+        private const float LateCost = 0.5f;
+
         /// <summary>Speed the driver keeps while it has a way round, to steer out from behind a stopped car.</summary>
         private const float SteerOutSpeed = 3f;
+
+        /// <summary>The same once the cars could touch: slow enough for that not to be a crash.</summary>
+        private const float CreepOutSpeed = 1.2f;
+
+        /// <summary>Centre to centre distance at which two cars at an angle can touch.</summary>
+        private const float CornerToCorner = 5f;
+
+        private const float MaxAimLead = 1f;
+        private const float AimLeadRate = 4f;
+
+        /// <summary>Speed above which the aim no longer leads: at speed that makes the car weave.</summary>
+        private const float AimLeadTopSpeed = 30f;
+        private const float AimLeadFullSpeed = 20f;
 
         /// <summary>Speed given up per metre of missing distance to the car ahead.</summary>
         private const float DropBackRate = 1.5f;
@@ -70,25 +115,33 @@ namespace Unbounded.AI
         private readonly CarOnLine[] _cars = new CarOnLine[MaxCars];
         private int _count;
         private float _offset;
+        private float _aimLead;
 
         private struct CarOnLine
         {
             public float Gap;
             public float Offset;
             public float Speed;
+
+            /// <summary>Whether it is so much slower that running into it would be a crash.</summary>
+            public bool IsSlow;
         }
 
-        private bool AnySlowCarAhead()
+        /// <summary>What a place across the Road has to satisfy.</summary>
+        private struct Search
         {
-            for (int i = 0; i < _count; i++)
-            {
-                if (_cars[i].Gap > 0f && _cars[i].Speed < CruisingSpeed)
-                {
-                    return true;
-                }
-            }
+            public float OwnOffset;
+            public float Speed;
+            public float ShiftRate;
+            public float Clearance;
+            public float Min;
+            public float Max;
 
-            return false;
+            /// <summary>Only places reached before arriving at a slow car in between.</summary>
+            public bool InTime;
+
+            /// <summary>The rest of the field may stay as close as it is.</summary>
+            public bool KeepBeside;
         }
 
         public TrafficPlanner(AiConfig config)
@@ -99,6 +152,19 @@ namespace Unbounded.AI
         /// <summary>Metres right of the Racing line the driver is steering for.</summary>
         public float Offset => _offset;
 
+        /// <summary>
+        /// Metres right of the Racing line to aim at. A car cuts inside its path
+        /// in a corner, which beside a slow car takes back the room it needs, so
+        /// there the aim leads the plan by what the car is short of it.
+        /// </summary>
+        public float AimOffset => _offset + _aimLead;
+
+        /// <summary>
+        /// Whether a slow car is ahead or alongside, so the driver should keep
+        /// some grip in hand to hold its path.
+        /// </summary>
+        public bool IsPassingSlowCar => AnySlowCar(-AlongsideLength);
+
         /// <summary>The most speed the cars ahead allow, or infinity on a clear Road.</summary>
         public float SpeedLimit { get; private set; } = float.PositiveInfinity;
 
@@ -108,6 +174,8 @@ namespace Unbounded.AI
         public void Reset()
         {
             _offset = 0f;
+            _aimLead = 0f;
+            _count = 0;
             SpeedLimit = float.PositiveInfinity;
             IsBlockedBehind = false;
         }
@@ -118,18 +186,31 @@ namespace Unbounded.AI
             float ownOffset = OffsetFrom(line, distance, situation.Position);
             ReadCars(situation, line, distance, speed, ownOffset);
 
-            bool clear = ChooseOffset(line, distance, speed, ownOffset, out float target);
-
             // Changing place across the Road is turning too, so a car already
             // leaning on its tyres does it slowly.
             float rate = Mathf.Min(MaxShiftRate, 0.8f + speed * 0.2f) *
                          Mathf.Clamp(1.3f - situation.CorneringGripUse, 0.25f, 1f);
-            _offset = Mathf.MoveTowards(_offset, target, rate * deltaTime);
+
+            // The tyres lean once the car moves over, so plan with less than the most.
+            float plannedRate = Mathf.Min(rate, MaxPlannedShiftRate);
+            bool clear = ChooseOffset(
+                line, distance, speed, ownOffset, plannedRate,
+                out float target, out float left, out float right);
+
+            // The place may be meant for further on, so until the Road there is
+            // reached the plan stays on the Road that is here.
+            _offset = Mathf.MoveTowards(_offset, Mathf.Clamp(target, left, right), rate * deltaTime);
+
+            float lead = IsPassingSlowCar
+                ? Mathf.Clamp(_offset - ownOffset, -MaxAimLead, MaxAimLead) *
+                  Mathf.InverseLerp(AimLeadTopSpeed, AimLeadFullSpeed, speed)
+                : 0f;
+            _aimLead = Mathf.Lerp(_aimLead, lead, AimLeadRate * deltaTime);
 
             SpeedLimit = float.PositiveInfinity;
             for (int i = 0; i < _count; i++)
             {
-                LimitSpeedBehind(_cars[i], ownOffset, target, clear, speed);
+                LimitSpeedBehind(_cars[i], ownOffset, target, clear, speed, plannedRate);
             }
         }
 
@@ -156,6 +237,7 @@ namespace Unbounded.AI
                     Offset = OffsetFrom(line, at, other.Position),
                     Speed = Mathf.Max(0f, Vector3.Dot(other.Velocity, line.SampleDirection(at)))
                 };
+                car.IsSlow = car.Speed < Mathf.Max(CruisingSpeed, speed * SlowCarShare);
 
                 if (Mathf.Abs(gap) < PassThroughLength &&
                     Mathf.Abs(car.Offset - ownOffset) < PassThroughWidth)
@@ -172,7 +254,14 @@ namespace Unbounded.AI
 
                 float closing = Mathf.Max(speed, CruisingSpeed) - car.Speed;
                 bool alongside = Mathf.Abs(gap) < AlongsideLength;
-                bool approaching = gap > 0f && gap - CarLength < closing * _config.TrafficSeconds;
+                float reach = closing * _config.TrafficSeconds;
+                if (car.IsSlow)
+                {
+                    // Far enough to stop, in case there turns out to be no way round.
+                    reach = Mathf.Max(reach, closing * closing / (2f * SlowCarDeceleration) + StoppedStandoff);
+                }
+
+                bool approaching = gap > 0f && gap - CarLength < reach;
                 if (alongside || approaching)
                 {
                     _cars[_count++] = car;
@@ -180,23 +269,42 @@ namespace Unbounded.AI
             }
         }
 
+        private bool AnySlowCar(float beyond)
+        {
+            for (int i = 0; i < _count; i++)
+            {
+                if (_cars[i].Gap > beyond && _cars[i].IsSlow)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// Picks the nearest place across the Road that clears every car that
         /// matters, preferring the Racing line itself. False when there is none,
-        /// in which case the car holds its place and waits.
+        /// in which case the car holds its place and waits. Left and right are
+        /// how far the plan may go on the Road just ahead.
         /// </summary>
         private bool ChooseOffset(
-            IRacingLine line, float distance, float speed, float ownOffset, out float target)
+            IRacingLine line, float distance, float speed, float ownOffset, float shiftRate,
+            out float target, out float left, out float right)
         {
             target = 0f;
+            left = float.NegativeInfinity;
+            right = float.PositiveInfinity;
             if (_count == 0)
             {
                 return true;
             }
 
+            bool slowCarAhead = AnySlowCar(0f);
+            float spacing = slowCarAhead ? SlowCarSampleSpacing : RoadSampleSpacing;
             float min = float.NegativeInfinity;
             float max = float.PositiveInfinity;
-            for (float ahead = 0f; ahead <= speed * RoadSampleSeconds; ahead += RoadSampleSpacing)
+            for (float ahead = 0f; ahead <= speed * RoadSampleSeconds; ahead += spacing)
             {
                 NarrowToRoad(line, distance + ahead, ref min, ref max);
             }
@@ -206,12 +314,25 @@ namespace Unbounded.AI
                 NarrowToRoad(line, distance + _cars[i].Gap, ref min, ref max);
             }
 
-            if (TryChooseOffset(
-                    _config.PassClearance, min + EdgeClearance, max - EdgeClearance, ownOffset, out target) ||
-                AnySlowCarAhead() && TryChooseOffset(
-                    TightClearance, min + TightEdgeClearance, max - TightEdgeClearance, ownOffset, out target))
+            var search = new Search { OwnOffset = ownOffset, Speed = speed, ShiftRate = shiftRate };
+            if (slowCarAhead)
             {
-                return true;
+                left = Mathf.Min(min + TightEdgeClearance, 0f);
+                right = Mathf.Max(max - TightEdgeClearance, 0f);
+                if (TryPassSlowCar(line, distance, search, out target))
+                {
+                    return true;
+                }
+            }
+            else
+            {
+                search.Clearance = _config.PassClearance;
+                search.Min = min + EdgeClearance;
+                search.Max = max - EdgeClearance;
+                if (TryChooseOffset(search, out target))
+                {
+                    return true;
+                }
             }
 
             target = Mathf.Clamp(
@@ -221,6 +342,58 @@ namespace Unbounded.AI
             return false;
         }
 
+        /// <summary>
+        /// Looks for a way round a slow car, on the Road where the pass will
+        /// happen. A place the driver reaches in time comes first, if need be
+        /// closer to the car alongside than usual: moving away from that one could
+        /// mean moving in front of the slow one. A place it has to brake for comes last.
+        /// </summary>
+        private bool TryPassSlowCar(IRacingLine line, float distance, Search search, out float target)
+        {
+            float min = float.NegativeInfinity;
+            float max = float.PositiveInfinity;
+            for (int i = 0; i < _count; i++)
+            {
+                CarOnLine car = _cars[i];
+                if (!car.IsSlow || car.Gap < 0f)
+                {
+                    continue;
+                }
+
+                // A moving car is passed further on than it is now.
+                float closing = Mathf.Max(SteerOutSpeed, search.Speed - car.Speed);
+                float clearOf = car.Gap + AlongsideLength;
+                float end = Mathf.Max(clearOf, Mathf.Min(LongestPass, search.Speed * clearOf / closing));
+                for (float ahead = car.Gap - AlongsideLength; ahead <= end; ahead += SlowCarSampleSpacing)
+                {
+                    NarrowToRoad(line, distance + ahead, ref min, ref max);
+                }
+            }
+
+            search.InTime = true;
+            Search tight = search;
+            search.Clearance = _config.PassClearance;
+            search.Min = min + EdgeClearance;
+            search.Max = max - EdgeClearance;
+            tight.Clearance = SlowCarClearance;
+            tight.Min = min + TightEdgeClearance;
+            tight.Max = max - TightEdgeClearance;
+            if (TryChooseOffset(search, out target) || TryChooseOffset(tight, out target))
+            {
+                return true;
+            }
+
+            search.KeepBeside = true;
+            tight.KeepBeside = true;
+            if (TryChooseOffset(search, out target) || TryChooseOffset(tight, out target))
+            {
+                return true;
+            }
+
+            tight.InTime = false;
+            return TryChooseOffset(tight, out target);
+        }
+
         private static void NarrowToRoad(IRacingLine line, float distance, ref float min, ref float max)
         {
             line.SampleRoad(distance, out float left, out float right);
@@ -228,49 +401,96 @@ namespace Unbounded.AI
             max = Mathf.Min(max, right);
         }
 
-        private bool TryChooseOffset(
-            float clearance, float min, float max, float ownOffset, out float target)
+        private bool TryChooseOffset(Search search, out float target)
         {
             float best = float.PositiveInfinity;
             target = 0f;
-            Consider(0f, clearance, min, max, ownOffset, ref best, ref target);
+            Consider(0f, search, ref best, ref target);
             for (int i = 0; i < _count; i++)
             {
-                Consider(_cars[i].Offset - clearance, clearance, min, max, ownOffset, ref best, ref target);
-                Consider(_cars[i].Offset + clearance, clearance, min, max, ownOffset, ref best, ref target);
+                float clearance = ClearanceTo(_cars[i], search);
+                Consider(_cars[i].Offset - clearance, search, ref best, ref target);
+                Consider(_cars[i].Offset + clearance, search, ref best, ref target);
+                if (clearance < _config.PassClearance)
+                {
+                    // Where there is Road for it, the usual distance is better.
+                    Consider(_cars[i].Offset - _config.PassClearance, search, ref best, ref target);
+                    Consider(_cars[i].Offset + _config.PassClearance, search, ref best, ref target);
+                }
             }
 
             return !float.IsPositiveInfinity(best);
         }
 
-        private void Consider(
-            float candidate, float clearance, float min, float max, float ownOffset,
-            ref float best, ref float target)
+        /// <summary>
+        /// Room to leave beside a car. With the field kept beside, a car alongside
+        /// may stay as close as it is, and one in front is only followed.
+        /// </summary>
+        private static float ClearanceTo(CarOnLine car, Search search)
         {
-            if (candidate < min || candidate > max)
+            if (!search.KeepBeside)
+            {
+                return search.Clearance;
+            }
+
+            float apart = Mathf.Abs(car.Offset - search.OwnOffset);
+            if (car.IsSlow)
+            {
+                return car.Gap < PassThroughLength ? Mathf.Min(search.Clearance, apart) : search.Clearance;
+            }
+
+            return Mathf.Abs(car.Gap) < AlongsideLength ? Mathf.Min(OverlapWidth, apart) : 0f;
+        }
+
+        private void Consider(float candidate, Search search, ref float best, ref float target)
+        {
+            if (candidate < search.Min || candidate > search.Max)
             {
                 return;
             }
 
+            float late = 0f;
             for (int i = 0; i < _count; i++)
             {
                 CarOnLine car = _cars[i];
-                if (Mathf.Abs(candidate - car.Offset) < clearance - 0.01f)
+                if (search.KeepBeside && car.Gap < 0f &&
+                    Mathf.Abs(car.Offset - search.OwnOffset) < OverlapWidth)
+                {
+                    // It is behind, not beside, so keeping clear is up to its driver.
+                    continue;
+                }
+
+                if (Mathf.Abs(candidate - car.Offset) < ClearanceTo(car, search) - 0.01f)
                 {
                     return;
                 }
 
                 // A car alongside is a wall: there is no getting to its far side.
                 bool alongside = Mathf.Abs(car.Gap) < AlongsideLength;
-                if (alongside && (candidate - car.Offset) * (ownOffset - car.Offset) < 0f)
+                if (alongside && (candidate - car.Offset) * (search.OwnOffset - car.Offset) < 0f)
                 {
                     return;
+                }
+
+                if (car.IsSlow && car.Gap >= PassThroughLength)
+                {
+                    float seconds = SecondsToClear(car, search.OwnOffset, candidate, search.ShiftRate);
+                    float missing = (search.Speed - car.Speed) * seconds - RoomBehind(car);
+                    if (seconds > 0f && missing > 0f)
+                    {
+                        if (search.InTime)
+                        {
+                            return;
+                        }
+
+                        late = Mathf.Max(late, missing);
+                    }
                 }
             }
 
             // Staying on the current plan is worth more than the line, so the
             // car does not weave between two equal ways round.
-            float cost = Mathf.Abs(candidate - _offset) + Mathf.Abs(candidate) * 0.3f;
+            float cost = Mathf.Abs(candidate - _offset) + Mathf.Abs(candidate) * 0.3f + late * LateCost;
             if (cost < best)
             {
                 best = cost;
@@ -278,39 +498,63 @@ namespace Unbounded.AI
             }
         }
 
-        private void LimitSpeedBehind(
-            CarOnLine car, float ownOffset, float target, bool clear, float speed)
+        /// <summary>
+        /// Seconds until the driver no longer overlaps another car on its way to
+        /// a target place, or zero if it does not overlap now. The far side of a
+        /// slow car is a whole car's width further than the near side.
+        /// </summary>
+        private static float SecondsToClear(
+            CarOnLine car, float ownOffset, float target, float shiftRate)
         {
-            float apart = Mathf.Abs(car.Offset - ownOffset);
-            bool sideBySide = car.Gap < PassThroughLength;
-            if (sideBySide || apart >= OverlapWidth)
+            float apart = Mathf.Abs(ownOffset - car.Offset);
+            float across = OverlapWidth - apart;
+            if (car.IsSlow)
+            {
+                bool nearSide = (target - car.Offset) * (ownOffset - car.Offset) >= 0f;
+                across = SlowCarWidth - (nearSide ? apart : -apart);
+            }
+
+            return across <= 0f ? 0f : MoveOverSeconds + across / shiftRate;
+        }
+
+        private static float RoomBehind(CarOnLine car) =>
+            car.Gap - CarLength - Mathf.Lerp(StoppedStandoff, MovingStandoff, car.Speed / CruisingSpeed);
+
+        private void LimitSpeedBehind(
+            CarOnLine car, float ownOffset, float target, bool clear, float speed, float shiftRate)
+        {
+            if (car.Gap < PassThroughLength)
             {
                 return;
             }
 
-            float slowest = clear ? SteerOutSpeed : 0f;
+            float seconds = SecondsToClear(car, ownOffset, target, shiftRate);
+            bool inTheWay = clear ? seconds > 0f : Mathf.Abs(car.Offset - ownOffset) < OverlapWidth;
+            if (!inTheWay)
+            {
+                return;
+            }
 
-            float standoff = Mathf.Lerp(StoppedStandoff, MovingStandoff, car.Speed / CruisingSpeed);
-            float room = car.Gap - CarLength - standoff;
+            float slowest = clear
+                ? Mathf.Lerp(CreepOutSpeed, SteerOutSpeed, (car.Gap - CornerToCorner) / StoppedStandoff)
+                : 0f;
+
+            float room = RoomBehind(car);
             if (room < 0f)
             {
                 SpeedLimit = Mathf.Min(SpeedLimit, Mathf.Max(slowest, car.Speed + room * DropBackRate));
                 return;
             }
 
-            if (clear)
+            // With a way round, only slow if the car would arrive before it had
+            // moved over.
+            if (clear && room > (speed - car.Speed) * seconds)
             {
-                // There is a way round. Only slow if the car would arrive before
-                // it had moved over.
-                float across = Mathf.Min(OverlapWidth - apart, Mathf.Abs(target - ownOffset));
-                float seconds = MoveOverSeconds + across / MaxShiftRate;
-                if (room > (speed - car.Speed) * seconds)
-                {
-                    return;
-                }
+                return;
             }
 
-            float limit = Mathf.Sqrt(car.Speed * car.Speed + 2f * QueueDeceleration * room);
+            float deceleration = car.IsSlow ? SlowCarDeceleration : QueueDeceleration;
+            float limit = Mathf.Sqrt(car.Speed * car.Speed + 2f * deceleration * room);
             SpeedLimit = Mathf.Min(SpeedLimit, Mathf.Max(slowest, limit));
         }
 

@@ -46,6 +46,12 @@ namespace Unbounded.AI
         /// <summary>Grip a full turn of the wheel would ask for, as a multiple of the budget.</summary>
         private const float GripPerSteer = 8f;
 
+        /// <summary>
+        /// Share of the cornering budget used near a slow car. At the full budget
+        /// a car can run a metre wide of its path, which is the room it leaves.
+        /// </summary>
+        private const float SlowCarGripShare = 0.7f;
+
         private readonly AiConfig _config;
         private readonly TrafficPlanner _traffic;
 
@@ -88,7 +94,7 @@ namespace Unbounded.AI
             float distance = line.Project(situation.Position);
             float lookahead = Mathf.Max(2f, _config.LookaheadBase + speed * _config.LookaheadPerSpeed);
             _traffic.Step(situation, line, distance, speed, dt);
-            float steer = SteerToward(AimPoint(line, distance + lookahead, _traffic.Offset), situation);
+            float steer = SteerToward(AimPoint(line, distance + lookahead, _traffic.AimOffset), situation);
 
             float lastSteer = _lastSteer;
             _lastSteer = steer;
@@ -235,6 +241,11 @@ namespace Unbounded.AI
             float probe = Mathf.Max(1f, _config.CurvatureProbe);
             float deceleration = Mathf.Max(1f, _config.BrakingDeceleration);
             float budget = _config.LateralAccelerationBudget * pace * pace;
+            if (_traffic.IsPassingSlowCar)
+            {
+                budget *= SlowCarGripShare;
+            }
+
             float scan = _config.BrakingMargin + probe + speed * speed / (2f * deceleration);
             float allowedSquared = float.MaxValue;
 
