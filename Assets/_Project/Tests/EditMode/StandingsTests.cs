@@ -125,6 +125,36 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
+        public void FinishedCarsAreOrderedByTheirFinishAheadOfTheRest()
+        {
+            var field = new[]
+            {
+                new RacerProgress(3, 0, 40f, 92.5),
+                Racer(2, 4, 990f),
+                new RacerProgress(3, 0, 5f, 90.0),
+                new RacerProgress(3, 3, 700f, 91.0),
+                Racer(3, 4, 990f)
+            };
+
+            Assert.That(Standings.Order(field), Is.EqualTo(new[] { 2, 3, 0, 4, 1 }),
+                "Where a car drives after its finish must not change its place.");
+            Assert.That(Standings.PositionOf(field, 0), Is.EqualTo(3));
+        }
+
+        [Test]
+        public void ADeadHeatKeepsTheFieldOrder()
+        {
+            var field = new[]
+            {
+                new RacerProgress(3, 0, 5f, 90.0),
+                new RacerProgress(3, 2, 500f, 90.0)
+            };
+
+            Assert.That(Standings.Order(field), Is.EqualTo(new[] { 0, 1 }));
+            Assert.That(Standings.PositionOf(field, 1), Is.EqualTo(2));
+        }
+
+        [Test]
         public void ProgressRejectsNegativeCounts()
         {
             Assert.That(() => Racer(-1, 0, 0f),

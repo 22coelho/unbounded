@@ -10,12 +10,14 @@ namespace Unbounded.Track
     /// </summary>
     public readonly struct LapUpdate
     {
-        public LapUpdate(bool checkpointPassed, int checkpointIndex, bool lapCompleted, bool lapRejected)
+        public LapUpdate(bool checkpointPassed, int checkpointIndex, bool lapCompleted, bool lapRejected,
+            float lineFraction = 0f)
         {
             CheckpointPassed = checkpointPassed;
             CheckpointIndex = checkpointIndex;
             LapCompleted = lapCompleted;
             LapRejected = lapRejected;
+            LineFraction = lineFraction;
         }
 
         /// <summary>A Checkpoint was passed in order.</summary>
@@ -30,13 +32,21 @@ namespace Unbounded.Track
         /// <summary>The line was crossed without a full Checkpoint set.</summary>
         public readonly bool LapRejected;
 
+        /// <summary>
+        /// How far through the sample's movement the line was crossed, from 0 to
+        /// 1, so two cars that cross within one physics step can be told apart.
+        /// Zero when the line was not crossed.
+        /// </summary>
+        public readonly float LineFraction;
+
         public static LapUpdate None => new LapUpdate(false, -1, false, false);
 
         internal LapUpdate Merge(LapUpdate other) => new LapUpdate(
             CheckpointPassed || other.CheckpointPassed,
             other.CheckpointPassed ? other.CheckpointIndex : CheckpointIndex,
             LapCompleted || other.LapCompleted,
-            LapRejected || other.LapRejected);
+            LapRejected || other.LapRejected,
+            Mathf.Max(LineFraction, other.LineFraction));
     }
 
     /// <summary>
@@ -156,7 +166,7 @@ namespace Unbounded.Track
             foreach (Crossing crossing in _crossings)
             {
                 update = update.Merge(crossing.Gate == _route.Count
-                    ? CrossLine()
+                    ? CrossLine(crossing.Delta / forward)
                     : PassCheckpoint(crossing.Gate));
             }
 
@@ -187,7 +197,7 @@ namespace Unbounded.Track
             return new LapUpdate(true, index, false, false);
         }
 
-        private LapUpdate CrossLine()
+        private LapUpdate CrossLine(float fraction)
         {
             bool completed = _attemptValid && _nextCheckpoint == _route.Count;
 
@@ -198,10 +208,10 @@ namespace Unbounded.Track
             if (completed)
             {
                 Lap++;
-                return new LapUpdate(false, -1, true, false);
+                return new LapUpdate(false, -1, true, false, fraction);
             }
 
-            return new LapUpdate(false, -1, false, true);
+            return new LapUpdate(false, -1, false, true, fraction);
         }
     }
 }

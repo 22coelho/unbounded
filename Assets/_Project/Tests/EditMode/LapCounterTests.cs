@@ -47,6 +47,20 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
+        public void TheUpdateTellsHowFarThroughTheStepTheLineWasCrossed()
+        {
+            LapCounter counter = CreateCounter(out _);
+            counter.Advance(1f);
+            DriveForward(counter, 1f, 996f);
+
+            LapUpdate update = counter.Advance(12f);
+
+            Assert.That(update.LapCompleted, Is.True);
+            Assert.That(update.LineFraction, Is.EqualTo(0.25f).Within(0.001f),
+                "The line was four metres into a sixteen metre step.");
+        }
+
+        [Test]
         public void EveryCheckpointInOrderMakesTheLineCountOneLap()
         {
             LapCounter counter = CreateCounter(out CheckpointRoute route);

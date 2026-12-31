@@ -40,6 +40,12 @@ namespace Unbounded.App
         /// <summary>Validated Laps completed this Race.</summary>
         public int LapsCompleted => _lapCounter?.Lap ?? 0;
 
+        /// <summary>
+        /// When the last validated Lap ended, on the physics clock and
+        /// interpolated within the step that crossed the line.
+        /// </summary>
+        public double LapCompletedAt { get; private set; }
+
         /// <summary>Checkpoints taken in order on the current Lap.</summary>
         public int CheckpointsPassed => _lapCounter?.CheckpointsPassed ?? 0;
 
@@ -146,7 +152,11 @@ namespace Unbounded.App
                 _lapCounter = new LapCounter(_track.Checkpoints);
             }
 
-            _lapCounter?.Advance(projection.Distance);
+            LapUpdate lap = _lapCounter?.Advance(projection.Distance) ?? LapUpdate.None;
+            if (lap.LapCompleted)
+            {
+                LapCompletedAt = Time.fixedTimeAsDouble - (1f - lap.LineFraction) * Time.fixedDeltaTime;
+            }
 
             Vector3 localVelocity = transform.InverseTransformDirection(_body.linearVelocity);
             AiControls controls = _driver.Step(

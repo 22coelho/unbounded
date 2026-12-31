@@ -1,0 +1,182 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Unbounded.App;
+using Unbounded.Race;
+using Unbounded.Track;
+using Unbounded.UI;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+
+namespace Unbounded.Tests.PlayMode
+{
+    /// <summary>
+    /// The places the HUD and the finish screen show, in the real Main scene.
+    /// Cars are carried along the Track a few metres per physics step, so a
+    /// whole Race passes in seconds and every finish is decided by the test.
+    /// </summary>
+    public sealed class RaceStandingsTests
+    {
+        private const float Stride = 20f;
+
+        private readonly Dictionary<Rigidbody, float> _carried = new Dictionary<Rigidbody, float>();
+
+        private TrackRoot _track;
+        private RaceController _race;
+        private LapProgressTracker _player;
+        private Rigidbody _body;
+        private AiDriver[] _field;
+        private RaceHud _hud;
+        private float _bestLap;
+
+        private string Position => _hud.transform.Find("Position").GetComponent<Text>().text;
+
+        [SetUp]
+        public void RememberTheBestLap() => _bestLap = PlayerSettingsStore.LoadBestLap();
+
+        [TearDown]
+        public void RestoreTheBestLap()
+        {
+            if (_bestLap > 0f)
+            {
+                PlayerSettingsStore.SaveBestLap(_bestLap);
+            }
+            else
+            {
+                PlayerSettingsStore.ClearBestLap();
+            }
+
+            PlayerSettingsStore.Flush();
+        }
+
+        private IEnumerator StartRace()
+        {
+            _carried.Clear();
+            SceneManager.LoadScene("Main");
+            yield return null;
+            yield return null;
+
+            _track = Object.FindAnyObjectByType<TrackRoot>();
+            _race = Object.FindAnyObjectByType<RaceController>();
+            _player = Object.FindAnyObjectByType<LapProgressTracker>();
+            _body = _player.GetComponent<Rigidbody>();
+            _hud = Object.FindAnyObjectByType<RaceHud>();
+            _field = Object.FindObjectsByType<AiDriver>().OrderBy(driver => driver.name).ToArray();
+            foreach (PlayerInputReader reader in Object.FindObjectsByType<PlayerInputReader>())
+            {
+                reader.enabled = false;
+            }
+
+            yield return WaitForTheStart();
+        }
+
+        private IEnumerator WaitForTheStart()
+        {
+            float deadline = Time.unscaledTime + 10f;
+            while (_race.Race.Phase == RacePhase.Countdown && Time.unscaledTime < deadline)
+            {
+                yield return null;
+            }
+
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Racing));
+        }
+
+        /// <summary>Puts a car on the Track at a distance measured from the start of the Race.</summary>
+        private void Carry(Rigidbody body, float distance)
+        {
+            body.detectCollisions = false;
+            _carried[body] = distance;
+            Pose pose = _track.SamplePose(_track.Path.WrapDistance(distance));
+            body.position = pose.position + Vector3.up * 0.05f;
+            body.rotation = pose.rotation;
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+        }
+
+        /// <summary>Moves the given cars to their targets together, in strides a Lap counter accepts.</summary>
+        private IEnumerator CarryAll(params (Rigidbody Body, float Target)[] moves)
+        {
+            bool arrived = false;
+            while (!arrived)
+            {
+                arrived = true;
+                foreach ((Rigidbody body, float target) in moves)
+                {
+                    float next = Mathf.MoveTowards(_carried[body], target, Stride);
+                    Carry(body, next);
+                    arrived &= Mathf.Approximately(next, target);
+                }
+
+                // Hold the cars nobody moves this time, so they do not drift.
+                foreach (Rigidbody body in _carried.Keys.ToArray())
+                {
+                    if (moves.All(move => move.Body != body))
+                    {
+                        Carry(body, _carried[body]);
+                    }
+                }
+
+                yield return new WaitForFixedUpdate();
+            }
+
+            yield return null;
+            yield return null;
+        }
+
+        private Rigidbody BodyOf(int opponent) => _field[opponent].GetComponent<Rigidbody>();
+
+        private void PickUpTheWholeField()
+        {
+            Carry(_body, 2f);
+            for (int i = 0; i < _field.Length; i++)
+            {
+                Carry(BodyOf(i), 10f + i * 5f);
+            }
+        }
+
+        private string[] FinishRows()
+        {
+            string text = _hud.transform.Find("Finish Screen").Find("Summary").GetComponent<Text>().text;
+            string rows = text.Substring(text.IndexOf("\n\n1   ", System.StringComparison.Ordinal) + 2);
+            return rows.Split('\n').Take(_field.Length + 1).Select(row => row.Substring(4)).ToArray();
+        }
+
+        private string NameOf(int opponent) => _field[opponent].name.ToUpperInvariant();
+
+        [UnityTest]
+        public IEnumerator CarsThatFinishedKeepTheOrderTheyFinishedIn()
+        {
+            yield return StartRace();
+            PickUpTheWholeField();
+            float end = _track.Path.Length * _race.Race.TotalLaps;
+
+            // Opponent 4 wins and drives on into a fourth Lap.
+            yield return CarryAll((BodyOf(3), end + 5f), (_body, end - 200f), (BodyOf(0), end - 120f),
+                (BodyOf(1), end - 120f), (BodyOf(2), end - 700f), (BodyOf(4), end - 400f));
+            yield return CarryAll((BodyOf(3), end + 6f));
+
+            // Opponents 1 and 2 cross in the same step, and 2 crosses earlier in it.
+            yield return CarryAll((BodyOf(0), end - 10f), (BodyOf(1), end - 2f));
+            yield return CarryAll((BodyOf(0), end + 10f), (BodyOf(1), end + 18f));
+            yield return CarryAll((BodyOf(0), end + 40f));
+
+            // A Lap beyond the finish must not count for or against anybody.
+            Assert.That(Position, Is.EqualTo("POS 4/6"));
+            yield return CarryAll((_body, end + 15f));
+
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Finished));
+            Assert.That(FinishRows(), Is.EqualTo(new[]
+            {
+                NameOf(3), NameOf(1), NameOf(0), "YOU", NameOf(4), NameOf(2)
+            }), "Finished cars rank by their own finish, the rest by how far they have come.");
+            Assert.That(Position, Is.EqualTo("POS 4/6"), "The HUD must agree with the finish screen.");
+
+            _race.RestartRace();
+            yield return null;
+            Assert.That(Position, Is.EqualTo("POS 6/6"), "A restart must forget the previous finishes.");
+        }
+    }
+}

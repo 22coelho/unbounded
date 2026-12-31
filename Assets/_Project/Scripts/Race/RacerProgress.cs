@@ -7,11 +7,13 @@ namespace Unbounded.Race
     /// completed, the Checkpoints it has taken on the current Lap, and how far
     /// along the Track it is. Comparing two of these is how the field is
     /// ordered, so a car that cuts across the infield cannot jump a place by
-    /// distance alone.
+    /// distance alone. A car that has covered the race distance is ranked by the
+    /// moment it finished, ahead of every car still racing.
     /// </summary>
     public readonly struct RacerProgress : IComparable<RacerProgress>, IEquatable<RacerProgress>
     {
-        public RacerProgress(int lapsCompleted, int checkpointsPassed, float distanceAlongTrack)
+        public RacerProgress(int lapsCompleted, int checkpointsPassed, float distanceAlongTrack,
+            double? finishTime = null)
         {
             if (lapsCompleted < 0)
             {
@@ -28,6 +30,7 @@ namespace Unbounded.Race
             LapsCompleted = lapsCompleted;
             CheckpointsPassed = checkpointsPassed;
             DistanceAlongTrack = distanceAlongTrack > 0f ? distanceAlongTrack : 0f;
+            FinishTime = finishTime;
         }
 
         /// <summary>Validated Laps taken this Race.</summary>
@@ -39,12 +42,27 @@ namespace Unbounded.Race
         /// <summary>Metres along the current Lap from the start/finish line.</summary>
         public float DistanceAlongTrack { get; }
 
+        /// <summary>When the car finished the Race, in seconds, or null while it still races.</summary>
+        public double? FinishTime { get; }
+
         /// <summary>
-        /// Positive when this car is ahead of <paramref name="other"/>: more
-        /// Laps, then more Checkpoints, then further along the Track.
+        /// Positive when this car is ahead of <paramref name="other"/>: an
+        /// earlier finish, or any finish against a car still racing, then more
+        /// Laps, then more Checkpoints, then further along the Track. Where a
+        /// car drives after its finish changes nothing.
         /// </summary>
         public int CompareTo(RacerProgress other)
         {
+            if (FinishTime.HasValue || other.FinishTime.HasValue)
+            {
+                if (FinishTime.HasValue && other.FinishTime.HasValue)
+                {
+                    return other.FinishTime.Value.CompareTo(FinishTime.Value);
+                }
+
+                return FinishTime.HasValue ? 1 : -1;
+            }
+
             int laps = LapsCompleted.CompareTo(other.LapsCompleted);
             if (laps != 0)
             {
@@ -63,12 +81,14 @@ namespace Unbounded.Race
         public bool Equals(RacerProgress other) =>
             LapsCompleted == other.LapsCompleted &&
             CheckpointsPassed == other.CheckpointsPassed &&
-            DistanceAlongTrack.Equals(other.DistanceAlongTrack);
+            DistanceAlongTrack.Equals(other.DistanceAlongTrack) &&
+            FinishTime.Equals(other.FinishTime);
 
         public override bool Equals(object obj) => obj is RacerProgress other && Equals(other);
 
         public override int GetHashCode() =>
-            ((LapsCompleted * 397) ^ CheckpointsPassed) * 397 ^ DistanceAlongTrack.GetHashCode();
+            (((LapsCompleted * 397) ^ CheckpointsPassed) * 397 ^ DistanceAlongTrack.GetHashCode()) * 397 ^
+            FinishTime.GetHashCode();
 
         public override string ToString() =>
             LapsCompleted + " laps, " + CheckpointsPassed + " checkpoints, " +

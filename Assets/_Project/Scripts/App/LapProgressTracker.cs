@@ -51,6 +51,12 @@ namespace Unbounded.App
         /// <summary>Validated Laps completed this Race.</summary>
         public int LapsCompleted => _counter?.Lap ?? 0;
 
+        /// <summary>
+        /// When the last validated Lap ended, on the physics clock and
+        /// interpolated within the step that crossed the line.
+        /// </summary>
+        public double LapCompletedAt { get; private set; }
+
         /// <summary>Checkpoints taken in order on the current Lap.</summary>
         public int CheckpointsPassed => _counter?.CheckpointsPassed ?? 0;
 
@@ -92,6 +98,7 @@ namespace Unbounded.App
             LapUpdate update = _counter.Advance(distance);
             if (update.LapCompleted)
             {
+                LapCompletedAt = Time.fixedTimeAsDouble - (1f - update.LineFraction) * Time.fixedDeltaTime;
                 LapCompleted?.Invoke();
             }
 

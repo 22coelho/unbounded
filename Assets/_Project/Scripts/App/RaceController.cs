@@ -40,6 +40,7 @@ namespace Unbounded.App
         private bool _hintShown;
         private bool _bestLapImprovedThisRace;
         private RacerProgress[] _field;
+        private double?[] _finishTimes;
         private string[] _racerNames;
         private string[] _finishOrder;
         private int _playerPosition = 1;
@@ -101,6 +102,7 @@ namespace Unbounded.App
             _bestLapImprovedThisRace = false;
             _lastPhase = _race.Phase;
             _finishOrder = null;
+            Array.Clear(_finishTimes, 0, _finishTimes.Length);
             Time.timeScale = 1f;
             AudioListener.pause = false;
 
@@ -348,6 +350,7 @@ namespace Unbounded.App
         {
             int opponents = _opponents?.Length ?? 0;
             _field = new RacerProgress[opponents + 1];
+            _finishTimes = new double?[opponents + 1];
             _racerNames = new string[opponents + 1];
             _racerNames[0] = "You";
 
@@ -363,7 +366,8 @@ namespace Unbounded.App
         /// <summary>
         /// Reads every car's live progress into the field and works out the
         /// player's place. Read every frame, so a place changes as cars pass
-        /// each other rather than only when a Checkpoint is crossed.
+        /// each other rather than only when a Checkpoint is crossed. A car's
+        /// finish is noted once, so driving on does not cost it its place.
         /// </summary>
         private void RefreshStandings()
         {
@@ -372,10 +376,8 @@ namespace Unbounded.App
                 return;
             }
 
-            _field[0] = new RacerProgress(
-                Mathf.Min(_lapProgress.LapsCompleted, _race.TotalLaps),
-                _lapProgress.CheckpointsPassed,
-                _lapProgress.TrackDistance);
+            _field[0] = ReadProgress(0, _lapProgress.LapsCompleted, _lapProgress.CheckpointsPassed,
+                _lapProgress.TrackDistance, _lapProgress.LapCompletedAt);
 
             int opponents = Mathf.Min(_opponents?.Length ?? 0, _field.Length - 1);
             for (int i = 0; i < opponents; i++)
@@ -383,13 +385,23 @@ namespace Unbounded.App
                 AiDriver opponent = _opponents[i];
                 _field[i + 1] = opponent == null
                     ? default
-                    : new RacerProgress(
-                        Mathf.Min(opponent.LapsCompleted, _race.TotalLaps),
-                        opponent.CheckpointsPassed,
-                        opponent.TrackDistance);
+                    : ReadProgress(i + 1, opponent.LapsCompleted, opponent.CheckpointsPassed,
+                        opponent.TrackDistance, opponent.LapCompletedAt);
             }
 
             _playerPosition = Standings.PositionOf(_field, 0);
+        }
+
+        private RacerProgress ReadProgress(int index, int laps, int checkpoints, float distance,
+            double lapCompletedAt)
+        {
+            if (laps >= _race.TotalLaps && _finishTimes[index] == null)
+            {
+                _finishTimes[index] = lapCompletedAt;
+            }
+
+            return new RacerProgress(Mathf.Min(laps, _race.TotalLaps), checkpoints, distance,
+                _finishTimes[index]);
         }
 
         private string[] BuildFinishOrder()
