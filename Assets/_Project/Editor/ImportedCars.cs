@@ -31,13 +31,35 @@ namespace Unbounded.Editor
             /// </summary>
             public readonly string[] KeepImported;
 
-            public CarBody(string name, string assetPath, string paintMaterial, params string[] keepImported)
+            /// <summary>
+            /// The slots in the body colour, as "part.slot", for a source that gives
+            /// its paint material to grilles, badges, and window frames as well.
+            /// Its other slots take the black trim. Empty when all of them are painted.
+            /// </summary>
+            public readonly string[] PaintedSlots;
+
+            /// <summary>
+            /// The part to keep of each kind that the source ships in several
+            /// versions, numbered by their last character. The others are dropped.
+            /// </summary>
+            public readonly string[] Kit;
+
+            public CarBody(string name, string assetPath, string paintMaterial,
+                string[] keepImported = null, string[] paintedSlots = null, string[] kit = null)
             {
                 Name = name;
                 AssetPath = assetPath;
                 PaintMaterial = paintMaterial;
-                KeepImported = keepImported;
+                KeepImported = keepImported ?? Array.Empty<string>();
+                PaintedSlots = paintedSlots ?? Array.Empty<string>();
+                Kit = kit ?? Array.Empty<string>();
             }
+
+            /// <summary>Whether a part is another version of one that is kept.</summary>
+            public bool IsSpare(string part) =>
+                part.Length > 0 && char.IsDigit(part[part.Length - 1]) && Array.IndexOf(Kit, part) < 0 &&
+                Array.Exists(Kit, kept => kept.Length == part.Length &&
+                    string.CompareOrdinal(kept, 0, part, 0, part.Length - 1) == 0);
         }
 
         private const string CarFolder = "Assets/_Project/Art/Imported/Cars";
@@ -52,7 +74,15 @@ namespace Unbounded.Editor
         public static readonly CarBody R35 = new CarBody(
             "R35",
             Path.Combine(CarFolder, "R35/R35.fbx"),
-            "body");
+            "body",
+            // The model holds every body kit of a tuning shop at once. These
+            // parts belong together and leave most of the car in its livery.
+            kit: new[]
+            {
+                "Bonnets2", "Boot0", "Diffusor2", "Exhaust2", "FrontBump2", "FrontFends2",
+                "FrontLights0", "FrontSpliters2", "RearBump0", "RearFends2", "RearLights0",
+                "Roof1", "SideSkirts2", "Spoilers4"
+            });
 
         /// <summary>The second opponent body: one flat material from nose to tail.</summary>
         public static readonly CarBody C63 = new CarBody(
@@ -62,7 +92,12 @@ namespace Unbounded.Editor
             // The C63's single material also covers its chrome, lamp housings,
             // and window trim. Those stay black gloss instead of the livery.
             // "st_" is the source's steklo (glass) prefix on its side windows.
-            "chrome", "lamp", "windows_line", "st_");
+            keepImported: new[] { "chrome", "lamp", "windows_line", "st_" },
+            paintedSlots: new[]
+            {
+                "bumer_pered.1", "bonnet_ok.1", "boot_ok.1", "bumer_zad.1", "chassisbody.2",
+                "door_lf_ok.1", "door_lr_ok.1", "door_rf_ok.1", "door_rr_ok.1"
+            });
 
         // Whole objects that a chase camera never sees, or that the source
         // project carried as GTA collision and shadow meshes. Matching is by
@@ -128,7 +163,7 @@ namespace Unbounded.Editor
                 instance.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
             }
 
-            StripHiddenParts(instance);
+            StripHiddenParts(instance, body);
             ImportMaterials(instance, body, trim);
             PaintBody(instance, body, paint, trim);
             ReplaceGlass(instance, body, glass);
@@ -137,7 +172,7 @@ namespace Unbounded.Editor
             return instance;
         }
 
-        private static void StripHiddenParts(GameObject instance)
+        private static void StripHiddenParts(GameObject instance, CarBody body)
         {
             var doomed = new List<GameObject>();
             foreach (Transform child in instance.GetComponentsInChildren<Transform>(true))
@@ -147,7 +182,7 @@ namespace Unbounded.Editor
                     continue;
                 }
 
-                if (ContainsAny(child.name, HiddenParts))
+                if (ContainsAny(child.name, HiddenParts) || body.IsSpare(Clean(child.name)))
                 {
                     doomed.Add(child.gameObject);
                 }
@@ -348,8 +383,10 @@ namespace Unbounded.Editor
 
                     // Trim that belongs to the glazing reads as black gloss, not
                     // as another painted body panel.
-                    slots[i] = glazed ? trim : paint;
-                    painted |= !glazed;
+                    bool black = glazed || (body.PaintedSlots.Length > 0 &&
+                                            Array.IndexOf(body.PaintedSlots, part + "." + i) < 0);
+                    slots[i] = black ? trim : paint;
+                    painted |= !black;
                 }
             });
 
