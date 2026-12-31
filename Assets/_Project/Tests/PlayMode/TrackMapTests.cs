@@ -8,6 +8,7 @@ using Unbounded.UI;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using Allocation = UnityEngine.TestTools.Constraints.ConstraintExtensions;
 
 namespace Unbounded.Tests.PlayMode
 {
@@ -96,6 +97,9 @@ namespace Unbounded.Tests.PlayMode
                 Assert.That(Vector2.Distance(DotOf(field[i].name).rectTransform.anchoredPosition, expected),
                     Is.LessThan(1f), field[i].name);
             }
+
+            var follow = (System.Action)System.Delegate.CreateDelegate(typeof(System.Action), _map, "LateUpdate");
+            Assert.That(() => follow(), Allocation.AllocatingGCMemory(Is.Not));
 
             string gone = field[0].name;
             Object.Destroy(field[0].gameObject);

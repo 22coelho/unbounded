@@ -1689,15 +1689,17 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(summary.text, Does.Contain("TIME"), "The finish screen must show the Race time.");
             Assert.That(summary.text, Does.Contain("LAP 1"), "The finish screen must show every Lap time.");
 
+            string[] drivers = finishScreen.GetComponentsInChildren<Text>()
+                .Where(text => text.name == "Driver" && text.transform.parent.name.StartsWith("Row"))
+                .Select(text => text.text).ToArray();
             for (int slot = 0; slot < RaceGrid.OpponentCount; slot++)
             {
-                Assert.That(summary.text, Does.Contain(RaceGrid.NameFor(slot).ToUpperInvariant()),
+                Assert.That(drivers, Does.Contain(RaceGrid.NameFor(slot).ToUpperInvariant()),
                     "The finish screen must list every car in the field.");
             }
 
-            Assert.That(summary.text, Does.Contain("YOU"), "The finish screen must list the player.");
-            Assert.That(summary.text.IndexOf(RaceGrid.NameFor(RaceGrid.OpponentCount - 1).ToUpperInvariant()),
-                Is.LessThan(summary.text.IndexOf("YOU")),
+            Assert.That(drivers.Length, Is.EqualTo(RaceGrid.OpponentCount + 1));
+            Assert.That(drivers.Last(), Is.EqualTo("YOU"),
                 "The finish screen must list the field in order; from the back of the Grid the player is last.");
 
             string stopped = hud.transform.Find("Race Timer").GetComponent<Text>().text;

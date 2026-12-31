@@ -179,5 +179,22 @@ namespace Unbounded.Tests.EditMode
             Assert.That(() => Racer(0, -1, 0f),
                 Throws.TypeOf<System.ArgumentOutOfRangeException>());
         }
+
+        [Test]
+        public void SettledPlacesStayWhileTheRestIsOrderedAgain()
+        {
+            var field = new[]
+            {
+                new RacerProgress(2, 0, 10f), new RacerProgress(2, 0, 90f), new RacerProgress(2, 0, 50f),
+                new RacerProgress(2, 0, 70f), new RacerProgress(3, 0, 0f, 100d)
+            };
+            var order = new[] { 0, 1, 2, 3, 4 };
+
+            Standings.OrderFrom(field, order, 1);
+            Assert.That(order, Is.EqualTo(new[] { 0, 4, 1, 3, 2 }));
+
+            Standings.OrderFrom(field, order, 0);
+            Assert.That(order, Is.EqualTo(new[] { 4, 1, 3, 2, 0 }));
+        }
     }
 }

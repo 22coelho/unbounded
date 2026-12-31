@@ -31,22 +31,42 @@ namespace Unbounded.Race
 
         /// <summary>
         /// The same order written into an array that is used again every frame.
-        /// The field is small and rarely changes order, so it is sorted by
-        /// insertion.
         /// </summary>
         public static void Order(IReadOnlyList<RacerProgress> field, int[] order)
         {
             for (int i = 0; i < order.Length; i++)
             {
+                order[i] = i;
+            }
+
+            OrderFrom(field, order, 0);
+        }
+
+        /// <summary>
+        /// Puts an order right again after the cars have moved, but leaves the
+        /// first <paramref name="settled"/> places as they are. The field is
+        /// small and rarely changes order, so it is sorted by insertion.
+        /// </summary>
+        public static void OrderFrom(IReadOnlyList<RacerProgress> field, int[] order, int settled)
+        {
+            for (int i = settled + 1; i < order.Length; i++)
+            {
+                int car = order[i];
                 int place = i;
-                while (place > 0 && field[order[place - 1]].CompareTo(field[i]) < 0)
+                while (place > settled && IsBehind(field, order[place - 1], car))
                 {
                     order[place] = order[place - 1];
                     place--;
                 }
 
-                order[place] = i;
+                order[place] = car;
             }
+        }
+
+        private static bool IsBehind(IReadOnlyList<RacerProgress> field, int car, int other)
+        {
+            int byProgress = field[car].CompareTo(field[other]);
+            return byProgress < 0 || byProgress == 0 && car > other;
         }
 
         /// <summary>

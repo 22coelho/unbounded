@@ -1,6 +1,7 @@
 using System;
 using Unbounded.Core;
 using Unbounded.Race;
+using Unbounded.Track;
 using Unbounded.UI;
 using UnityEngine;
 
@@ -43,7 +44,20 @@ namespace Unbounded.App
         private RacerProgress[] _field;
         private double?[] _finishTimes;
         private string[] _racerNames;
-        private string[] _finishOrder;
+        private bool _placesSettled;
+        private RaceResult[] _results;
+
+        // When the clock started, and each car's Laps, on the physics clock.
+        private double _startedAt;
+        private int[] _lapsSeen;
+        private double[] _lapEndedAt;
+        private float[] _bestLaps;
+
+        private FinishParking _parking;
+        private FinishedCars _finishedCars;
+        private float[] _distances;
+        private float[] _speeds;
+        private bool[] _finished;
         private int[] _order;
         private PassingTimes[] _passing;
         private readonly GapReading _gapAhead = new GapReading();
@@ -105,8 +119,7 @@ namespace Unbounded.App
             _hintRemaining = 0f;
             _bestLapImprovedThisRace = false;
             _lastPhase = _race.Phase;
-            _finishOrder = null;
-            Array.Clear(_finishTimes, 0, _finishTimes.Length);
+            ForgetResults();
             ForgetGaps();
             Time.timeScale = 1f;
             AudioListener.pause = false;
@@ -207,6 +220,10 @@ namespace Unbounded.App
             // frame, so its time counts even when the Race is paused in it.
             _race.Step(Time.deltaTime);
             _steppedAt = Time.timeAsDouble;
+            if (_race.Phase == RacePhase.Racing)
+            {
+                _startedAt = _steppedAt - _race.RaceTime;
+            }
 
             if (_input != null && _input.PausePressed && _race.Phase != RacePhase.Finished)
             {
@@ -384,7 +401,6 @@ namespace Unbounded.App
             _goRemaining = 0f;
             _hintRemaining = 0f;
             _bestLapImprovedThisRace = false;
-            _finishOrder = null;
 
             BuildRacerField();
             ApplyControls(_race.Phase == RacePhase.Racing);
@@ -398,6 +414,17 @@ namespace Unbounded.App
             _racerNames = new string[opponents + 1];
             _racerNames[0] = "You";
             _order = new int[opponents + 1];
+            _results = new RaceResult[opponents + 1];
+            _lapsSeen = new int[opponents + 1];
+            _lapEndedAt = new double[opponents + 1];
+            _bestLaps = new float[opponents + 1];
+            _parking = new FinishParking(opponents + 1);
+            _finishedCars?.MakeSolid();
+            _finishedCars = null;
+            _distances = new float[opponents + 1];
+            _speeds = new float[opponents + 1];
+            _finished = new bool[opponents + 1];
+            _placesSettled = false;
             _passing = null;
             ForgetGaps();
 
@@ -414,11 +441,11 @@ namespace Unbounded.App
         /// player's place. Read every frame, so a place changes as cars pass
         /// each other rather than only when a Checkpoint is crossed. A car's
         /// finish is noted once, so driving on does not cost it its place. The
-        /// places are settled once the finish screen has listed them.
+        /// player's place, and those ahead of it, are settled at the finish.
         /// </summary>
         private void RefreshStandings()
         {
-            if (_field == null || _lapProgress == null || _race == null || _finishOrder != null)
+            if (_field == null || _lapProgress == null || _race == null)
             {
                 return;
             }
@@ -436,7 +463,11 @@ namespace Unbounded.App
                         opponent.StandingCheckpoints, opponent.TrackDistance, opponent.LapCompletedAt);
             }
 
-            _playerPosition = Standings.PositionOf(_field, 0);
+            if (!_placesSettled)
+            {
+                _playerPosition = Standings.PositionOf(_field, 0);
+            }
+
             RefreshGaps();
         }
 
@@ -526,6 +557,14 @@ namespace Unbounded.App
         private RacerProgress ReadProgress(int index, int laps, int lapsBehindLine, int checkpoints,
             float distance, double lapCompletedAt)
         {
+            if (laps > _lapsSeen[index] && laps <= _race.TotalLaps)
+            {
+                float lapTime = (float)(lapCompletedAt - (_lapsSeen[index] == 0 ? _startedAt : _lapEndedAt[index]));
+                _bestLaps[index] = _lapsSeen[index] == 0 ? lapTime : Mathf.Min(_bestLaps[index], lapTime);
+                _lapsSeen[index] = laps;
+                _lapEndedAt[index] = lapCompletedAt;
+            }
+
             if (laps >= _race.TotalLaps && _finishTimes[index] == null)
             {
                 _finishTimes[index] = lapCompletedAt;
@@ -535,28 +574,58 @@ namespace Unbounded.App
                 _finishTimes[index], lapsBehindLine);
         }
 
-        private string[] BuildFinishOrder()
+        /// <summary>
+        /// Lists the field for the finish screen. The cars behind the player are
+        /// still racing for their places, and their rows fill in as they finish.
+        /// </summary>
+        private void RefreshResults()
         {
-            int[] order = Standings.Order(_field);
-            var names = new string[order.Length];
-            for (int i = 0; i < order.Length; i++)
+            if (!_placesSettled)
             {
-                names[i] = _racerNames[order[i]];
+                _placesSettled = true;
+                Standings.Order(_field, _order);
+            }
+            else
+            {
+                Standings.OrderFrom(_field, _order, _playerPosition);
             }
 
-            return names;
+            for (int i = 0; i < _order.Length; i++)
+            {
+                int car = _order[i];
+                _results[i] = car == 0
+                    ? new RaceResult(_racerNames[0], true, _race.RaceTime, _race.BestLapTime)
+                    : new RaceResult(_racerNames[car], false,
+                        _finishTimes[car].HasValue ? (float)(_finishTimes[car].Value - _startedAt) : 0f,
+                        _bestLaps[car]);
+            }
+        }
+
+        private void ForgetResults()
+        {
+            _placesSettled = false;
+            _parking.Reset();
+            _finishedCars?.MakeSolid();
+            Array.Clear(_finishTimes, 0, _finishTimes.Length);
+            Array.Clear(_lapsSeen, 0, _lapsSeen.Length);
+            Array.Clear(_bestLaps, 0, _bestLaps.Length);
         }
 
         private void ApplyControls(bool enabled)
         {
-            // Nobody drives after the finish, so the cars bring themselves to
-            // rest instead of coasting into the first Barrier.
-            bool stopping = _race.Phase == RacePhase.Finished;
+            // Nobody drives the player's car after the finish, so it brings
+            // itself to rest instead of coasting into the first Barrier. The
+            // opponents do the same, each after its own finish.
+            bool over = _race.Phase == RacePhase.Finished;
+            if (over)
+            {
+                ParkFinishedCars();
+            }
 
             if (_input != null)
             {
                 _input.ControlsEnabled = enabled;
-                _input.Stopping = stopping;
+                _input.Stopping = over;
             }
 
             if (_opponents == null)
@@ -564,14 +633,71 @@ namespace Unbounded.App
                 return;
             }
 
-            foreach (AiDriver opponent in _opponents)
+            for (int i = 0; i < _opponents.Length; i++)
             {
-                if (opponent != null)
+                if (_opponents[i] != null)
                 {
-                    opponent.ControlsEnabled = enabled;
-                    opponent.Stopping = stopping;
+                    bool parked = over && _parking.IsParked(i + 1);
+                    _opponents[i].ControlsEnabled = enabled || over && !parked;
+                    _opponents[i].Stopping = parked;
                 }
             }
+        }
+
+        private void ParkFinishedCars()
+        {
+            TrackRoot track = _lapProgress != null ? _lapProgress.Track : null;
+            if (track == null || track.Path == null)
+            {
+                return;
+            }
+
+            _distances[0] = _lapProgress.TrackDistance;
+            _speeds[0] = 0f;
+            _finished[0] = true;
+            for (int i = 1; i < _distances.Length; i++)
+            {
+                AiDriver opponent = _opponents[i - 1];
+                bool there = opponent != null && opponent.Car != null;
+
+                // A stopping car no longer follows its own distance.
+                _distances[i] = there ? track.Project(opponent.Car.transform.position).Distance : float.NaN;
+                _speeds[i] = there ? opponent.Car.SpeedMetresPerSecond : 0f;
+                _finished[i] = there && opponent.LapsCompleted >= _race.TotalLaps;
+            }
+
+            // A reset just before the finish would make the player solid again.
+            if (!_parking.IsParked(0) && _lapProgress.TryGetComponent(out ResetGhost ghost))
+            {
+                ghost.End();
+            }
+
+            for (int i = 0; i < _finished.Length; i++)
+            {
+                if (_finished[i])
+                {
+                    FinishedCars().LetThrough(i);
+                }
+            }
+
+            _parking.Step(_distances, _speeds, _finished, track.Path.Length);
+        }
+
+        private FinishedCars FinishedCars()
+        {
+            if (_finishedCars == null)
+            {
+                var cars = new Collider[_field.Length];
+                cars[0] = _lapProgress.GetComponent<Collider>();
+                for (int i = 1; i < cars.Length; i++)
+                {
+                    cars[i] = _opponents[i - 1] != null ? _opponents[i - 1].GetComponent<Collider>() : null;
+                }
+
+                _finishedCars = new FinishedCars(cars);
+            }
+
+            return _finishedCars;
         }
 
         private void ReturnOpponentsToTheGrid()
@@ -662,13 +788,9 @@ namespace Unbounded.App
 
             if (_race.Phase == RacePhase.Finished)
             {
-                if (_finishOrder == null)
-                {
-                    _finishOrder = BuildFinishOrder();
-                }
-
+                RefreshResults();
                 _hud.ShowFinish(_race.RaceTime, _bestLap.Time, _bestLap.HasTime,
-                    _race.LapTimes, _bestLapImprovedThisRace, _finishOrder);
+                    _race.LapTimes, _bestLapImprovedThisRace, _results);
             }
             else
             {

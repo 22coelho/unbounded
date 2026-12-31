@@ -91,7 +91,7 @@ namespace Unbounded.Editor
                 track,
                 lapProgress);
 
-            CreateTrackMap(hud.transform, track, car, opponents);
+            FillTrackMap(hud.GetComponentInChildren<TrackMap>(true), track, car, opponents);
 
             var raceObject = new GameObject("Race Controller");
             var race = raceObject.AddComponent<RaceController>();
@@ -1624,6 +1624,10 @@ namespace Unbounded.Editor
                 throw new IOException("The legacy UI font is unavailable.");
             }
 
+            // The map needs the cars, which are added to it later. It is drawn
+            // first, so the overlays cover it.
+            GameObject trackMap = CreateTrackMapRoot(hudObject.transform);
+
             Text lap = CreateText(hudObject.transform, "Lap Counter", font, 56, TextAnchor.MiddleLeft);
             RectTransform lapRect = lap.rectTransform;
             lapRect.anchorMin = new Vector2(0f, 1f);
@@ -1749,11 +1753,8 @@ namespace Unbounded.Editor
 
             GameObject finishScreen = CreatePanel(hudObject.transform, "Finish Screen", font,
                 "RACE COMPLETE", 86, out Text finishSummary);
-            finishSummary.text = "TIME   0:00.00\n\nPRESS R / Y TO RESTART    Q / SELECT TO QUIT";
-            // The finish card carries the total, every Lap, the standings, and
-            // the restart prompt, so it runs longer than the pause card.
-            finishSummary.fontSize = 28;
-            finishSummary.lineSpacing = 0.92f;
+            finishSummary.text = "TIME   0:00.00";
+            ResultsTable results = LayOutFinishScreen(finishScreen, finishSummary, font);
 
             GameObject pauseScreen = CreatePanel(hudObject.transform, "Pause Screen", font,
                 "PAUSED", 86, out Text pauseSummary);
@@ -1770,6 +1771,7 @@ namespace Unbounded.Editor
             hud.Configure(lap, position, wrongWay);
             hud.ConfigureGaps(gapAhead, gapBehind);
             hud.ConfigureRace(countdown, timer, finishScreen, finishSummary, pauseScreen, pauseSummary);
+            hud.ConfigureResults(results, new[] { gapAhead.gameObject, gapBehind.gameObject, trackMap });
             hud.ConfigureNitro(nitroFill, nitroFillImage, nitroLabel, car);
             hud.ConfigureSpeed(speedValue, speedUnit, car);
             hud.ConfigureStartLights(startLights);
@@ -1781,14 +1783,12 @@ namespace Unbounded.Editor
 
         /// <summary>
         /// The Track map, above the Nitro meter on the left, where the Road and
-        /// the car never are at any screen shape. It is drawn first, so the
-        /// overlays cover it.
+        /// the car never are at any screen shape.
         /// </summary>
-        private static void CreateTrackMap(Transform parent, TrackRoot track, GameObject player, AiDriver[] opponents)
+        private static GameObject CreateTrackMapRoot(Transform parent)
         {
             var mapObject = new GameObject("Track Map", typeof(RectTransform));
             mapObject.transform.SetParent(parent, false);
-            mapObject.transform.SetAsFirstSibling();
             var mapRect = mapObject.GetComponent<RectTransform>();
             mapRect.anchorMin = Vector2.zero;
             mapRect.anchorMax = Vector2.zero;
@@ -1801,7 +1801,13 @@ namespace Unbounded.Editor
             background.color = new Color(0.02f, 0.03f, 0.05f, 0.5f);
             background.raycastTarget = false;
 
-            var outline = CreateMapPart<TrackOutline>(mapObject.transform, "Outline", 208f);
+            mapObject.AddComponent<TrackMap>();
+            return mapObject;
+        }
+
+        private static void FillTrackMap(TrackMap map, TrackRoot track, GameObject player, AiDriver[] opponents)
+        {
+            var outline = CreateMapPart<TrackOutline>(map.transform, "Outline", 208f);
             outline.color = new Color(0.93f, 0.95f, 1f);
 
             // The player's dot comes last, on top of any car beside it.
@@ -1810,15 +1816,16 @@ namespace Unbounded.Editor
             for (int i = 0; i < opponents.Length; i++)
             {
                 cars[i] = opponents[i].transform;
-                dots[i] = CreateMapPart<MapDot>(mapObject.transform, opponents[i].name, 19f);
+                dots[i] = CreateMapPart<MapDot>(map.transform, opponents[i].name, 19f);
                 dots[i].Configure(ArtPalette.OpponentPaint[i].gamma, new Color(0.02f, 0.03f, 0.05f), 2.5f);
             }
 
             cars[opponents.Length] = player.transform;
-            dots[opponents.Length] = CreateMapPart<MapDot>(mapObject.transform, "Player", 30f);
+            dots[opponents.Length] = CreateMapPart<MapDot>(map.transform, "Player", 30f);
             dots[opponents.Length].Configure(ArtPalette.PlayerPaint.gamma, Color.white, 4.5f);
 
-            mapObject.AddComponent<TrackMap>().Configure(track, outline, cars, dots);
+            map.Configure(track, outline, cars, dots);
+            EditorUtility.SetDirty(map);
         }
 
         private static T CreateMapPart<T>(Transform parent, string name, float size) where T : Graphic
@@ -1982,6 +1989,89 @@ namespace Unbounded.Editor
 
             panel.SetActive(false);
             return panel;
+        }
+
+        /// <summary>
+        /// Lays the finish card out from the centre: the title, the results
+        /// table, the player's own times, and the prompt. Its height fits the
+        /// 1080 units that every screen shape has at least, and its width the
+        /// 1660 of a 4:3 screen.
+        /// </summary>
+        private static ResultsTable LayOutFinishScreen(GameObject screen, Text summary, Font font)
+        {
+            var title = (RectTransform)screen.transform.Find("Title");
+            title.anchoredPosition = new Vector2(0f, 400f);
+            title.sizeDelta = new Vector2(1400f, 110f);
+            title.GetComponent<Text>().fontSize = 76;
+
+            summary.fontSize = 30;
+            summary.rectTransform.anchoredPosition = new Vector2(0f, -56f);
+            summary.rectTransform.sizeDelta = new Vector2(1400f, 270f);
+
+            Text prompt = CreateText(screen.transform, "Prompt", font, 32, TextAnchor.MiddleCenter);
+            prompt.rectTransform.anchoredPosition = new Vector2(0f, -380f);
+            prompt.rectTransform.sizeDelta = new Vector2(1400f, 48f);
+            prompt.text = "PRESS R / Y TO RESTART    Q / SELECT TO QUIT";
+            prompt.color = new Color(1f, 0.93f, 0.55f);
+
+            var tableObject = new GameObject("Results", typeof(RectTransform));
+            tableObject.transform.SetParent(screen.transform, false);
+            var tableRect = (RectTransform)tableObject.transform;
+            tableRect.anchoredPosition = new Vector2(0f, 148f);
+            tableRect.sizeDelta = new Vector2(1180f, 360f);
+
+            ResultsTable.Row header = CreateResultsRow(tableObject.transform, "Header", font, 26, 158f);
+            header.Background.enabled = false;
+            header.Place.text = "POS";
+            header.Driver.text = "DRIVER";
+            header.Time.text = "TIME";
+            header.BestLap.text = "BEST LAP";
+            foreach (Text label in header.Background.GetComponentsInChildren<Text>())
+            {
+                label.color = new Color(0.72f, 0.78f, 0.84f);
+            }
+
+            var rows = new ResultsTable.Row[RaceGrid.OpponentCount + 1];
+            for (int i = 0; i < rows.Length; i++)
+            {
+                rows[i] = CreateResultsRow(tableObject.transform, "Row " + (i + 1), font, 34, 108f - i * 52f);
+            }
+
+            var table = tableObject.AddComponent<ResultsTable>();
+            table.Configure(rows);
+            return table;
+        }
+
+        /// <summary>
+        /// One line of the table. Every column is its own text, because the font
+        /// is not monospaced and spaces would not line the columns up.
+        /// </summary>
+        private static ResultsTable.Row CreateResultsRow(Transform parent, string name, Font font, int size, float y)
+        {
+            var rowObject = new GameObject(name, typeof(RectTransform));
+            rowObject.transform.SetParent(parent, false);
+            var rect = (RectTransform)rowObject.transform;
+            rect.anchoredPosition = new Vector2(0f, y);
+            rect.sizeDelta = new Vector2(1180f, 48f);
+            var background = rowObject.AddComponent<Image>();
+            background.raycastTarget = false;
+
+            return new ResultsTable.Row
+            {
+                Background = background,
+                Place = CreateCell("Place", -530f, 80f, TextAnchor.MiddleCenter),
+                Driver = CreateCell("Driver", -290f, 340f, TextAnchor.MiddleLeft),
+                Time = CreateCell("Time", 110f, 360f, TextAnchor.MiddleRight),
+                BestLap = CreateCell("Best Lap", 440f, 260f, TextAnchor.MiddleRight)
+            };
+
+            Text CreateCell(string column, float x, float width, TextAnchor alignment)
+            {
+                Text cell = CreateText(rowObject.transform, column, font, size, alignment);
+                cell.rectTransform.anchoredPosition = new Vector2(x, 0f);
+                cell.rectTransform.sizeDelta = new Vector2(width, 48f);
+                return cell;
+            }
         }
 
         private static Text CreateText(

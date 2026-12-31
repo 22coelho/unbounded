@@ -62,14 +62,17 @@ namespace Unbounded.Tests.PlayMode
             yield return AssertAllTextFits(hud, "race HUD at " + size);
             AssertNothingOverlaps(hud, size);
 
-            var standings = new List<string> { "You" };
+            // The widest rows: the longest name everywhere, a gap of over ten
+            // minutes, and a car that is still racing.
+            var results = new List<RaceResult> { new RaceResult("You", true, 3599.99f, 1199.99f) };
             for (int i = 1; i <= RaceGrid.OpponentCount; i++)
             {
-                standings.Add("Opponent " + i);
+                results.Add(new RaceResult(longest, false, i == RaceGrid.OpponentCount ? 0f : 4400f + i, 1200f));
             }
 
-            hud.ShowFinish(3599.99f, 1199.99f, true, new[] { 1200f, 1200f, 1199.99f }, true, standings);
+            hud.ShowFinish(3599.99f, 1199.99f, true, new[] { 1200f, 1200f, 1199.99f }, true, results);
             yield return AssertAllTextFits(hud, "finish screen at " + size);
+            AssertTheFinishScreenIsTidy(hud, size);
             hud.HideFinish();
 
             hud.ShowPauseMenu(GameSettings.Default, 2, true, 1199.99f);
@@ -170,6 +173,40 @@ namespace Unbounded.Tests.PlayMode
                         " overlap at " + size);
                 }
             }
+        }
+
+        /// <summary>
+        /// Every line of the finish screen has its own place, inside its row if
+        /// it is in the table, and nothing of the race HUD shows through it.
+        /// </summary>
+        private static void AssertTheFinishScreenIsTidy(RaceHud hud, string size)
+        {
+            Transform screen = hud.transform.Find("Finish Screen");
+            var boxes = new List<(string Name, Rect Box)>();
+            foreach (Text text in screen.GetComponentsInChildren<Text>())
+            {
+                Rect box = DrawnBox(hud, text);
+                boxes.Add((text.transform.parent.name + "/" + text.name, box));
+                Assert.That(box.Overlaps(BoxOf(hud, (RectTransform)hud.transform.Find("Nitro Meter"))), Is.False);
+                if (text.transform.parent.parent.name == "Results")
+                {
+                    Rect row = BoxOf(hud, (RectTransform)text.transform.parent);
+                    Assert.That(box.xMin >= row.xMin && box.xMax <= row.xMax &&
+                                box.yMin >= row.yMin && box.yMax <= row.yMax, Is.True,
+                        boxes[^1].Name + " leaves its row at " + size);
+                }
+            }
+
+            for (int a = 0; a < boxes.Count; a++)
+            {
+                for (int b = a + 1; b < boxes.Count; b++)
+                {
+                    Assert.That(boxes[a].Box.Overlaps(boxes[b].Box), Is.False,
+                        boxes[a].Name + " and " + boxes[b].Name + " overlap at " + size);
+                }
+            }
+
+            Assert.That(hud.transform.Find("Track Map").gameObject.activeSelf, Is.False);
         }
 
         /// <summary>Where the letters of a text are drawn, in HUD units; its own box may be larger or smaller.</summary>

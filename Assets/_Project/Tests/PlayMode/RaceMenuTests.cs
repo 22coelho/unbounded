@@ -445,17 +445,13 @@ namespace Unbounded.Tests.PlayMode
             yield return LoadRacing();
             RaceHud hud = Object.FindAnyObjectByType<RaceHud>();
             Text summary = hud.transform.Find("Finish Screen/Summary").GetComponent<Text>();
-            var standings = new List<string> { "You" };
-            for (int i = 1; i <= RaceGrid.OpponentCount; i++)
-            {
-                standings.Add("Opponent " + i);
-            }
+            Text prompt = hud.transform.Find("Finish Screen/Prompt").GetComponent<Text>();
 
-            hud.ShowFinish(3599.99f, 1199.99f, true, new[] { 1200f, 1200f, 1199.99f }, true, standings);
+            hud.ShowFinish(3599.99f, 1199.99f, true, new[] { 1200f, 1200f, 1199.99f }, true, null);
 
             Assert.That(summary.text, Does.Contain("NEW BEST LAP!"));
-            Assert.That(summary.text, Does.Contain("PRESS R / Y TO RESTART"));
-            Assert.That(summary.text, Does.Contain("Q / SELECT TO QUIT"), "The finish screen must show how to quit.");
+            Assert.That(prompt.text, Does.Contain("PRESS R / Y TO RESTART"));
+            Assert.That(prompt.text, Does.Contain("Q / SELECT TO QUIT"), "The finish screen must show how to quit.");
             Assert.That(summary.preferredHeight, Is.LessThanOrEqualTo(summary.rectTransform.rect.height));
             Assert.That(summary.preferredWidth, Is.LessThanOrEqualTo(summary.rectTransform.rect.width));
         }
@@ -519,7 +515,7 @@ namespace Unbounded.Tests.PlayMode
                 Assert.That(timer.text, Does.EndWith(shown), "timer");
                 Assert.That(finish.text, Does.StartWith("TIME   " + shown + "\n"), "finish time");
                 Assert.That(finish.text, Does.Contain("BEST LAP   " + shown + "\n"), "finish best Lap");
-                Assert.That(finish.text, Does.Contain("LAP 1   " + shown + "   BEST\n"), "finish Lap");
+                Assert.That(finish.text, Does.EndWith("LAP 1   " + shown + "   BEST"), "finish Lap");
                 Assert.That(best.text, Is.EqualTo("BEST " + shown), "best Lap");
                 Assert.That(pause.text, Does.Contain("BEST LAP   " + shown + "\n"), "pause best Lap");
             }

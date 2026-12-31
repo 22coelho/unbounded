@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Unbounded.App;
+using Unbounded.Core;
 using Unbounded.Race;
 using Unbounded.Track;
 using Unbounded.UI;
@@ -10,6 +11,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
+using Allocation = UnityEngine.TestTools.Constraints.ConstraintExtensions;
 
 namespace Unbounded.Tests.PlayMode
 {
@@ -129,12 +131,11 @@ namespace Unbounded.Tests.PlayMode
             }
         }
 
-        private string[] FinishRows()
-        {
-            string text = _hud.transform.Find("Finish Screen").Find("Summary").GetComponent<Text>().text;
-            string rows = text.Substring(text.IndexOf("\n\n1   ", System.StringComparison.Ordinal) + 2);
-            return rows.Split('\n').Take(_field.Length + 1).Select(row => row.Substring(4)).ToArray();
-        }
+        private string[] FinishRows() =>
+            Enumerable.Range(1, _field.Length + 1).Select(place => Cell(place, "Driver")).ToArray();
+
+        private string Cell(int place, string column) => _hud.transform
+            .Find("Finish Screen/Results/Row " + place + "/" + column).GetComponent<Text>().text;
 
         private string NameOf(int opponent) => RaceGrid.NameFor(opponent).ToUpperInvariant();
 
@@ -324,6 +325,70 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(_field[0].LapCompletedAt - start, Is.LessThan(race.RaceTime),
                 "The rival crossed first, so its time must be the shorter one.");
             Assert.That(FinishRows()[0], Is.EqualTo(NameOf(0)));
+        }
+
+        /// <summary>
+        /// The player finishes second. Two rivals finish later, in the other
+        /// order than they were in, and two never do.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator CarsStillRacingFillInAsTheyFinish()
+        {
+            yield return StartRace();
+            double start = Time.timeAsDouble - _race.Race.RaceTime;
+            PickUpTheWholeField();
+            float end = _track.Path.Length * _race.Race.TotalLaps;
+            yield return CarryAll((BodyOf(0), end + 5f), (_body, end - 15f), (BodyOf(1), end - 60f),
+                (BodyOf(2), end - 90f), (BodyOf(3), end - 300f), (BodyOf(4), end - 400f));
+            yield return CarryAll((_body, end + 5f));
+
+            string winner = RaceClock.Format((float)(_field[0].LapCompletedAt - start));
+            Assert.That(FinishRows(), Is.EqualTo(new[]
+            {
+                NameOf(0), "YOU", NameOf(1), NameOf(2), NameOf(3), NameOf(4)
+            }));
+            Assert.That(Hundredths(Cell(1, "Time")), Is.EqualTo(Hundredths(winner)).Within(1));
+            Assert.That(Cell(2, "Time"), Does.StartWith("+0."));
+            Assert.That(Cell(3, "Time"), Is.EqualTo("STILL RACING"));
+            Assert.That(Cell(3, "Best Lap"), Does.Not.Contain("-"), "It has two Laps already.");
+            Assert.That(Cell(2, "Best Lap"), Is.EqualTo(RaceClock.Format(_race.Race.BestLapTime)));
+
+            float[] alpha = Enumerable.Range(1, _field.Length + 1).Select(place => _hud.transform
+                .Find("Finish Screen/Results/Row " + place).GetComponent<Image>().color.a).ToArray();
+            Assert.That(alpha[1], Is.GreaterThan(alpha.Where((_, i) => i != 1).Max() * 3f),
+                "The player's row must stand out.");
+
+            yield return CarryAll((BodyOf(2), end + 5f));
+            yield return CarryAll((BodyOf(1), end + 5f));
+
+            Assert.That(FinishRows(), Is.EqualTo(new[]
+            {
+                NameOf(0), "YOU", NameOf(2), NameOf(1), NameOf(3), NameOf(4)
+            }));
+            Assert.That(Position, Is.EqualTo("POS 2/6"));
+            float gap = (float)(_field[2].LapCompletedAt - _field[0].LapCompletedAt);
+            Assert.That(float.Parse(Cell(3, "Time"), System.Globalization.CultureInfo.InvariantCulture),
+                Is.EqualTo(gap).Within(0.015f));
+            Assert.That(Cell(4, "Time"), Does.StartWith("+"));
+            Assert.That(Cell(5, "Time"), Is.EqualTo("STILL RACING"));
+            Assert.That(_field[1].Stopping, Is.True, "A car stops after its own finish.");
+            Assert.That(_field[3].ControlsEnabled && !_field[3].Stopping, Is.True, "The others race on.");
+
+            // The table is kept up to date every frame, so that must cost nothing.
+            var refresh = (System.Action)System.Delegate.CreateDelegate(typeof(System.Action), _race, "RefreshHud");
+            refresh();
+            Assert.That(() => refresh(), Allocation.AllocatingGCMemory(Is.Not));
+
+            _race.RestartRace();
+            yield return null;
+            Assert.That(_field.Any(opponent => opponent.ControlsEnabled || opponent.Stopping), Is.False);
+            Assert.That(_hud.transform.Find("Track Map").gameObject.activeSelf, Is.True);
+        }
+
+        private static int Hundredths(string shown)
+        {
+            string[] parts = shown.Split(':', '.');
+            return int.Parse(parts[0]) * 6000 + int.Parse(parts[1]) * 100 + int.Parse(parts[2]);
         }
 
         private string GapAhead => _hud.transform.Find("Gap Ahead").GetComponent<Text>().text;

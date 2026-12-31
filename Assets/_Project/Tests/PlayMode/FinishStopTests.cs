@@ -25,7 +25,7 @@ namespace Unbounded.Tests.PlayMode
         [TearDown]
         public void RestoreTime() => Time.timeScale = 1f;
 
-        private IEnumerator StartRace(bool keepOpponents)
+        private IEnumerator StartRace(bool keepOpponents, int laps = 3)
         {
             Time.timeScale = 4f;
             SceneManager.LoadScene("Main");
@@ -36,7 +36,13 @@ namespace Unbounded.Tests.PlayMode
             _race = Object.FindAnyObjectByType<RaceController>();
             _body = Object.FindAnyObjectByType<LapProgressTracker>().GetComponent<Rigidbody>();
             _car = _body.GetComponent<CarController>();
-            _field = Object.FindObjectsByType<AiDriver>();
+            _field = Object.FindObjectsByType<AiDriver>().OrderBy(driver => driver.name).ToArray();
+            if (laps != 3)
+            {
+                _race.Configure(_body.GetComponent<LapProgressTracker>(), _body.GetComponent<PlayerInputReader>(),
+                    Object.FindAnyObjectByType<RaceHud>(), laps, _field);
+            }
+
             if (!keepOpponents)
             {
                 foreach (AiDriver driver in _field)
@@ -111,11 +117,16 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(slowest, Is.GreaterThan(-0.2f), "Braking must not turn into reverse: " + seen);
         }
 
-        [UnityTest]
+        /// <summary>
+        /// The player's Race ends while the field is on its only Lap. Every
+        /// opponent finishes that Lap, passes the cars that have stopped, and
+        /// stops too.
+        /// </summary>
+        [UnityTest, Timeout(180000)]
         public IEnumerator TheWholeFieldStopsWithoutCrashingAndRestartsCleanly(
             [Values(6f, 14f, 22f)] float raceSeconds)
         {
-            yield return StartRace(true);
+            yield return StartRace(true, 1);
             Launch(_field.Min(opponent => opponent.TrackDistance) + 4f, 0f, 20f, 0f);
 
             // The player leads into the finish, so the field comes up behind it.
@@ -132,33 +143,52 @@ namespace Unbounded.Tests.PlayMode
 
             Text position = Object.FindAnyObjectByType<RaceHud>().transform.Find("Position").GetComponent<Text>();
             string place = position.text;
+            var stoppedHits = new System.Collections.Generic.Dictionary<CarController, float>();
+            int hits = 0;
             CarController[] cars = _field.Select(opponent => opponent.Car).Append(_car).ToArray();
             float widest = 0f;
             int locked = 0;
-            float closest = float.MaxValue;
-            for (int step = 0; step < 600; step++)
+            bool stopped = false;
+            float seconds = 0f;
+            while (!stopped && seconds < 100f)
             {
                 yield return new WaitForFixedUpdate();
-                locked += cars.Count(car => car.IsFrontLocked || car.IsRearLocked);
-                widest = Mathf.Max(widest,
-                    cars.Max(car => Mathf.Abs(_track.Project(car.transform.position).LateralOffset)));
-                for (int a = 0; a < cars.Length; a++)
+                seconds += Time.fixedDeltaTime;
+                stopped = seconds > 12f && cars.All(car => car.SpeedMetresPerSecond < 0.1f) &&
+                          _field.All(opponent => opponent.Stopping);
+                CarController[] stopping = _field.Where(opponent => opponent.Stopping)
+                    .Select(opponent => opponent.Car).Append(_car).ToArray();
+                foreach (CarController car in stopping)
                 {
-                    for (int b = a + 1; b < cars.Length; b++)
-                    {
-                        closest = Mathf.Min(closest,
-                            Vector3.Distance(cars[a].transform.position, cars[b].transform.position));
-                    }
+                    // Two cars that still race may touch; one that has finished is left alone.
+                    float hit = car.GetComponent<CarAudio>().LastImpactSpeed;
+                    hits += stoppedHits.TryGetValue(car, out float before) && hit != before ? 1 : 0;
+                    stoppedHits[car] = hit;
+                }
+
+                locked += stopping.Count(car => car.IsFrontLocked || car.IsRearLocked);
+                widest = Mathf.Max(widest,
+                    stopping.Max(car => Mathf.Abs(_track.Project(car.transform.position).LateralOffset)));
+            }
+
+            float closest = float.MaxValue;
+            for (int a = 0; a < cars.Length; a++)
+            {
+                for (int b = a + 1; b < cars.Length; b++)
+                {
+                    closest = Mathf.Min(closest,
+                        Vector3.Distance(cars[a].transform.position, cars[b].transform.position));
                 }
             }
 
-            float hardest = cars.Max(car => car.GetComponent<CarAudio>().LastImpactSpeed);
-            string seen = $"widest {widest:0.0}m, locked steps {locked}, closest {closest:0.0}m, hardest hit {hardest:0.0}, " +
+            string seen = $"after {seconds:0}s, widest {widest:0.0}m, locked steps {locked}, closest {closest:0.0}m, " +
                           "speeds " + string.Join(" ", cars.Select(car => car.SpeedMetresPerSecond.ToString("0.00")));
             Debug.Log($"FINISH field after {raceSeconds}s: {seen}");
             Assert.That(cars.Max(car => car.SpeedMetresPerSecond), Is.LessThan(0.2f), "Every car must stop: " + seen);
             Assert.That(widest, Is.LessThan(_track.Shape.HalfWidth), "Every car must stay on the Road: " + seen);
             Assert.That(locked, Is.Zero, "No axle may lock: " + seen);
+            Assert.That(hits, Is.Zero, "Nobody may run into a car that has finished: " + seen);
+            Assert.That(closest, Is.GreaterThan(1.9f), "The stopped cars must not stand in each other: " + seen);
             Assert.That(position.text, Is.EqualTo(place), "Stopping must not change the place.");
 
             _race.RestartRace();
@@ -171,6 +201,9 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown));
             for (int i = 0; i < cars.Length; i++)
             {
+                Assert.That(cars.Any(other => other != cars[i] && Physics.GetIgnoreCollision(
+                    cars[i].GetComponent<Collider>(), other.GetComponent<Collider>())), Is.False,
+                    "Every car must be solid again for the next Race.");
                 Assert.That(Vector3.Distance(cars[i].transform.position, grid[i]), Is.LessThan(0.2f),
                     "A restarted car must wait on its Grid slot.");
             }

@@ -34,6 +34,8 @@ namespace Unbounded.UI
         [SerializeField] private Text _hintText;
         [SerializeField] private GameObject _finishScreen;
         [SerializeField] private Text _finishSummaryText;
+        [SerializeField] private ResultsTable _results;
+        [SerializeField] private GameObject[] _hiddenAtFinish = new GameObject[0];
         [SerializeField] private GameObject _pauseScreen;
         [SerializeField] private Text _pauseSummaryText;
         [SerializeField] private MonoBehaviour _readoutSource;
@@ -177,6 +179,16 @@ namespace Unbounded.UI
             {
                 _pauseScreen.SetActive(false);
             }
+        }
+
+        /// <summary>
+        /// Wires the results table, and the items that make way for it, when the
+        /// scene is built from the editor.
+        /// </summary>
+        public void ConfigureResults(ResultsTable results, GameObject[] hiddenAtFinish)
+        {
+            _results = results;
+            _hiddenAtFinish = hiddenAtFinish;
         }
 
         /// <summary>Wires the Lap time, best Lap, and split when the scene is built from the editor.</summary>
@@ -428,19 +440,31 @@ namespace Unbounded.UI
 
         /// <summary>
         /// Shows the finish screen with the total time, every Lap time, the
-        /// best Lap, and every car in final order. The standings are ordered by
-        /// the Race flow.
+        /// best Lap, and the results in the order given by the Race flow. It may
+        /// be called every frame: the results are kept up to date, and the rest
+        /// is written once.
         /// </summary>
         public void ShowFinish(float totalTime, float bestLapTime, bool hasBestLap,
-            IReadOnlyList<float> lapTimes, bool newBest, IReadOnlyList<string> standings)
+            IReadOnlyList<float> lapTimes, bool newBest, IReadOnlyList<RaceResult> results)
         {
-            if (_finishScreen == null || _finishSummaryText == null || _finishShown)
+            if (_finishScreen == null || _finishSummaryText == null)
+            {
+                return;
+            }
+
+            if (_results != null)
+            {
+                _results.Show(results);
+            }
+
+            if (_finishShown)
             {
                 return;
             }
 
             _finishShown = true;
             _finishScreen.SetActive(true);
+            SetHiddenAtFinish(true);
 
             var summary = new StringBuilder();
             summary.Append("TIME   ").Append(RaceClock.Format(totalTime));
@@ -472,20 +496,6 @@ namespace Unbounded.UI
                 }
             }
 
-            summary.Append("\n\n");
-            if (standings != null)
-            {
-                for (int i = 0; i < standings.Count; i++)
-                {
-                    summary.Append(i + 1).Append("   ").Append(standings[i].ToUpperInvariant());
-                    if (i < standings.Count - 1)
-                    {
-                        summary.Append('\n');
-                    }
-                }
-            }
-
-            summary.Append("\n\nPRESS R / Y TO RESTART    Q / SELECT TO QUIT");
             _finishSummaryText.text = summary.ToString();
         }
 
@@ -539,10 +549,23 @@ namespace Unbounded.UI
 
         public void HideFinish()
         {
+            if (_finishShown)
+            {
+                SetHiddenAtFinish(false);
+            }
+
             _finishShown = false;
             if (_finishScreen != null && _finishScreen.activeSelf)
             {
                 _finishScreen.SetActive(false);
+            }
+        }
+
+        private void SetHiddenAtFinish(bool hidden)
+        {
+            foreach (GameObject item in _hiddenAtFinish)
+            {
+                item.SetActive(!hidden);
             }
         }
 
