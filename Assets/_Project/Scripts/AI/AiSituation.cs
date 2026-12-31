@@ -22,11 +22,10 @@ namespace Unbounded.AI
         public float PlayerProgressAhead;
 
         /// <summary>
-        /// Angle between the car's heading and its travel, in degrees. The
-        /// follower reads it to tell when the tyres are already busy turning or
-        /// sliding and little grip is left for the brake.
+        /// Share of the grip budget turning is using at the car's busiest axle.
+        /// The follower brakes with what is left; at 1 it does not brake.
         /// </summary>
-        public float SlipAngleDegrees;
+        public float CorneringGripUse;
 
         /// <summary>Nitro left in the car's tank, from 0 to 1.</summary>
         public float NitroCharge;

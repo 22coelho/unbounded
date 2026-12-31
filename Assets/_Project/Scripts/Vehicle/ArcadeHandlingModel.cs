@@ -96,6 +96,12 @@ namespace Unbounded.Vehicle
         /// </summary>
         public bool IsRearSliding { get; private set; }
 
+        /// <summary>
+        /// Share of the grip budget that turning asked for in the last step, at
+        /// the axle that used the most. At 1 nothing is left for braking.
+        /// </summary>
+        public float CorneringGripUse { get; private set; }
+
         /// <summary>Fills the tank and clears any lockout, for a fresh Race or a car returned to the Grid.</summary>
         public void ResetNitro()
         {
@@ -177,6 +183,10 @@ namespace Unbounded.Vehicle
 
             float frontLateralDemand = -_config.FrontCorneringStiffness * frontSlip * grip;
             float rearLateralDemand = -_config.RearCorneringStiffness * rearSlip * grip;
+
+            CorneringGripUse = MathF.Max(
+                MathF.Abs(frontLateralDemand) / MathF.Max(1f, _config.FrontLateralGrip * grip),
+                MathF.Abs(rearLateralDemand) / MathF.Max(1f, _config.RearLateralGrip * grip));
 
             float frontLongCapacity = MathF.Max(1f, _config.FrontLongitudinalGrip * grip);
             float rearLongCapacity = MathF.Max(1f, _config.RearLongitudinalGrip * grip);

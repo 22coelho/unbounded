@@ -432,13 +432,13 @@ namespace Unbounded.Tests.PlayMode
                 Assert.That(maxLateral, Is.LessThan(track.Shape.HalfWidth),
                     $"An opponent left the Road and reached {maxLateral:0.0}m from the Centreline.");
 
-                // The field's pace before this ticket averaged 23.1 m/s over the
-                // same three Laps. Keep within a few percent so catch-up and the
-                // Race balance do not change.
-                const float preChangeAverageSpeed = 23.1f;
+                // The slowest opponent averages this over the three Laps since the
+                // field brakes by distance. Keep within a few percent so the Race
+                // balance only changes on purpose.
+                const float tunedAverageSpeed = 27.4f;
                 Assert.That(averageSpeed,
-                    Is.EqualTo(preChangeAverageSpeed).Within(preChangeAverageSpeed * 0.03f),
-                    $"The field averaged {averageSpeed:0.0} m/s, away from the pre-change pace.");
+                    Is.EqualTo(tunedAverageSpeed).Within(tunedAverageSpeed * 0.03f),
+                    $"The field averaged {averageSpeed:0.0} m/s, away from its tuned pace.");
             }
             finally
             {

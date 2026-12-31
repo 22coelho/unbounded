@@ -50,6 +50,9 @@ namespace Unbounded.Vehicle
         /// <summary>Angle between the car's heading and its travel, in degrees. Positive points right.</summary>
         public float SlipAngleDegrees => _model?.SlipAngleDegrees ?? 0f;
 
+        /// <summary>Share of the grip budget turning is using at the busiest axle; at 1 none is left for braking.</summary>
+        public float CorneringGripUse => _model?.CorneringGripUse ?? 0f;
+
         /// <summary>Whether the model reports a drift: enough slip at enough speed.</summary>
         public bool IsDrifting => _model != null && _model.IsDrifting;
 

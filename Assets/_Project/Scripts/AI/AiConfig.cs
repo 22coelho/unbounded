@@ -28,22 +28,21 @@ namespace Unbounded.AI
         /// <summary>Cornering acceleration the driver budgets for, below what the car can hold.</summary>
         public float LateralAccelerationBudget;
 
-        /// <summary>Seconds of travel to scan for curvature when braking for a corner.</summary>
-        public float BrakingSeconds;
+        /// <summary>
+        /// Deceleration the driver plans its braking points with, in metres per
+        /// second squared. Kept below what the brakes can do in a straight line,
+        /// because the driver lifts off as soon as the car steers or slips.
+        /// </summary>
+        public float BrakingDeceleration;
+
+        /// <summary>Metres before a corner by which the car should already be at its speed.</summary>
+        public float BrakingMargin;
 
         /// <summary>
-        /// Steering command at which the driver lifts off the brake. An axle
-        /// already turning has little of its grip budget left for braking, so
-        /// corners are braked for before turn-in rather than through.
+        /// Share of the grip left over from turning that the driver will spend
+        /// on the brakes. The rest is its margin against a lockup.
         /// </summary>
-        public float BrakeSteerLimit;
-
-        /// <summary>
-        /// Slip angle, in degrees, at which the driver lifts off the brake. A
-        /// sliding car spends its grip sideways; braking there would lock an
-        /// axle.
-        /// </summary>
-        public float BrakeSlipLimit;
+        public float BrakeGripShare;
 
         /// <summary>
         /// Brake demand below which the driver releases the pedal entirely. A
@@ -97,16 +96,16 @@ namespace Unbounded.AI
             LookaheadBase = 5f,
             LookaheadPerSpeed = 0.25f,
             FullLockAngle = 28f,
-            LateralAccelerationBudget = 8f,
-            BrakingSeconds = 3f,
-            BrakeSteerLimit = 0.06f,
-            BrakeSlipLimit = 0.5f,
-            BrakeMinimum = 0.15f,
+            LateralAccelerationBudget = 10.5f,
+            BrakingDeceleration = 8f,
+            BrakingMargin = 4f,
+            BrakeGripShare = 0.7f,
+            BrakeMinimum = 0.08f,
             CurvatureProbe = 8f,
             MinCornerSpeed = 8f,
             CatchUpGap = 80f,
             CatchUpRange = 120f,
-            CatchUpBoost = 0.08f,
+            CatchUpBoost = 0.05f,
             NitroStraightCurvature = 0.008f,
             NitroStraightLookahead = 30f,
             NitroMinSpeed = 25f,
