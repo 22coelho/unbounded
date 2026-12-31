@@ -17,16 +17,19 @@ namespace Unbounded.App
 
         private readonly int _rows;
         private readonly Predicate<int> _isAction;
+        private readonly bool _wraps;
         private bool _axisHeld;
         private bool _verticalHeld;
         private bool _pushSpent;
         private float _repeat;
 
         /// <param name="isAction">Tells the rows that do something once from those that hold a value.</param>
-        public MenuCursor(int rows, Predicate<int> isAction)
+        /// <param name="wraps">Whether a step past the last row goes to the first, and the other way round.</param>
+        public MenuCursor(int rows, Predicate<int> isAction, bool wraps = true)
         {
             _rows = rows;
             _isAction = isAction;
+            _wraps = wraps;
         }
 
         public int Row { get; private set; }
@@ -57,7 +60,8 @@ namespace Unbounded.App
                 {
                     _verticalHeld = true;
                     _pushSpent = true;
-                    Row = (Row + (navigate.y > 0f ? _rows - 1 : 1)) % _rows;
+                    int next = Row + (navigate.y > 0f ? -1 : 1);
+                    Row = _wraps ? (next + _rows) % _rows : Mathf.Clamp(next, 0, _rows - 1);
                 }
             }
             else
