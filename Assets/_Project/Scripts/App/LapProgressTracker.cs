@@ -28,6 +28,12 @@ namespace Unbounded.App
         /// <summary>A validated Lap was completed and the next one has begun.</summary>
         public event Action LapCompleted;
 
+        /// <summary>
+        /// The car was put somewhere else on the Track instead of driving there,
+        /// by a reset or a restart, so anything following it must not catch up.
+        /// </summary>
+        public event Action CarPlaced;
+
         /// <summary>Wires the tracker when the scene is built from the editor.</summary>
         public void Configure(TrackRoot track, Rigidbody body, int totalLaps = 3)
         {
@@ -186,13 +192,20 @@ namespace Unbounded.App
 
         private void PlaceOnTrack(Pose pose)
         {
-            _body.position = pose.position + Vector3.up * 0.05f;
+            Vector3 position = pose.position + Vector3.up * 0.05f;
+
+            // The Transform moves too: the body alone would leave the visible
+            // car, and the camera behind it, at the old place until the next
+            // physics step.
+            _body.transform.SetPositionAndRotation(position, pose.rotation);
+            _body.position = position;
             _body.rotation = pose.rotation;
             _body.linearVelocity = Vector3.zero;
             _body.angularVelocity = Vector3.zero;
             _body.WakeUp();
 
             _wrongWay.Reset();
+            CarPlaced?.Invoke();
         }
 
         private void BuildCounter()

@@ -24,6 +24,7 @@ namespace Unbounded.App
         private ChaseCameraFeedback _feedback;
         private CameraShake _shake;
         private Rigidbody _body;
+        private LapProgressTracker _placement;
 
         /// <summary>The roll currently applied to the lens, for tests and tuning.</summary>
         public float LeanAngle => _feedback?.LeanAngle ?? 0f;
@@ -76,6 +77,36 @@ namespace Unbounded.App
         {
             base.Awake();
             Configure(_car);
+        }
+
+        protected override void OnEnable()
+        {
+            base.OnEnable();
+            if (_car != null && _car.TryGetComponent(out _placement))
+            {
+                _placement.CarPlaced += Cut;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (_placement != null)
+            {
+                _placement.CarPlaced -= Cut;
+                _placement = null;
+            }
+        }
+
+        /// <summary>
+        /// Drops everything the camera carries from earlier frames: the damped
+        /// follow and aim, the lean, the wide lens, and the shake. The next
+        /// frame shows the settled view of a car that was moved, not driven.
+        /// </summary>
+        public void Cut()
+        {
+            _feedback = new ChaseCameraFeedback(_settings);
+            _shake = new CameraShake(_shakeSettings);
+            ComponentOwner.PreviousStateIsValid = false;
         }
 
         protected override void PostPipelineStageCallback(

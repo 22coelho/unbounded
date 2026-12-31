@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Unbounded.App;
@@ -123,6 +124,91 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(_tracker.CheckpointsPassed, Is.EqualTo(1));
             Assert.That(_tracker.LapsCompleted, Is.Zero);
             Assert.That(_tracker.ResetDistance, Is.EqualTo(_checkpoint).Within(0.01f));
+        }
+
+        [UnityTest]
+        public IEnumerator CameraCutsBehindTheCarOnAReset()
+        {
+            yield return LoadPastTheFirstCheckpoint();
+            ParkTheField(0);
+            yield return DisturbTheCamera();
+            _tracker.ResetCar();
+            yield return AssertCameraIsSettled();
+        }
+
+        [UnityTest]
+        public IEnumerator CameraCutsBehindTheCarOnARestart()
+        {
+            yield return LoadPastTheFirstCheckpoint();
+            HoldTheField();
+
+            // A car just behind the Grid would pull the camera in if the cut
+            // were taken before the field had gone back to its slots.
+            Place(_rivals[0], LapProgressTracker.StartDistance - 5f, 0f, 0f);
+            yield return DisturbTheCamera();
+            _race.RestartRace();
+            yield return AssertCameraIsSettled();
+        }
+
+        /// <summary>Slides the car far down the Track with the lens leaning, wide, and shaking.</summary>
+        private IEnumerator DisturbTheCamera()
+        {
+            var rig = Object.FindAnyObjectByType<ChaseCameraFeedbackRig>();
+            Place(_body, _checkpoint + 200f, 0f, 0f);
+            yield return new WaitForSeconds(1f);
+            _body.linearVelocity = _body.rotation * new Vector3(14f, 0f, 30f);
+            yield return new WaitForSeconds(0.25f);
+            rig.AddShake(1f);
+            yield return null;
+            Assert.That(Mathf.Abs(rig.LeanAngle), Is.GreaterThan(1f), "The test needs a leaning camera.");
+            Assert.That(rig.ShakeAmplitude, Is.GreaterThan(0.5f), "The test needs a shaking camera.");
+        }
+
+        /// <summary>
+        /// Records the camera relative to the car on every frame after a warp,
+        /// and compares each with where it ends up.
+        /// </summary>
+        private IEnumerator AssertCameraIsSettled()
+        {
+            var rig = Object.FindAnyObjectByType<ChaseCameraFeedbackRig>();
+            Camera camera = Camera.main;
+            var positions = new List<Vector3>();
+            var rotations = new List<Quaternion>();
+            var lenses = new List<float>();
+            float lean = 0f;
+            float shake = 0f;
+
+            float end = Time.time + 2f;
+            while (Time.time < end)
+            {
+                yield return null;
+                Transform car = _body.transform;
+                positions.Add(car.InverseTransformPoint(camera.transform.position));
+                rotations.Add(Quaternion.Inverse(car.rotation) * camera.transform.rotation);
+                lenses.Add(camera.fieldOfView);
+                lean = Mathf.Max(lean, Mathf.Abs(rig.LeanAngle));
+                shake = Mathf.Max(shake, rig.ShakeAmplitude);
+            }
+
+            int last = positions.Count - 1;
+            string seen = "frames " + positions.Count +
+                          " first " + positions[0].magnitude.ToString("0.0") +
+                          " furthest " + positions.Max(p => p.magnitude).ToString("0.0") +
+                          " nearest " + positions.Min(p => p.magnitude).ToString("0.0") +
+                          " settled " + positions[last].magnitude.ToString("0.0") +
+                          " angle " + rotations.Max(r => Quaternion.Angle(r, rotations[last])).ToString("0.0") +
+                          " lens " + lenses.Max().ToString("0.0") + "/" + lenses[last].ToString("0.0") +
+                          " lean " + lean.ToString("0.00") + " shake " + shake.ToString("0.00");
+            Debug.Log("CAM " + seen);
+            Assert.That(positions[last].magnitude, Is.InRange(7f, 9.5f), "The camera settles behind the car: " + seen);
+            Assert.That(positions[last].z, Is.LessThan(-6f), "The camera settles behind the car: " + seen);
+            Assert.That(positions.Max(p => Vector3.Distance(p, positions[last])), Is.LessThan(0.2f),
+                "The camera must cut to its settled pose: " + seen);
+            Assert.That(rotations.Max(r => Quaternion.Angle(r, rotations[last])), Is.LessThan(1f),
+                "The camera must cut to its settled angle: " + seen);
+            Assert.That(lenses.Max() - lenses[last], Is.LessThan(0.3f), "The lens must cut too: " + seen);
+            Assert.That(lean, Is.LessThan(0.01f), "The lean must be cleared: " + seen);
+            Assert.That(shake, Is.Zero, "The shake must be cleared: " + seen);
         }
 
         private IEnumerator LoadPastTheFirstCheckpoint()
