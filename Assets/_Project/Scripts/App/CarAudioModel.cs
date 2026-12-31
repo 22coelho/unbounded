@@ -32,6 +32,12 @@ namespace Unbounded.App
         /// <summary>Tyre level at full slip, relative to the source's gain.</summary>
         public const float FullTyreVolume = 0.45f;
 
+        /// <summary>Grass rumble with every wheel on it at speed, relative to the source's gain.</summary>
+        public const float FullGrassVolume = 0.52f;
+
+        /// <summary>The speed at which the grass rumble is at its loudest.</summary>
+        public const float GrassFullSpeed = 30f;
+
         /// <summary>A collision slower than this is a nudge, not an impact.</summary>
         public const float ImpactMinSpeed = 2f;
 
@@ -44,12 +50,15 @@ namespace Unbounded.App
         private const float EngineRelease = 0.18f;
         private const float TyreAttack = 0.04f;
         private const float TyreRelease = 0.22f;
+        private const float GrassAttack = 0.07f;
+        private const float GrassRelease = 0.16f;
 
         public CarAudioModel()
         {
             EnginePitch = IdlePitch;
             EngineVolume = IdleVolume;
             TyrePitch = 1f;
+            GrassPitch = 1f;
         }
 
         /// <summary>Playback pitch of the engine loop.</summary>
@@ -63,6 +72,12 @@ namespace Unbounded.App
 
         /// <summary>Playback pitch of the tyre loop.</summary>
         public float TyrePitch { get; private set; }
+
+        /// <summary>Level of the grass rumble, before the source's gain.</summary>
+        public float GrassVolume { get; private set; }
+
+        /// <summary>Playback pitch of the grass rumble.</summary>
+        public float GrassPitch { get; private set; }
 
         /// <summary>Whether the tyres are loud enough to be heard.</summary>
         public bool IsSliding => TyreVolume > 0.01f;
@@ -102,6 +117,19 @@ namespace Unbounded.App
             TyrePitch = Smooth(TyrePitch, tyrePitchTarget, TyreAttack, TyreRelease, dt);
         }
 
+        /// <summary>
+        /// Steps the rumble of wheels on the Grass. One wheel over the edge is
+        /// already plain to hear, and a stopped car is silent.
+        /// </summary>
+        public void StepGrass(float wheelsOnGrass, float speed, float deltaTime)
+        {
+            float dt = MathF.Max(deltaTime, 0f);
+            float speed01 = Clamp01(MathF.Abs(speed) / GrassFullSpeed);
+            float target = MathF.Sqrt(Clamp01(wheelsOnGrass) * speed01) * FullGrassVolume;
+            GrassVolume = Smooth(GrassVolume, target, GrassAttack, GrassRelease, dt);
+            GrassPitch = Smooth(GrassPitch, 0.75f + 0.5f * speed01, GrassAttack, GrassRelease, dt);
+        }
+
         /// <summary>Returns the loops to idle, for a restarted Race.</summary>
         public void Reset()
         {
@@ -109,6 +137,8 @@ namespace Unbounded.App
             EngineVolume = IdleVolume;
             TyreVolume = 0f;
             TyrePitch = 1f;
+            GrassVolume = 0f;
+            GrassPitch = 1f;
         }
 
         /// <summary>

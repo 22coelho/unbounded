@@ -111,5 +111,45 @@ namespace Unbounded.Tests.EditMode
             Assert.That(CarAudioModel.ImpactPitch(8f), Is.GreaterThan(CarAudioModel.ImpactPitch(20f)),
                 "A heavy hit should land lower than a scrape.");
         }
+
+        private static float GrassLevel(float wheels, float speed)
+        {
+            var model = new CarAudioModel();
+            for (int i = 0; i < 120; i++)
+            {
+                model.StepGrass(wheels, speed, Step);
+            }
+
+            return model.GrassVolume;
+        }
+
+        [Test]
+        public void GrassRumbleGrowsWithSpeedAndWithTheWheelsOnIt()
+        {
+            Assert.That(GrassLevel(1f, 0f), Is.LessThan(0.001f), "A stopped car must be silent.");
+            Assert.That(GrassLevel(0f, 40f), Is.LessThan(0.001f), "The Road must not rumble.");
+            Assert.That(GrassLevel(0.5f, 10f), Is.GreaterThan(0.05f));
+            Assert.That(GrassLevel(0.5f, 25f), Is.GreaterThan(GrassLevel(0.5f, 10f) * 1.3f));
+            Assert.That(GrassLevel(1f, 25f), Is.GreaterThan(GrassLevel(0.25f, 25f) * 1.5f));
+            Assert.That(GrassLevel(1f, 80f), Is.LessThanOrEqualTo(CarAudioModel.FullGrassVolume + 0.001f));
+        }
+
+        [Test]
+        public void GrassRumbleFadesInAndOutInsteadOfSwitching()
+        {
+            var model = new CarAudioModel();
+            float last = 0f;
+            float widest = 0f;
+            for (int i = 0; i < 240; i++)
+            {
+                model.StepGrass(i < 120 ? 1f : 0f, 40f, Step);
+                widest = Math.Max(widest, Math.Abs(model.GrassVolume - last));
+                last = model.GrassVolume;
+            }
+
+            Assert.That(widest, Is.LessThan(CarAudioModel.FullGrassVolume * 0.25f),
+                "The level must not jump in one frame.");
+            Assert.That(last, Is.LessThan(0.001f), "The rumble must end on the Road.");
+        }
     }
 }

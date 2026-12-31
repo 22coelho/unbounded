@@ -258,6 +258,41 @@ namespace Unbounded.Editor
             return Save(texture, path, TextureWrapMode.Clamp);
         }
 
+        /// <summary>A few torn blades fanned from one point, white so the particle's colour tints them.</summary>
+        public static Texture2D GrassBlades(string name, int size = 64)
+        {
+            EnsureFolder(TexturesFolder);
+            string path = Path.Combine(TexturesFolder, name + ".png");
+
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            float[] leans = { -38f, -14f, 9f, 33f };
+            float[] lengths = { 0.66f, 0.9f, 0.78f, 0.58f };
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    var point = new Vector2((x + 0.5f) / size - 0.5f, (y + 0.5f) / size - 0.05f);
+                    float alpha = 0f;
+                    for (int i = 0; i < leans.Length; i++)
+                    {
+                        Vector2 along = Quaternion.Euler(0f, 0f, -leans[i]) * Vector2.up;
+                        float up = Vector2.Dot(point, along) / lengths[i];
+                        float aside = Mathf.Abs(point.x * along.y - point.y * along.x);
+                        float halfWidth = 0.06f * (1f - up);
+                        if (up > 0f && up < 1f)
+                        {
+                            alpha = Mathf.Max(alpha, Mathf.Clamp01((halfWidth - aside) * size + 0.5f));
+                        }
+                    }
+
+                    texture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+                }
+            }
+
+            texture.Apply();
+            return Save(texture, path, TextureWrapMode.Clamp);
+        }
+
         /// <summary>
         /// The Road, Grass, and sky are imported photographs rather than
         /// generated textures, so their import settings are part of the look:

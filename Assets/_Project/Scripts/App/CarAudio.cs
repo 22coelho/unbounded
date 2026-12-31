@@ -5,8 +5,9 @@ namespace Unbounded.App
 {
     /// <summary>
     /// Turns one car into something audible: an engine loop pitched by speed
-    /// and throttle, a tyre loop that fades in with lateral slip, and a
-    /// one-shot on collisions scaled by the closing speed. The clips are
+    /// and throttle, a tyre loop that fades in with lateral slip, a rumble while
+    /// wheels are on the Grass, and a one-shot on collisions scaled by the
+    /// closing speed. The clips are
     /// synthesised, so the build carries no licensed audio.
     /// Opponents play through 3D sources with a distance-muffling filter; the
     /// player's own car is centred so the chase camera never fades it out.
@@ -18,23 +19,32 @@ namespace Unbounded.App
         private const float MinDistance = 3f;
         private const float MaxDistance = 60f;
         private const float ImpactCooldown = 0.08f;
+        private const float AudibleLevel = 0.005f;
+
+        // A loop is stopped only after its fade has reached the speakers; the
+        // mixer applies a level over a block of samples, not at once.
+        private const float SilenceBeforeStop = 0.1f;
 
         [SerializeField] private CarController _car;
         [SerializeField] private Rigidbody _body;
         [SerializeField] private AudioSource _engine;
         [SerializeField] private AudioSource _tyre;
         [SerializeField] private AudioSource _impact;
+        [SerializeField] private AudioSource _grass;
+        [SerializeField] private GrassEffects _grassContact;
         [SerializeField] private AudioLowPassFilter[] _distanceFilters = new AudioLowPassFilter[0];
         [SerializeField] private bool _isPlayer;
 
         private static AudioClip _engineClip;
         private static AudioClip _tyreClip;
         private static AudioClip _impactClip;
+        private static AudioClip _grassClip;
 
         private CarAudioModel _model;
         private AudioListener _listener;
         private float _filterTimer;
         private float _nextImpactAt;
+        private float _grassSilentFor;
 
         /// <summary>Whether this is the car the player drives.</summary>
         public bool IsPlayer => _isPlayer;
@@ -47,6 +57,9 @@ namespace Unbounded.App
 
         /// <summary>Current tyre level, before the source's gain.</summary>
         public float TyreVolume => _model?.TyreVolume ?? 0f;
+
+        /// <summary>Current grass rumble level, before the source's gain.</summary>
+        public float GrassVolume => _model?.GrassVolume ?? 0f;
 
         /// <summary>Closing speed of the last collision loud enough to play.</summary>
         public float LastImpactSpeed { get; private set; }
@@ -62,6 +75,8 @@ namespace Unbounded.App
         public AudioSource TyreSource => _tyre;
 
         public AudioSource ImpactSource => _impact;
+
+        public AudioSource GrassSource => _grass;
 
         /// <summary>Wires the audio when the scene is built from the editor.</summary>
         public void Configure(
@@ -80,6 +95,13 @@ namespace Unbounded.App
             _impact = impact;
             _distanceFilters = distanceFilters ?? new AudioLowPassFilter[0];
             _isPlayer = isPlayer;
+        }
+
+        /// <summary>Wires the grass rumble and the wheels that drive it.</summary>
+        public void ConfigureGrass(AudioSource grass, GrassEffects contact)
+        {
+            _grass = grass;
+            _grassContact = contact;
         }
 
         /// <summary>Cuts the loops back to idle and silences the tyres for a restarted Race.</summary>
@@ -115,6 +137,13 @@ namespace Unbounded.App
                 _tyre.clip = TyreClip;
                 _tyre.loop = true;
                 _tyre.playOnAwake = false;
+            }
+
+            if (_grass != null)
+            {
+                _grass.clip = GrassClip;
+                _grass.loop = true;
+                _grass.playOnAwake = false;
             }
 
             if (_impact != null)
@@ -162,6 +191,8 @@ namespace Unbounded.App
                 _car.CurrentInput.Throttle,
                 _car.Config.MaxSpeed,
                 Time.deltaTime);
+            _model.StepGrass(
+                _grassContact != null ? _grassContact.WheelsOnGrass : 0f, localVelocity.magnitude, Time.deltaTime);
 
             ApplyLevels();
             UpdateDistanceFilter();
@@ -185,6 +216,8 @@ namespace Unbounded.App
                 _engine.volume = Mathf.Clamp01(_model.EngineVolume * engineGain);
             }
 
+            ApplyGrassLevel();
+
             if (_tyre == null)
             {
                 return;
@@ -193,7 +226,7 @@ namespace Unbounded.App
             _tyre.pitch = _model.TyrePitch;
             _tyre.volume = Mathf.Clamp01(_model.TyreVolume * tyreGain);
 
-            bool audible = _model.TyreVolume > 0.005f;
+            bool audible = _model.TyreVolume > AudibleLevel;
             if (audible && !_tyre.isPlaying)
             {
                 _tyre.Play();
@@ -201,6 +234,28 @@ namespace Unbounded.App
             else if (!audible && _tyre.isPlaying)
             {
                 _tyre.Stop();
+            }
+        }
+
+        private void ApplyGrassLevel()
+        {
+            if (_grass == null)
+            {
+                return;
+            }
+
+            _grass.pitch = _model.GrassPitch;
+            _grass.volume = Mathf.Clamp01(_model.GrassVolume * (_isPlayer ? 1f : 0.65f));
+
+            bool audible = _model.GrassVolume > AudibleLevel;
+            _grassSilentFor = audible ? 0f : _grassSilentFor + Time.deltaTime;
+            if (audible && !_grass.isPlaying)
+            {
+                _grass.Play();
+            }
+            else if (_grassSilentFor > SilenceBeforeStop && _grass.isPlaying)
+            {
+                _grass.Stop();
             }
         }
 
@@ -324,6 +379,19 @@ namespace Unbounded.App
             }
         }
 
+        private static AudioClip GrassClip
+        {
+            get
+            {
+                if (_grassClip == null)
+                {
+                    _grassClip = CreateGrassClip();
+                }
+
+                return _grassClip;
+            }
+        }
+
         /// <summary>
         /// A one-second additive engine note. Every partial completes a whole
         /// number of cycles in the clip, so the loop seam is continuous.
@@ -380,21 +448,62 @@ namespace Unbounded.App
             }
 
             var samples = new float[sampleCount];
-            for (int i = 0; i < sampleCount; i++)
-            {
-                samples[i] = raw[i];
-            }
-
-            // Blend the head into the noise that continues past the end, so
-            // the last sample joins the first one seamlessly.
-            for (int i = 0; i < fade; i++)
-            {
-                float blend = (float)i / fade;
-                samples[i] = Mathf.Lerp(raw[sampleCount + i], raw[i], blend);
-            }
-
+            JoinEnds(samples, raw, fade);
             Normalise(samples, 0.75f);
             return MakeClip("Tyre Screech", samples);
+        }
+
+        /// <summary>
+        /// Two seconds of a wheel on rough ground: a low rumble whose strength
+        /// wanders like bumps do, under the light rustle of the grass itself.
+        /// </summary>
+        private static AudioClip CreateGrassClip()
+        {
+            const int sampleCount = SampleRate * 2;
+            const int fade = 6615;
+            var raw = new float[sampleCount + fade];
+            var random = new System.Random(5309);
+            float low = 0f;
+            float body = 0f;
+            float drift = 0f;
+            float rustle = 0f;
+            float bumps = 0f;
+
+            for (int i = 0; i < raw.Length; i++)
+            {
+                float white = (float)(random.NextDouble() * 2.0 - 1.0);
+
+                // Two poles near 250 Hz make the rumble, and taking out what is
+                // slower than about 35 Hz keeps the clip centred on zero.
+                low += (white - low) * 0.035f;
+                body += (low - body) * 0.035f;
+                drift += (body - drift) * 0.005f;
+                rustle += (white - rustle) * 0.3f;
+
+                // Bumps arrive about nine times a second, never evenly.
+                bumps += (Mathf.PerlinNoise(i * 9f / SampleRate, 0.37f) - bumps) * 0.01f;
+
+                raw[i] = (body - drift) * (0.45f + 1.3f * bumps) + rustle * 0.012f * (0.4f + bumps);
+            }
+
+            var samples = new float[sampleCount];
+            JoinEnds(samples, raw, fade);
+            Normalise(samples, 0.75f);
+            return MakeClip("Grass Rumble", samples);
+        }
+
+        /// <summary>
+        /// Copies a loop out of a longer take. The head is blended into the
+        /// sound that continues past the end, so the last sample joins the
+        /// first one seamlessly.
+        /// </summary>
+        private static void JoinEnds(float[] samples, float[] raw, int fade)
+        {
+            System.Array.Copy(raw, samples, samples.Length);
+            for (int i = 0; i < fade; i++)
+            {
+                samples[i] = Mathf.Lerp(raw[samples.Length + i], raw[i], (float)i / fade);
+            }
         }
 
         /// <summary>A short thump and noise burst; pitch is varied per collision.</summary>

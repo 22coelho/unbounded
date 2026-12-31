@@ -24,13 +24,16 @@ namespace Unbounded.Tests.PlayMode
 
             NitroBoostEffect nitro = Object.FindAnyObjectByType<DriftEffects>().GetComponent<NitroBoostEffect>();
             DriftEffects drift = nitro.GetComponent<DriftEffects>();
+            GrassEffects grass = nitro.GetComponent<GrassEffects>();
             var expected = new HashSet<string>
             {
                 nitro.Flames.GetComponentInChildren<Renderer>(true).sharedMaterial.name,
                 drift.Smoke.GetComponent<Renderer>().sharedMaterial.name,
-                drift.Mark.sharedMaterial.name
+                drift.Mark.sharedMaterial.name,
+                grass.Dust.GetComponent<Renderer>().sharedMaterial.name,
+                grass.Blades.GetComponent<Renderer>().sharedMaterial.name
             };
-            Assert.That(expected.Count, Is.EqualTo(3));
+            Assert.That(expected.Count, Is.EqualTo(4), "The Grass dust shares the tyre smoke's material.");
             int children = nitro.GetComponentsInChildren<Transform>(true).Length;
 
             EffectWarmup warmup = EffectWarmup.Begin(nitro.gameObject);

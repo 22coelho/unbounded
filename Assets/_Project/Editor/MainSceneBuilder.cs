@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using Unbounded.AI;
 using Unbounded.App;
@@ -124,6 +125,7 @@ namespace Unbounded.Editor
             public Material[] OpponentPaint;
             public Material Smoke;
             public Material Skid;
+            public Material GrassBlades;
             public Material BrakeBoard;
             public Material ArchBanner;
             public Material[] Billboards;
@@ -182,6 +184,8 @@ namespace Unbounded.Editor
                 Smoke = ArtPalette.Particle("TyreSmoke", Color.white, smokePuff),
                 Skid = ArtPalette.TransparentUnlit(
                     "SkidMark", new Color(0.035f, 0.035f, 0.04f, 0.6f)),
+                GrassBlades = ArtPalette.Particle(
+                    "GrassBlades", Color.white, ArtPalette.GrassBlades("GrassBlades")),
                 BrakeBoard = ArtPalette.Lit("BrakeBoard", Color.white, 0.25f, map: brakeStripes),
                 ArchBanner = ArtPalette.Lit("ArchBanner", Color.white, 0.2f, map: SignArt.Banner("ArchBanner")),
                 CrowdSkin = ArtPalette.Lit("CrowdSkin", ArtPalette.Linear(0xD8, 0xAE, 0x8E), 0.15f),
@@ -990,6 +994,7 @@ namespace Unbounded.Editor
                 out CarController controller);
             car.tag = "Player";
             AddNitroEffect(car, materials.Nitro, isPlayer: true);
+            AddGrassEffects(car, track, materials);
             AddCarAudio(car, isPlayer: true);
             AddDriftEffects(car, materials);
 
@@ -1034,6 +1039,7 @@ namespace Unbounded.Editor
                     out CarController controller);
 
                 AddNitroEffect(car, materials.Nitro, isPlayer: false);
+                AddGrassEffects(car, track, materials);
                 AddCarAudio(car, isPlayer: false);
 
                 AiConfig config = AiConfig.Default;
@@ -1316,7 +1322,7 @@ namespace Unbounded.Editor
         }
 
         /// <summary>
-        /// Gives a car its engine, tyre, and impact sources. The player's own
+        /// Gives a car its engine, tyre, grass, and impact sources. The player's own
         /// car is centred; opponents are fully spatialised with a low-pass
         /// filter that closes as they get further from the listener, so five
         /// engines around the Track stay a field rather than a wall of noise.
@@ -1352,6 +1358,47 @@ namespace Unbounded.Editor
             var effects = car.AddComponent<DriftEffects>();
             effects.Configure(car.GetComponent<CarController>(), smoke, left, right);
             EditorUtility.SetDirty(effects);
+        }
+
+        /// <summary>
+        /// Dust and torn blades from the wheels on the Grass. Every car has it,
+        /// because every car can be pushed off the Road.
+        /// </summary>
+        private static void AddGrassEffects(GameObject car, TrackRoot track, Materials materials)
+        {
+            var wheels = new List<Transform>();
+            foreach (WheelVisuals.Wheel wheel in car.GetComponent<WheelVisuals>().Wheels)
+            {
+                wheels.Add(wheel.SteerPivot);
+            }
+
+            var effects = car.AddComponent<GrassEffects>();
+            effects.Configure(
+                car.GetComponent<Rigidbody>(),
+                track,
+                wheels.ToArray(),
+                CreateGrassParticles(car.transform, "Grass Dust", materials.Smoke),
+                CreateGrassParticles(car.transform, "Grass Blades", materials.GrassBlades));
+            EditorUtility.SetDirty(effects);
+        }
+
+        private static ParticleSystem CreateGrassParticles(Transform parent, string name, Material material)
+        {
+            var particleObject = new GameObject(name);
+            particleObject.transform.SetParent(parent, false);
+
+            var particles = particleObject.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = particles.main;
+            main.playOnAwake = false;
+            particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var renderer = particleObject.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            // Dust close to the lens must not cover the Road ahead.
+            renderer.maxParticleSize = 0.18f;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            return particles;
         }
 
         private static TrailRenderer CreateSkidMark(
@@ -1400,6 +1447,13 @@ namespace Unbounded.Editor
                 spatialBlend: isPlayer ? 0.35f : 1f,
                 priority: isPlayer ? 16 : 170,
                 out AudioLowPassFilter impactFilter);
+            AudioSource grass = CreateCarAudioSource(
+                car.transform,
+                "Grass Audio",
+                loop: true,
+                spatialBlend: isPlayer ? 0f : 1f,
+                priority: isPlayer ? 40 : 190,
+                out AudioLowPassFilter grassFilter);
 
             var audio = car.AddComponent<CarAudio>();
             audio.Configure(
@@ -1408,8 +1462,9 @@ namespace Unbounded.Editor
                 engine,
                 tyre,
                 impact,
-                new[] { engineFilter, tyreFilter, impactFilter },
+                new[] { engineFilter, tyreFilter, impactFilter, grassFilter },
                 isPlayer);
+            audio.ConfigureGrass(grass, car.GetComponent<GrassEffects>());
             EditorUtility.SetDirty(audio);
         }
 

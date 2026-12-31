@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Unbounded.App
 {
     /// <summary>
-    /// Draws the Nitro and drift effects once, too small to see, while the game
+    /// Draws the Nitro, drift, and Grass effects once, too small to see, while the game
     /// is still loading. The GPU programs and pipelines they need are built the
     /// first time they are drawn, which would otherwise freeze the picture on
     /// the first burst and on the first drift.
@@ -50,6 +50,12 @@ namespace Unbounded.App
                 CopyDrift(drift);
             }
 
+            if (car.TryGetComponent(out GrassEffects grass))
+            {
+                CopyParticles(grass.Dust);
+                CopyParticles(grass.Blades);
+            }
+
             for (int i = 0; i < Frames; i++)
             {
                 yield return null;
@@ -81,8 +87,7 @@ namespace Unbounded.App
         {
             if (drift.Smoke != null)
             {
-                ParticleSystem smoke = Instantiate(drift.Smoke, transform, true);
-                smoke.Emit(new ParticleSystem.EmitParams { startSize = InvisibleSize, startLifetime = 5f }, 1);
+                CopyParticles(drift.Smoke);
             }
 
             if (drift.Mark != null)
@@ -95,6 +100,12 @@ namespace Unbounded.App
                     mark.AddPosition(mark.transform.position + mark.transform.forward * (0.2f * i));
                 }
             }
+        }
+
+        private void CopyParticles(ParticleSystem original)
+        {
+            ParticleSystem copy = Instantiate(original, transform, true);
+            copy.Emit(new ParticleSystem.EmitParams { startSize = InvisibleSize, startLifetime = 5f }, 1);
         }
     }
 }
