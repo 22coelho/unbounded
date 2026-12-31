@@ -35,6 +35,7 @@ namespace Unbounded.App
         private const string CapturePathFlag = "-capturePath";
         private const string CaptureSecondsFlag = "-captureSeconds";
         private const int CaptureFps = 30;
+        private const int FormSeed = 1;
         private const float ReportInterval = 10f;
         private const float FinishWaitSeconds = 2.5f;
 
@@ -110,6 +111,9 @@ namespace Unbounded.App
 
             // The best Lap and the settings on disk belong to the player.
             _race.SavesProgress = false;
+
+            // The same Races every time, so two runs can be compared.
+            _race.SeedForm(FormSeed);
 
             TrackRoot track = FindAnyObjectByType<TrackRoot>();
             PlayerInputReader input = FindAnyObjectByType<PlayerInputReader>();

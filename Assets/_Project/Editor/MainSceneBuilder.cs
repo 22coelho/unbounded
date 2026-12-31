@@ -1011,9 +1011,9 @@ namespace Unbounded.Editor
         }
 
         /// <summary>
-        /// Fills the Grid ahead of the player with opponents. Each has a small
-        /// pace offset and its own livery, so the field spreads over a Race
-        /// instead of forming one train, and stays readable in the mirror.
+        /// Fills the Grid ahead of the player with opponents. Each has its
+        /// own usual pace and livery, so the field spreads over a Race and stays
+        /// readable in the mirror. The form drawn for each Race comes on top.
         /// </summary>
         private static AiDriver[] CreateOpponents(
             Materials materials,
@@ -1045,7 +1045,7 @@ namespace Unbounded.Editor
                 AddCarAudio(car, isPlayer: false);
 
                 AiConfig config = AiConfig.Default;
-                config.Pace = 0.93f + slot * 0.015f;
+                config.Pace = RaceGrid.PaceFor(slot);
 
                 var driver = car.AddComponent<AiDriver>();
                 driver.Configure(track, controller, car.GetComponent<Rigidbody>(), player, config, distance, lateral);

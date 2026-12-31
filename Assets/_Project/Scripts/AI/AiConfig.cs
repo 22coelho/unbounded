@@ -4,8 +4,9 @@ namespace Unbounded.AI
 {
     /// <summary>
     /// Tuning for one opponent. Speeds are metres per second and angles are
-    /// degrees. <see cref="Pace"/> is the only value the field varies, so the
-    /// opponents drive the same line with small differences in commitment.
+    /// degrees. <see cref="Pace"/> is the only value the field varies, with the
+    /// driver's <see cref="DriverForm"/> on top, so the opponents drive the same
+    /// line with small differences in commitment.
     /// </summary>
     [Serializable]
     public struct AiConfig

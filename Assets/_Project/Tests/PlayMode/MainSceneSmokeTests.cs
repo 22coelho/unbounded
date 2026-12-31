@@ -34,6 +34,11 @@ namespace Unbounded.Tests.PlayMode
                 ClearTheField();
                 yield return null;
             }
+            else
+            {
+                // Every run races the same field, whatever form it would draw.
+                Object.FindAnyObjectByType<RaceController>().SeedForm(1);
+            }
         }
 
         /// <summary>

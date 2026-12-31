@@ -43,6 +43,7 @@ namespace Unbounded.App
         private bool _bestLapImprovedThisRace;
         private RacerProgress[] _field;
         private double?[] _finishTimes;
+        private int _formSeed;
         private string[] _racerNames;
         private bool _placesSettled;
         private RaceResult[] _results;
@@ -103,6 +104,24 @@ namespace Unbounded.App
         }
 
         /// <summary>
+        /// Gives every opponent the <see cref="DriverForm"/> of this seed, for the
+        /// Race on the Grid. Each restart moves on to the next seed, so a session
+        /// that starts from a fixed one always runs the same Races.
+        /// </summary>
+        public void SeedForm(int seed)
+        {
+            _formSeed = seed;
+            int opponents = _opponents?.Length ?? 0;
+            for (int i = 0; i < opponents; i++)
+            {
+                if (_opponents[i] != null)
+                {
+                    _opponents[i].SetForm(seed, i);
+                }
+            }
+        }
+
+        /// <summary>
         /// Starts the Race again from the Countdown, returning the car to the
         /// Grid and clearing every Lap and time. The scene is not reloaded.
         /// </summary>
@@ -129,6 +148,7 @@ namespace Unbounded.App
             _input?.Car?.GetComponent<DriftEffects>()?.ClearMarks();
             ResetCarAudio();
             ReturnOpponentsToTheGrid();
+            SeedForm(unchecked(_formSeed + 1));
             ApplyControls(false);
 
             _hud?.HideSplit();
@@ -180,6 +200,9 @@ namespace Unbounded.App
             }
 
             BuildRace();
+
+            // A new session starts anywhere, so its Races are not the last one's.
+            SeedForm(Guid.NewGuid().GetHashCode());
         }
 
         private void OnEnable()

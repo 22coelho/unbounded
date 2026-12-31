@@ -1,3 +1,5 @@
+using Unbounded.AI;
+
 namespace Unbounded.App
 {
     /// <summary>
@@ -16,6 +18,14 @@ namespace Unbounded.App
         /// <summary>The driver in an opponent slot, numbered from zero.</summary>
         public static string NameFor(int slot) =>
             slot < OpponentNames.Length ? OpponentNames[slot] : "Driver " + (slot + 1);
+
+        // Each driver's usual pace. The quicker ones start further back, so the
+        // field has reason to pass and the front row does not simply drive away.
+        private static readonly float[] OpponentPaces = { 0.990f, 0.990f, 0.975f, 0.977f, 0.957f };
+
+        /// <summary>The usual pace of the driver in an opponent slot, before its form.</summary>
+        public static float PaceFor(int slot) =>
+            slot < OpponentPaces.Length ? OpponentPaces[slot] : AiConfig.Default.Pace;
 
         /// <summary>Distance between Grid rows, in metres.</summary>
         public const float RowSpacing = 6f;

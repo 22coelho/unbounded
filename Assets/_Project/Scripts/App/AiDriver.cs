@@ -33,12 +33,18 @@ namespace Unbounded.App
         private float _progress;
         private float _lastTrackDistance;
         private bool _gridPending;
+        private bool _hasForm;
+        private int _formSeed;
+        private int _formDriver;
 
         /// <summary>Whether driving input reaches the car; off during the Countdown and after the finish.</summary>
         public bool ControlsEnabled { get; set; }
 
         /// <summary>Whether the car is brought to rest on the Road while the controls are off.</summary>
         public bool Stopping { get; set; }
+
+        /// <summary>The offset to the driver's pace on the current Lap.</summary>
+        public float Form => _hasForm ? DriverForm.For(_formSeed, _formDriver, LapsCompleted) : 0f;
 
         /// <summary>The car this driver feeds.</summary>
         public CarController Car => _car;
@@ -86,6 +92,17 @@ namespace Unbounded.App
             _gridLateral = gridLateral;
             _driver = new RacingLineFollower(_config);
             ResetProgress();
+        }
+
+        /// <summary>
+        /// Gives the driver its <see cref="DriverForm"/> for a Race. A driver
+        /// without one, such as the autopilot, keeps its tuned pace.
+        /// </summary>
+        public void SetForm(int seed, int driver)
+        {
+            _hasForm = true;
+            _formSeed = seed;
+            _formDriver = driver;
         }
 
         /// <summary>
@@ -182,6 +199,8 @@ namespace Unbounded.App
             {
                 LapCompletedAt = Time.fixedTimeAsDouble - (1f - lap.LineFraction) * Time.fixedDeltaTime;
             }
+
+            _driver.Form = Form;
 
             int nearbyCars = ReadNearbyCars();
             Vector3 localVelocity = transform.InverseTransformDirection(_body.linearVelocity);

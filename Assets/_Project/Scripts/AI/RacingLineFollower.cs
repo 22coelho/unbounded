@@ -52,9 +52,28 @@ namespace Unbounded.AI
         /// </summary>
         private const float SlowCarGripShare = 0.7f;
 
+        /// <summary>Metres off the Racing line from which the driver takes corners more slowly.</summary>
+        private const float FarOffLine = 3f;
+
+        /// <summary>Share of the cornering budget used at twice that distance.</summary>
+        private const float FarOffLineGripShare = 0.8f;
+
+        /// <summary>
+        /// Share of the free grip spent on the brakes when a car in front is much
+        /// slower: the driver brakes harder for a car than it plans to for a corner.
+        /// </summary>
+        private const float BehindCarGripShare = 0.9f;
+
+        /// <summary>Nitro charge a chasing driver saves up before it tries to pass with it.</summary>
+        private const float PassCharge = 0.7f;
+
+        /// <summary>Metres of straight it waits for to do so.</summary>
+        private const float PassStraight = 60f;
+
         private readonly AiConfig _config;
         private readonly TrafficPlanner _traffic;
 
+        private bool _boostingPast;
         private float _lastSteer;
         private float _stuckSeconds;
         private float _reverseRemaining;
@@ -65,12 +84,19 @@ namespace Unbounded.AI
             _traffic = new TrafficPlanner(config);
         }
 
+        /// <summary>
+        /// Added to <see cref="AiConfig.Pace"/>: the driver's <see cref="DriverForm"/>
+        /// on this Lap. Zero drives at the tuned pace.
+        /// </summary>
+        public float Form { get; set; }
+
         /// <summary>Forgets any stall, for a restart or a car placed back on the Grid.</summary>
         public void Reset()
         {
             _lastSteer = 0f;
             _stuckSeconds = 0f;
             _reverseRemaining = 0f;
+            _boostingPast = false;
             _traffic.Reset();
         }
 
@@ -154,7 +180,10 @@ namespace Unbounded.AI
                 float addedLock = Mathf.Max(0f, Mathf.Abs(steer) - Mathf.Abs(lastSteer));
                 float gripUse = Mathf.Clamp01(
                     GripReserve + situation.CorneringGripUse + addedLock * GripPerSteer);
-                float available = _config.BrakeGripShare * Mathf.Sqrt(1f - gripUse * gripUse);
+                float share = _traffic.SpeedLimit < speed - StraightenError
+                    ? BehindCarGripShare
+                    : _config.BrakeGripShare;
+                float available = share * Mathf.Sqrt(1f - gripUse * gripUse);
                 float brake = Mathf.Min(Mathf.Clamp01(-error * BrakeGain), available);
                 if (brake < _config.BrakeMinimum)
                 {
@@ -188,7 +217,8 @@ namespace Unbounded.AI
         /// Nitro is spent only when it will pay for itself: a straight ahead,
         /// enough speed to make the push worthwhile, and charge still in the
         /// tank. The shared handling model owns the drain and the lockout, so
-        /// the opponent plays by the same rules as the player.
+        /// the opponent plays by the same rules as the player. Close behind
+        /// another car, whoever drives it, the charge is kept for passing it.
         /// </summary>
         private bool WantsNitro(AiSituation situation, IRacingLine line, float distance)
         {
@@ -197,6 +227,24 @@ namespace Unbounded.AI
                 situation.ForwardSpeed < _config.NitroMinSpeed)
             {
                 return false;
+            }
+
+            if (_traffic.IsChasing)
+            {
+                // Spent a little at a time it would only bring the car up behind
+                // the one in front, so it is saved for one push that gets past.
+                _boostingPast = _traffic.IsClearToPass &&
+                                (_boostingPast ||
+                                 situation.NitroCharge >= PassCharge &&
+                                 MaxCurvatureAhead(line, distance, PassStraight) <= _config.NitroStraightCurvature);
+                if (!_boostingPast)
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                _boostingPast = false;
             }
 
             // Only the immediate road matters here. The braking scan is longer
@@ -213,6 +261,7 @@ namespace Unbounded.AI
         /// </summary>
         public float EffectivePace(float playerProgressAhead)
         {
+            float own = _config.Pace + Form;
             float boost = 0f;
             if (_config.CatchUpRange > 0f && playerProgressAhead > _config.CatchUpGap)
             {
@@ -220,7 +269,7 @@ namespace Unbounded.AI
                 boost = _config.CatchUpBoost * Mathf.Clamp01(ramp);
             }
 
-            return Mathf.Max(_config.Pace, Mathf.Min(_config.Pace + boost, CatchUpCeiling));
+            return Mathf.Max(own, Mathf.Min(own + boost, CatchUpCeiling));
         }
 
         private float TargetSpeed(float pace, float cornerSpeed, bool useNitro)
@@ -245,6 +294,10 @@ namespace Unbounded.AI
             {
                 budget *= SlowCarGripShare;
             }
+
+            // Getting that far off the line and back is a bend of its own.
+            budget *= Mathf.Lerp(1f, FarOffLineGripShare, Mathf.InverseLerp(
+                FarOffLine, 2f * FarOffLine, Mathf.Abs(_traffic.Offset)));
 
             float scan = _config.BrakingMargin + probe + speed * speed / (2f * deceleration);
             float allowedSquared = float.MaxValue;
