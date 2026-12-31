@@ -171,6 +171,10 @@ namespace Unbounded.Track
             mesh.SetNormals(data.Normals);
             mesh.SetUVs(0, data.Uvs);
             mesh.SetTriangles(data.Triangles, 0);
+            // Lit reads tangents. A mesh without them renders black or loses its
+            // texture in a built player when the SRP Batcher draws it beside the
+            // kit's compressed meshes, as if it were read in their layout.
+            mesh.RecalculateTangents();
             mesh.RecalculateBounds();
             _meshes.Add(mesh);
 

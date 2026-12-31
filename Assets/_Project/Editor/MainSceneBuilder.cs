@@ -135,12 +135,8 @@ namespace Unbounded.Editor
             Texture2D grass = LoadSurface("Grass");
             Texture2D kerbStripes = ArtPalette.Stripes(
                 "Kerb", ArtPalette.Srgb(0xD9, 0x35, 0x28), ArtPalette.Srgb(0xF2, 0xEE, 0xE2), 8);
-            // The Barrier is viewed almost edge-on for its whole length. It also
-            // hit the same built-player Lit bug as the Road and Grass: its
-            // side-facing normals came out unlit and the striped Base Map was
-            // ignored, so the bars rendered as one flat colour. Simple Lit takes
-            // the sun, shadows, and ambient while sampling the map. Drop the mips
-            // too, so the bands survive the grazing angle, and keep the blocks
+            // The Barrier is viewed almost edge-on for its whole length. Drop the
+            // mips, so the bands survive the grazing angle, and keep the blocks
             // short (one metre at the Barrier's UV scale) so a single block never
             // fills the lens and reads as one flat colour.
             Texture2D barrierStripes = ArtPalette.Stripes(

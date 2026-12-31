@@ -97,16 +97,15 @@ namespace Unbounded.Editor
         }
 
         /// <summary>
-        /// The physically based shader. It is the palette default, but the flat
-        /// Road and Grass need <see cref="SimpleLitShader"/> instead: in a built
-        /// player their perfectly horizontal normals come out black under this
-        /// shader while every other Lit surface in the frame is correct.
+        /// The physically based shader, and the palette default. A mesh drawn
+        /// with it must carry tangents: without them it renders black in a built
+        /// player when it is batched beside the kit's compressed meshes.
         /// </summary>
         public const string LitShader = "Universal Render Pipeline/Lit";
 
         /// <summary>
         /// The Blinn-Phong shader. It still takes the sun, its shadows, and the
-        /// trilight ambient, so it is a drop-in for the two flat surfaces.
+        /// trilight ambient. The Road, Grass, and Barrier are tuned on it.
         /// </summary>
         public const string SimpleLitShader = "Universal Render Pipeline/Simple Lit";
 
