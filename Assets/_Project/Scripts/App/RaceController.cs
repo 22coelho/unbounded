@@ -50,6 +50,8 @@ namespace Unbounded.App
         private bool _pauseAxisHeld;
         private bool _pauseVerticalHeld;
         private float _pauseRepeat;
+        private bool _pauseAxisStale;
+        private bool _pauseVerticalStale;
 
         /// <summary>The Race being run.</summary>
         public RaceState Race => _race;
@@ -179,6 +181,14 @@ namespace Unbounded.App
             if (_input != null && _input.PausePressed && _race.Phase != RacePhase.Finished)
             {
                 SetPaused(!_paused);
+
+                // Whatever went down together with Pause was meant for the car,
+                // so the menu starts reading on the next frame.
+                if (_paused)
+                {
+                    RefreshHud();
+                    return;
+                }
             }
 
             if (_paused)
@@ -271,9 +281,12 @@ namespace Unbounded.App
 
             if (paused)
             {
+                _pauseRow = 0;
                 _pauseAxisHeld = false;
                 _pauseVerticalHeld = false;
                 _pauseRepeat = 0f;
+                _pauseAxisStale = true;
+                _pauseVerticalStale = true;
             }
             else
             {
@@ -513,7 +526,7 @@ namespace Unbounded.App
                 ClearBestLap();
             }
 
-            Vector2 navigate = _input.MenuNavigate;
+            Vector2 navigate = IgnoreStaleAxes(_input.MenuNavigate);
 
             if (Mathf.Abs(navigate.y) > PauseThreshold)
             {
@@ -577,6 +590,20 @@ namespace Unbounded.App
                 AdjustPauseRow(Mathf.Sign(navigate.x));
                 _pauseRepeat = PauseRepeatInterval;
             }
+        }
+
+        /// <summary>
+        /// Silences each axis until it has been back at neutral since the menu
+        /// opened. The driving controls share the menu's keys and stick, so one
+        /// still held from the Race is not a press.
+        /// </summary>
+        private Vector2 IgnoreStaleAxes(Vector2 navigate)
+        {
+            _pauseAxisStale &= Mathf.Abs(navigate.x) > PauseThreshold;
+            _pauseVerticalStale &= Mathf.Abs(navigate.y) > PauseThreshold;
+            return new Vector2(
+                _pauseAxisStale ? 0f : navigate.x,
+                _pauseVerticalStale ? 0f : navigate.y);
         }
 
         private void AdjustPauseRow(float direction)
