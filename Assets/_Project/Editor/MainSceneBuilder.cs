@@ -1622,23 +1622,24 @@ namespace Unbounded.Editor
                 throw new IOException("The legacy UI font is unavailable.");
             }
 
-            Text lap = CreateText(hudObject.transform, "Lap Counter", font, 36, TextAnchor.MiddleLeft);
+            Text lap = CreateText(hudObject.transform, "Lap Counter", font, 56, TextAnchor.MiddleLeft);
             RectTransform lapRect = lap.rectTransform;
             lapRect.anchorMin = new Vector2(0f, 1f);
             lapRect.anchorMax = new Vector2(0f, 1f);
             lapRect.pivot = new Vector2(0f, 1f);
-            lapRect.anchoredPosition = new Vector2(36f, -28f);
+            lapRect.anchoredPosition = new Vector2(36f, -22f);
             lapRect.sizeDelta = new Vector2(420f, 64f);
             lap.text = "LAP 1/3";
 
-            Text position = CreateText(hudObject.transform, "Position", font, 30, TextAnchor.MiddleLeft);
+            Text position = CreateText(hudObject.transform, "Position", font, 62, TextAnchor.MiddleLeft);
             RectTransform positionRect = position.rectTransform;
             positionRect.anchorMin = new Vector2(0f, 1f);
             positionRect.anchorMax = new Vector2(0f, 1f);
             positionRect.pivot = new Vector2(0f, 1f);
-            positionRect.anchoredPosition = new Vector2(36f, -92f);
-            positionRect.sizeDelta = new Vector2(420f, 56f);
+            positionRect.anchoredPosition = new Vector2(36f, -88f);
+            positionRect.sizeDelta = new Vector2(420f, 72f);
             position.text = "POS 6/6";
+            position.fontStyle = FontStyle.Bold;
 
             Text timer = CreateText(hudObject.transform, "Race Timer", font, 34, TextAnchor.MiddleRight);
             RectTransform timerRect = timer.rectTransform;
