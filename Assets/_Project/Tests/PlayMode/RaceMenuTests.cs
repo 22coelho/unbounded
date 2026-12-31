@@ -280,6 +280,37 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(summary.preferredWidth, Is.LessThanOrEqualTo(summary.rectTransform.rect.width));
         }
 
+        [UnityTest]
+        public IEnumerator ResetRestartsFromEveryPauseRow([Values(0, 1, 2)] int row)
+        {
+            yield return LoadRacing();
+            yield return Tap(Key.Escape);
+            for (int i = 0; i < row; i++)
+            {
+                yield return Tap(Key.DownArrow);
+            }
+
+            AssertPausedAndUntouched();
+            yield return Tap(Key.R);
+            Assert.That(_race.IsPaused, Is.False);
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown), "R must restart from row " + row + ".");
+        }
+
+        [UnityTest]
+        public IEnumerator TheGamepadResetButtonRestartsFromTheFirstRow()
+        {
+            yield return LoadRacing();
+            var held = new GamepadState().WithButton(GamepadButton.Y);
+            yield return Pad(held);
+            yield return Pad(new GamepadState().WithButton(GamepadButton.Y).WithButton(GamepadButton.Start));
+            yield return Pad(held);
+            AssertPausedAndUntouched();
+
+            yield return Pad(new GamepadState());
+            yield return Pad(held);
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown), "A fresh Y press must restart.");
+        }
+
         private static float Volume => PlayerPrefs.GetFloat(VolumeKey);
 
         private void AssertPausedAndUntouched()

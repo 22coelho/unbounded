@@ -536,6 +536,13 @@ namespace Unbounded.App
                 ClearBestLap();
             }
 
+            // The reset button restarts the Race whichever row is selected.
+            if (_input.ResetPressed)
+            {
+                RestartRace();
+                return;
+            }
+
             Vector2 navigate = IgnoreStaleAxes(_input.MenuNavigate);
 
             if (Mathf.Abs(navigate.y) > PauseThreshold)
@@ -552,16 +559,10 @@ namespace Unbounded.App
                 _pauseVerticalHeld = false;
             }
 
-            // The last row is an action, not a value: left/right or the reset
-            // button restarts the Race, and there is nothing to adjust.
+            // The last row is an action, not a value: left/right restarts the
+            // Race, and there is nothing to adjust.
             if (_pauseRow == PauseRowCount - 1)
             {
-                if (_input.ResetPressed)
-                {
-                    RestartRace();
-                    return;
-                }
-
                 if (Mathf.Abs(navigate.x) > PauseThreshold)
                 {
                     if (!_pauseAxisHeld)
