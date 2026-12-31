@@ -267,9 +267,57 @@ namespace Unbounded.Editor
         /// </summary>
         public static void PrepareImports()
         {
+            RepaintEdgeLines(Path.Combine(TexturesFolder, "Asphalt.png"), 30, 36);
             ConfigureTexture(Path.Combine(TexturesFolder, "Asphalt.png"), 2048, TextureWrapMode.Repeat);
             ConfigureTexture(Path.Combine(TexturesFolder, "Grass.png"), 2048, TextureWrapMode.Repeat);
             ConfigureTexture(Path.Combine(SkyFolder, "GoldenHour.png"), 4096, TextureWrapMode.Clamp);
+        }
+
+        /// <summary>
+        /// The imported asphalt has a painted line down its left and right
+        /// edges. The Track runs the texture's U along the Road, so the lines
+        /// would become stripes across it, and no tiling can crop a texture
+        /// that repeats. The two strips meet where the texture wraps, so they
+        /// are repainted as one: the asphalt on either side is mirrored into
+        /// it and cross-faded, which also leaves the wrap without a seam. The
+        /// strip is made only from the columns around it, so painting it again
+        /// changes nothing and the file is left alone.
+        /// </summary>
+        private static void RepaintEdgeLines(string path, int leftColumns, int rightColumns)
+        {
+            var texture = new Texture2D(2, 2);
+            texture.LoadImage(File.ReadAllBytes(path));
+
+            int width = texture.width;
+            int strip = leftColumns + rightColumns;
+            int start = width - rightColumns;
+            Color32[] pixels = texture.GetPixels32();
+            bool changed = false;
+
+            for (int row = 0; row < pixels.Length; row += width)
+            {
+                for (int i = 0; i < strip; i++)
+                {
+                    Color32 before = pixels[row + start - 1 - i];
+                    Color32 after = pixels[row + leftColumns + strip - 1 - i];
+                    Color32 painted = Color32.Lerp(before, after, (i + 1f) / (strip + 1f));
+
+                    int target = row + (start + i) % width;
+                    changed |= !pixels[target].Equals(painted);
+                    pixels[target] = painted;
+                }
+            }
+
+            if (changed)
+            {
+                var repainted = new Texture2D(width, texture.height, TextureFormat.RGB24, false);
+                repainted.SetPixels32(pixels);
+                File.WriteAllBytes(path, repainted.EncodeToPNG());
+                Object.DestroyImmediate(repainted);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
+
+            Object.DestroyImmediate(texture);
         }
 
         private static void ConfigureTexture(string path, int maxSize, TextureWrapMode wrap)

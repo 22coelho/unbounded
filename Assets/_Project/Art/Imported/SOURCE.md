@@ -9,7 +9,9 @@ non-commercial demo; they are not covered by the project's own licence.
 
 The sky panorama (`Art/Sky/GoldenHour.png`, downscaled to 4096×2048) and the
 Road and Grass surfaces (`Art/Textures/`) come from the same repository's
-AllSkyFree sky set and its ground textures.
+AllSkyFree sky set and its ground textures. The Road surface is modified:
+`ArtPalette` repaints the painted lines at its left and right edges with the
+asphalt beside them, so the texture can repeat along the Track.
 
 ## What was taken
 

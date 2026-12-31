@@ -153,15 +153,13 @@ namespace Unbounded.Editor
 
             var materials = new Materials
             {
-                // road01 carries painted edge lines down its left and right
-                // columns. The Track's UVs run length along U, so those lines
-                // would stripe across the Road every 8 m; sampling the middle
-                // 90% of U drops them and lets the generated edge lines rule.
-                // The base colour also lifts the imported asphalt, which is a
-                // daylight texture and reads almost black under a 16 degree sun.
+                // The Track's UVs run length along U, so the whole texture
+                // repeats every 8 m. ArtPalette repaints the lines the import
+                // carried at its edges; the generated edge lines are the only
+                // ones on the Road. The base colour lifts the asphalt, which is
+                // a daylight texture and reads almost black under a 16 degree sun.
                 Asphalt = Lift(
                     ArtPalette.Lit("Asphalt", Color.white, 0.18f, map: asphalt,
-                        tiling: new Vector2(0.9f, 1f), offset: new Vector2(0.05f, 0f),
                         shaderName: ArtPalette.SimpleLitShader),
                     1.45f),
                 Kerb = ArtPalette.Lit("Kerb", Color.white, 0.22f, map: kerbStripes),
