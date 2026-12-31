@@ -202,6 +202,22 @@ namespace Unbounded.UI
             HideSplit();
         }
 
+        /// <summary>Hides everything the HUD shows, or brings it all back as it was.</summary>
+        public void SetVisible(bool visible)
+        {
+            if (TryGetComponent(out Canvas canvas))
+            {
+                canvas.enabled = visible;
+            }
+        }
+
+        /// <summary>Marks the player on the map and in the results in the colour of their car.</summary>
+        public void SetPlayerColor(Color color)
+        {
+            GetComponentInChildren<TrackMap>(true)?.SetPlayerColor(color);
+            _results?.SetPlayerColor(color);
+        }
+
         /// <summary>Points the HUD at the object that computes the race.</summary>
         public void Bind(MonoBehaviour readoutSource)
         {

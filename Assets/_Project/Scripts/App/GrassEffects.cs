@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using Unbounded.Track;
+using Unbounded.Vehicle;
 using UnityEngine;
 
 namespace Unbounded.App
@@ -63,6 +65,15 @@ namespace Unbounded.App
             _wheels = wheels;
             _dust = dust;
             _blades = blades;
+        }
+
+        /// <summary>Follows the wheels of another body with as many of them.</summary>
+        public void SetWheels(IReadOnlyList<WheelVisuals.Wheel> wheels)
+        {
+            for (int i = 0; i < _wheels.Length; i++)
+            {
+                _wheels[i] = wheels[i].SteerPivot;
+            }
         }
 
         private void Awake()

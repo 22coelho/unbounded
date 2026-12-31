@@ -1871,7 +1871,7 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(car, Is.Not.Null);
             DisablePlayerInput();
 
-            WheelVisuals player = car.GetComponent<WheelVisuals>();
+            WheelVisuals player = car.GetComponentInChildren<WheelVisuals>();
             Assert.That(player, Is.Not.Null, "The player car must carry wheel visuals.");
 
             // The steering model does not need forward speed, so the front

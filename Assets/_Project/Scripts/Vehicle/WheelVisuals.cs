@@ -9,7 +9,8 @@ namespace Unbounded.Vehicle
     /// speed, and the front pair yaws with the steering angle the handling
     /// model is already applying. The scene builder places the pivots in car
     /// space, so the spin axis is the car's right and the steer axis is its up,
-    /// independent of the source model's import rotation.
+    /// independent of the source model's import rotation. It sits on the body
+    /// the wheels belong to, below the car.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class WheelVisuals : MonoBehaviour
@@ -75,12 +76,12 @@ namespace Unbounded.Vehicle
         {
             if (_car == null)
             {
-                _car = GetComponent<CarController>();
+                _car = GetComponentInParent<CarController>();
             }
 
             if (_body == null)
             {
-                _body = GetComponent<Rigidbody>();
+                _body = GetComponentInParent<Rigidbody>();
             }
         }
 

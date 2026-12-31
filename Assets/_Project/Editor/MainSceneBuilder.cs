@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using Unbounded.AI;
 using Unbounded.App;
+using Unbounded.Core;
 using Unbounded.Track;
 using Unbounded.UI;
 using Unbounded.Vehicle;
@@ -979,6 +980,12 @@ namespace Unbounded.Editor
             return new Vector3(x, y, z);
         }
 
+        /// <summary>The bodies the player chooses from, in the order of <see cref="CarChoice.Bodies"/>.</summary>
+        private static readonly ImportedCars.CarBody[] PlayerBodies =
+        {
+            ImportedCars.Ferrari, ImportedCars.R35, ImportedCars.C63
+        };
+
         private static GameObject CreatePlayerCar(
             Materials materials,
             InputActionAsset actions,
@@ -990,7 +997,7 @@ namespace Unbounded.Editor
                 track.SamplePose(LapProgressTracker.StartDistance),
                 materials,
                 materials.PlayerPaint,
-                ImportedCars.Ferrari,
+                PlayerBodies,
                 physicMaterial,
                 track,
                 out CarController controller);
@@ -999,6 +1006,11 @@ namespace Unbounded.Editor
             AddGrassEffects(car, track, materials);
             AddCarAudio(car, isPlayer: true);
             AddDriftEffects(car, materials);
+
+            var look = car.AddComponent<PlayerCarLook>();
+            look.Configure(car.GetComponentsInChildren<WheelVisuals>(true), materials.PlayerPaint,
+                car.GetComponent<GrassEffects>());
+            EditorUtility.SetDirty(look);
 
             var lapProgress = car.AddComponent<LapProgressTracker>();
             lapProgress.Configure(track, car.GetComponent<Rigidbody>());
@@ -1035,7 +1047,7 @@ namespace Unbounded.Editor
                     track.SamplePose(distance, lateral),
                     materials,
                     materials.OpponentPaint[slot],
-                    slot % 2 == 0 ? ImportedCars.R35 : ImportedCars.C63,
+                    new[] { slot % 2 == 0 ? ImportedCars.R35 : ImportedCars.C63 },
                     physicMaterial,
                     track,
                     out CarController controller);
@@ -1062,7 +1074,7 @@ namespace Unbounded.Editor
             Pose spawn,
             Materials materials,
             Material paint,
-            ImportedCars.CarBody carBody,
+            ImportedCars.CarBody[] bodies,
             PhysicsMaterial physicMaterial,
             TrackRoot track,
             out CarController controller)
@@ -1091,8 +1103,15 @@ namespace Unbounded.Editor
             var surface = car.AddComponent<CarSurfaceAdapter>();
             surface.Configure(track);
 
-            GameObject visual = AddCarVisual(car, carBody, paint, materials.GlassDark, materials.TrimDark);
-            AddWheelVisuals(car, carBody.Name, visual.transform);
+            // Each body has its wheels beneath it, so hiding one hides all of it.
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                var root = new GameObject("Body " + bodies[i].Name);
+                root.transform.SetParent(car.transform, false);
+                GameObject visual = AddCarVisual(root, bodies[i], paint, materials.GlassDark, materials.TrimDark);
+                AddWheelVisuals(root, bodies[i].Name, visual.transform);
+                root.SetActive(i == 0);
+            }
 
             return car;
         }
@@ -1185,8 +1204,8 @@ namespace Unbounded.Editor
 
             var visuals = car.AddComponent<WheelVisuals>();
             visuals.Configure(
-                car.GetComponent<CarController>(),
-                car.GetComponent<Rigidbody>(),
+                car.GetComponentInParent<CarController>(),
+                car.GetComponentInParent<Rigidbody>(),
                 wheels,
                 radius);
             EditorUtility.SetDirty(visuals);
@@ -1369,7 +1388,7 @@ namespace Unbounded.Editor
         private static void AddGrassEffects(GameObject car, TrackRoot track, Materials materials)
         {
             var wheels = new List<Transform>();
-            foreach (WheelVisuals.Wheel wheel in car.GetComponent<WheelVisuals>().Wheels)
+            foreach (WheelVisuals.Wheel wheel in car.GetComponentInChildren<WheelVisuals>().Wheels)
             {
                 wheels.Add(wheel.SteerPivot);
             }

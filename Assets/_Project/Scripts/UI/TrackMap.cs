@@ -33,6 +33,15 @@ namespace Unbounded.UI
             _dots = dots;
         }
 
+        /// <summary>Colours the player's dot, which is the last one.</summary>
+        public void SetPlayerColor(Color color)
+        {
+            if (_dots.Length > 0)
+            {
+                _dots[_dots.Length - 1].color = color;
+            }
+        }
+
         /// <summary>Where a place in the world is on the map, from the map's centre.</summary>
         public Vector2 PointOf(Vector3 world)
         {
