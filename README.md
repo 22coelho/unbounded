@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="Assets/_Project/Art/Icon/AppIcon.png" alt="Unbounded icon: a white blade-shaped U breaking through a red neon ring" width="160">
+</p>
+
 # Unbounded
 
 A single-player arcade circuit racer built in Unity 6 and C#. 
@@ -52,6 +56,10 @@ unity build . --target StandaloneWindows64 \
 The output paths are fixed so a hand-made build and a CI build are the same
 artifact: `Builds/macOS/Unbounded.app` and `Builds/Windows/Unbounded.exe`.
 Windows builds need the Unity **Windows Build Support** module installed.
+
+The icon of both players is `Assets/_Project/Art/Icon/AppIcon.png`, set as the
+default icon in the Player settings. Unity makes the smaller sizes from it, so a
+new icon only needs to replace that file.
 
 ## Verification
 
