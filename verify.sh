@@ -37,26 +37,51 @@ stamp_set() {
   mv "$tmp" "$STAMP"
 }
 
-stamp_meta() {
-  local commit tree
-  commit="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
-  if [ -z "$(git -C "$ROOT" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
-    tree=clean
+head_commit() {
+  git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown
+}
+
+# Everything uncommitted that a suite could see: edits to tracked files, and
+# untracked files where Unity compiles or loads them. Unity's test runner can
+# leave its own InitTestScene files behind; those change nothing.
+tree_changes() {
+  git -C "$ROOT" status --porcelain --untracked-files=no 2>/dev/null \
+    || echo "git status failed"
+  git -C "$ROOT" ls-files --others --exclude-standard \
+    -- Assets Packages ProjectSettings 2>/dev/null \
+    | grep -Ev '^Assets/InitTestScene[^/]*\.unity(\.meta)?$' || true
+}
+
+# Notes what a step is about to run on. Its result belongs to this commit, not
+# to whatever HEAD is by the time the step ends.
+step_begin() {
+  STEP_COMMIT="$(head_commit)"
+  STEP_CHANGES="$(tree_changes)"
+}
+
+# The tree the step ran on: clean, dirty, or changed while it ran.
+step_tree() {
+  if [ "$(head_commit)" != "$STEP_COMMIT" ] \
+    || [ "$(tree_changes)" != "$STEP_CHANGES" ]; then
+    echo changed
+  elif [ -n "$STEP_CHANGES" ]; then
+    echo dirty
   else
-    tree=dirty
+    echo clean
   fi
-  stamp_set commit "$commit"
-  stamp_set tree "$tree"
-  stamp_set time "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 
 # Records a result with the commit and tree it came from, so running one step
 # never passes off another step's older result as its own.
 stamp_result() {
-  stamp_meta
+  local tree
+  tree="$(step_tree)"
+  stamp_set commit "$STEP_COMMIT"
+  stamp_set tree "$tree"
+  stamp_set time "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   stamp_set "$1" "$2"
-  stamp_set "${1}_commit" "$(stamp_get commit)"
-  stamp_set "${1}_tree" "$(stamp_get tree)"
+  stamp_set "${1}_commit" "$STEP_COMMIT"
+  stamp_set "${1}_tree" "$tree"
 }
 
 require_unity() {
@@ -90,6 +115,8 @@ suite_problem() {
     echo "$suite ran on an unrecorded commit, re-run it"
   elif [ "$commit" != "$head" ]; then
     echo "$suite last ran on ${commit:0:12}"
+  elif [ "$tree" = "changed" ]; then
+    echo "the commit or tree changed while $suite ran"
   elif [ "$tree" != "clean" ]; then
     echo "$suite ran on a dirty tree"
   fi
@@ -115,7 +142,7 @@ show_status() {
   local time commit head suite problem state="" valid=0
   time="$(stamp_get time || true)"
   commit="$(stamp_get commit || true)"
-  head="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+  head="$(head_commit)"
 
   for suite in editmode playmode; do
     problem="$(suite_problem "$suite" "$head")"
@@ -124,7 +151,7 @@ show_status() {
     fi
   done
 
-  if [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+  if [ -n "$(tree_changes)" ]; then
     state="${state:+$state; }the tree has uncommitted changes"
   fi
 
@@ -146,6 +173,7 @@ show_status() {
 
 run_scene() {
   require_unity
+  step_begin
   echo "==> building the main scene"
   "$UNITY" -batchmode -quit -projectPath "$ROOT" \
     -executeMethod Unbounded.Editor.MainSceneBuilder.Build \
@@ -166,6 +194,7 @@ run_tests() {
   key="$(printf '%s' "$platform" | tr '[:upper:]' '[:lower:]')"
 
   require_unity
+  step_begin
   rm -f "$xml"
   echo "==> $platform tests"
   "$UNITY" -batchmode -projectPath "$ROOT" -runTests \
