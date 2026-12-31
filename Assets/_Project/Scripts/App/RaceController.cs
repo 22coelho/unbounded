@@ -59,6 +59,12 @@ namespace Unbounded.App
         /// <summary>Whether the simulation is frozen on the pause screen.</summary>
         public bool IsPaused => _paused;
 
+        /// <summary>
+        /// Ends the program once the settings are written. Replaceable, so a
+        /// test can watch a quit without stopping itself.
+        /// </summary>
+        public Action ExitGame { get; set; } = ExitApplication;
+
         /// <summary>Wires the flow when the scene is built from the editor.</summary>
         public void Configure(LapProgressTracker lapProgress, PlayerInputReader input, RaceHud hud,
             int totalLaps = RaceState.DefaultLaps, AiDriver[] opponents = null)
@@ -191,14 +197,14 @@ namespace Unbounded.App
                 }
             }
 
+            if (_input != null && _input.QuitPressed && (_paused || _race.Phase == RacePhase.Finished))
+            {
+                Quit();
+                return;
+            }
+
             if (_paused)
             {
-                if (_input != null && _input.QuitPressed)
-                {
-                    Quit();
-                    return;
-                }
-
                 HandlePauseMenu();
                 RefreshHud();
                 return;
@@ -306,7 +312,11 @@ namespace Unbounded.App
             AudioListener.pause = false;
             PlayerSettingsStore.SaveSettings(_settings);
             PlayerSettingsStore.Flush();
+            ExitGame();
+        }
 
+        private static void ExitApplication()
+        {
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
 #else

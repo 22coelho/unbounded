@@ -1529,7 +1529,7 @@ namespace Unbounded.Editor
 
             GameObject finishScreen = CreatePanel(hudObject.transform, "Finish Screen", font,
                 "RACE COMPLETE", 86, out Text finishSummary);
-            finishSummary.text = "TIME   0:00.00\n\nPRESS R / Y TO RESTART";
+            finishSummary.text = "TIME   0:00.00\n\nPRESS R / Y TO RESTART    Q / SELECT TO QUIT";
             // The finish card carries the total, every Lap, the standings, and
             // the restart prompt, so it runs longer than the pause card.
             finishSummary.fontSize = 28;

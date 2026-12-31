@@ -4,11 +4,13 @@ using NUnit.Framework;
 using Unbounded.AI;
 using Unbounded.App;
 using Unbounded.Race;
+using Unbounded.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 namespace Unbounded.Tests.PlayMode
 {
@@ -210,6 +212,72 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(_race.IsPaused, Is.False);
             Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown),
                 "Pressing right on the restart row must restart the Race.");
+        }
+
+        [UnityTest]
+        public IEnumerator QuitLeavesFromTheFinishScreenOnly()
+        {
+            yield return LoadRacing(keepOpponents: true);
+            int quits = 0;
+            _race.ExitGame = () => quits++;
+
+            yield return Tap(Key.Q);
+            yield return Pad(new GamepadState().WithButton(GamepadButton.Select));
+            yield return Pad(new GamepadState());
+            Assert.That(quits, Is.Zero, "Quit must do nothing while racing.");
+
+            for (int lap = 0; lap < _race.Race.TotalLaps; lap++)
+            {
+                _race.Race.CompleteLap();
+            }
+
+            yield return Frames();
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Finished));
+
+            // A different value on disk shows that quitting writes the settings.
+            PlayerPrefs.SetFloat(VolumeKey, 0.9f);
+            yield return Tap(Key.Q);
+            Assert.That(quits, Is.EqualTo(1), "Q must quit from the finish screen, once.");
+            Assert.That(Volume, Is.EqualTo(0.5f).Within(0.001f), "Quitting must save the settings.");
+
+            yield return Pad(new GamepadState().WithButton(GamepadButton.Select));
+            Assert.That(quits, Is.EqualTo(2), "Select must quit from the finish screen.");
+
+            yield return Tap(Key.R);
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown), "R must still restart.");
+        }
+
+        [UnityTest]
+        public IEnumerator QuitStillLeavesFromThePauseMenu()
+        {
+            yield return LoadRacing();
+            int quits = 0;
+            _race.ExitGame = () => quits++;
+
+            yield return Tap(Key.Escape);
+            yield return Tap(Key.Q);
+            Assert.That(quits, Is.EqualTo(1));
+        }
+
+        [UnityTest]
+        public IEnumerator TheLongestFinishTextFitsItsPanel()
+        {
+            yield return LoadRacing();
+            RaceHud hud = Object.FindAnyObjectByType<RaceHud>();
+            Text summary = hud.transform.Find("Finish Screen/Summary").GetComponent<Text>();
+            var standings = new List<string> { "You" };
+            for (int i = 1; i <= RaceGrid.OpponentCount; i++)
+            {
+                standings.Add("Opponent " + i);
+            }
+
+            hud.ShowFinish(3599.99f, 1199.99f, true, new[] { 1200f, 1200f, 1199.99f }, true, standings);
+
+            Assert.That(summary.text, Does.Contain("NEW BEST LAP!"));
+            Assert.That(summary.text, Does.Contain("PRESS R / Y TO RESTART"));
+            Assert.That(summary.text, Does.Contain("Q / SELECT TO QUIT"), "The finish screen must show how to quit.");
+            Assert.That(summary.preferredHeight, Is.LessThanOrEqualTo(summary.rectTransform.rect.height));
+            Assert.That(summary.preferredWidth, Is.LessThanOrEqualTo(summary.rectTransform.rect.width));
         }
 
         private static float Volume => PlayerPrefs.GetFloat(VolumeKey);

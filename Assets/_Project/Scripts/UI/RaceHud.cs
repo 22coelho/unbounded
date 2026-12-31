@@ -390,7 +390,7 @@ namespace Unbounded.UI
                 }
             }
 
-            summary.Append("\n\nPRESS R / Y TO RESTART");
+            summary.Append("\n\nPRESS R / Y TO RESTART    Q / SELECT TO QUIT");
             _finishSummaryText.text = summary.ToString();
         }
 
