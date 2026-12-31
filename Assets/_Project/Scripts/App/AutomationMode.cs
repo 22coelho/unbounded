@@ -182,6 +182,7 @@ namespace Unbounded.App
             if (_autopilot != null && _race != null && _race.Race != null)
             {
                 _autopilot.ControlsEnabled = racing;
+                _autopilot.Stopping = _race.Race.Phase == RacePhase.Finished;
 
                 if (_race.Race.Phase == RacePhase.Finished)
                 {

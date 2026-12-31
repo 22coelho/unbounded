@@ -419,9 +419,14 @@ namespace Unbounded.App
 
         private void ApplyControls(bool enabled)
         {
+            // Nobody drives after the finish, so the cars bring themselves to
+            // rest instead of coasting into the first Barrier.
+            bool stopping = _race.Phase == RacePhase.Finished;
+
             if (_input != null)
             {
                 _input.ControlsEnabled = enabled;
+                _input.Stopping = stopping;
             }
 
             if (_opponents == null)
@@ -434,6 +439,7 @@ namespace Unbounded.App
                 if (opponent != null)
                 {
                     opponent.ControlsEnabled = enabled;
+                    opponent.Stopping = stopping;
                 }
             }
         }

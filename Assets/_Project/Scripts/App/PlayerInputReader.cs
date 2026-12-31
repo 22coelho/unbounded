@@ -17,6 +17,9 @@ namespace Unbounded.App
         [SerializeField] private CarController _car;
         [SerializeField] private LapProgressTracker _lapProgress;
 
+        private readonly FinishStop _finishStop = new FinishStop();
+        private bool _stopping;
+
         private InputActionMap _driveMap;
         private InputActionMap _menuMap;
         private InputAction _steer;
@@ -36,6 +39,29 @@ namespace Unbounded.App
 
         /// <summary>Whether throttle, steering, brake, and reset reach the car.</summary>
         public bool ControlsEnabled { get; set; } = true;
+
+        /// <summary>
+        /// Whether the car is being brought to rest on the Road, once the Race is
+        /// over and the player no longer drives it.
+        /// </summary>
+        public bool Stopping
+        {
+            get => _stopping;
+            set
+            {
+                if (value == _stopping)
+                {
+                    return;
+                }
+
+                _stopping = value;
+                _finishStop.Reset();
+                if (_car != null)
+                {
+                    _car.SetInput(default);
+                }
+            }
+        }
 
         /// <summary>
         /// How sharply the car answers steering. It curves the stick, softer near
@@ -117,6 +143,15 @@ namespace Unbounded.App
             }
         }
 
+        private void FixedUpdate()
+        {
+            if (_stopping && !ControlsEnabled && _car != null && _lapProgress != null)
+            {
+                _car.SetInput(_finishStop.Step(_lapProgress.Track, _car,
+                    _car.GetComponent<Rigidbody>(), Time.fixedDeltaTime));
+            }
+        }
+
         private void Update()
         {
             PausePressed = _pause != null && _pause.WasPressedThisFrame();
@@ -132,7 +167,11 @@ namespace Unbounded.App
 
             if (!ControlsEnabled)
             {
-                _car.SetInput(default);
+                if (!_stopping)
+                {
+                    _car.SetInput(default);
+                }
+
                 return;
             }
 

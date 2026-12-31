@@ -35,6 +35,9 @@ namespace Unbounded.App
             BuildCounter();
         }
 
+        /// <summary>The Track the car is measured against.</summary>
+        public TrackRoot Track => _track;
+
         public int CurrentLap
         {
             get

@@ -22,6 +22,7 @@ namespace Unbounded.App
         [SerializeField] private float _gridDistance;
         [SerializeField] private float _gridLateral;
 
+        private readonly FinishStop _finishStop = new FinishStop();
         private RacingLineFollower _driver;
         private LapCounter _lapCounter;
         private float _progress;
@@ -30,6 +31,9 @@ namespace Unbounded.App
 
         /// <summary>Whether driving input reaches the car; off during the Countdown and after the finish.</summary>
         public bool ControlsEnabled { get; set; }
+
+        /// <summary>Whether the car is brought to rest on the Road while the controls are off.</summary>
+        public bool Stopping { get; set; }
 
         /// <summary>The car this driver feeds.</summary>
         public CarController Car => _car;
@@ -106,6 +110,7 @@ namespace Unbounded.App
 
             _car?.ResetNitro();
             _driver?.Reset();
+            _finishStop.Reset();
             ResetProgress();
         }
 
@@ -146,9 +151,13 @@ namespace Unbounded.App
 
             if (!ControlsEnabled)
             {
-                _car.SetInput(default);
+                _car.SetInput(Stopping
+                    ? _finishStop.Step(_track, _car, _body, Time.fixedDeltaTime)
+                    : default);
                 return;
             }
+
+            _finishStop.Reset();
 
             TrackProjection projection = _track.Project(_body.position);
             TrackProgress(projection.Distance);
