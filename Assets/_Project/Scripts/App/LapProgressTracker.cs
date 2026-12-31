@@ -116,7 +116,7 @@ namespace Unbounded.App
 
             _wrongWay.Step(
                 Vector3.Dot(carForward, trackForward),
-                _body.linearVelocity.magnitude,
+                Vector3.Dot(_body.linearVelocity, trackForward),
                 Time.fixedDeltaTime);
         }
 
