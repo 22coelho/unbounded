@@ -91,6 +91,8 @@ namespace Unbounded.Editor
                 track,
                 lapProgress);
 
+            CreateTrackMap(hud.transform, track, car, opponents);
+
             var raceObject = new GameObject("Race Controller");
             var race = raceObject.AddComponent<RaceController>();
             race.Configure(lapProgress, input, hud, opponents: opponents);
@@ -1775,6 +1777,58 @@ namespace Unbounded.Editor
             hud.ConfigureLapTimes(lapTime, bestLap, split);
             hud.Bind(lapProgress);
             return hud;
+        }
+
+        /// <summary>
+        /// The Track map, above the Nitro meter on the left, where the Road and
+        /// the car never are at any screen shape. It is drawn first, so the
+        /// overlays cover it.
+        /// </summary>
+        private static void CreateTrackMap(Transform parent, TrackRoot track, GameObject player, AiDriver[] opponents)
+        {
+            var mapObject = new GameObject("Track Map", typeof(RectTransform));
+            mapObject.transform.SetParent(parent, false);
+            mapObject.transform.SetAsFirstSibling();
+            var mapRect = mapObject.GetComponent<RectTransform>();
+            mapRect.anchorMin = Vector2.zero;
+            mapRect.anchorMax = Vector2.zero;
+            mapRect.pivot = Vector2.zero;
+            mapRect.anchoredPosition = new Vector2(36f, 118f);
+            mapRect.sizeDelta = new Vector2(208f, 300f);
+
+            // The Kerbs run behind the map, and the outline is lost on them.
+            var background = mapObject.AddComponent<Image>();
+            background.color = new Color(0.02f, 0.03f, 0.05f, 0.5f);
+            background.raycastTarget = false;
+
+            var outline = CreateMapPart<TrackOutline>(mapObject.transform, "Outline", 208f);
+            outline.color = new Color(0.93f, 0.95f, 1f);
+
+            // The player's dot comes last, on top of any car beside it.
+            var cars = new Transform[opponents.Length + 1];
+            var dots = new MapDot[cars.Length];
+            for (int i = 0; i < opponents.Length; i++)
+            {
+                cars[i] = opponents[i].transform;
+                dots[i] = CreateMapPart<MapDot>(mapObject.transform, opponents[i].name, 19f);
+                dots[i].Configure(ArtPalette.OpponentPaint[i].gamma, new Color(0.02f, 0.03f, 0.05f), 2.5f);
+            }
+
+            cars[opponents.Length] = player.transform;
+            dots[opponents.Length] = CreateMapPart<MapDot>(mapObject.transform, "Player", 30f);
+            dots[opponents.Length].Configure(ArtPalette.PlayerPaint.gamma, Color.white, 4.5f);
+
+            mapObject.AddComponent<TrackMap>().Configure(track, outline, cars, dots);
+        }
+
+        private static T CreateMapPart<T>(Transform parent, string name, float size) where T : Graphic
+        {
+            var part = new GameObject(name, typeof(RectTransform));
+            part.transform.SetParent(parent, false);
+            var graphic = part.AddComponent<T>();
+            graphic.raycastTarget = false;
+            graphic.rectTransform.sizeDelta = new Vector2(size, size);
+            return graphic;
         }
 
         /// <summary>

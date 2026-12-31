@@ -156,7 +156,7 @@ namespace Unbounded.Tests.PlayMode
                 }
             }
 
-            foreach (string name in new[] { "Nitro Meter", "Start Lights" })
+            foreach (string name in new[] { "Nitro Meter", "Start Lights", "Track Map" })
             {
                 boxes.Add((name, BoxOf(hud, (RectTransform)hud.transform.Find(name))));
             }
