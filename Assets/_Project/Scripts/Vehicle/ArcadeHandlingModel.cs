@@ -92,7 +92,7 @@ namespace Unbounded.Vehicle
             float brake = Clamp01(input.Brake);
             float steer = Clamp(input.Steer, -1f, 1f);
 
-            UpdateSteering(steer, dt);
+            UpdateSteering(steer, input.SteeringRateScale, dt);
             UpdateNitro(input.Nitro, dt);
 
             float forwardSpeed = motion.ForwardSpeed;
@@ -408,10 +408,13 @@ namespace Unbounded.Vehicle
             return _config.NitroForce * authority;
         }
 
-        private void UpdateSteering(float steer, float dt)
+        private void UpdateSteering(float steer, float rateScale, float dt)
         {
+            float scale = rateScale > 0f
+                ? Clamp(rateScale, SteeringCurve.MinSensitivity, SteeringCurve.MaxSensitivity)
+                : 1f;
             float target = steer * _config.MaxSteeringAngle;
-            _steeringAngle = MoveTowards(_steeringAngle, target, _config.SteeringRate * dt);
+            _steeringAngle = MoveTowards(_steeringAngle, target, _config.SteeringRate * scale * dt);
         }
 
         private static float Clamp01(float value) => Clamp(value, 0f, 1f);

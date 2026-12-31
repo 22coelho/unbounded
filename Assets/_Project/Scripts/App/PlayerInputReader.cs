@@ -29,6 +29,7 @@ namespace Unbounded.App
         private InputAction _quit;
         private InputAction _navigate;
         private InputAction _clearBest;
+        private bool _steeringByKey;
 
         /// <summary>The car this reader drives.</summary>
         public CarController Car => _car;
@@ -37,9 +38,10 @@ namespace Unbounded.App
         public bool ControlsEnabled { get; set; } = true;
 
         /// <summary>
-        /// Shapes the steering input curve without touching the handling
-        /// parameters. One is the raw stick, below one is softer near centre,
-        /// above one is sharper.
+        /// How sharply the car answers steering. It curves the stick, softer near
+        /// centre below one and sharper above. A key has no middle to curve, so
+        /// it scales how fast the wheels turn instead. One changes neither, and
+        /// full lock is always full lock.
         /// </summary>
         public float SteeringSensitivity { get; set; } = 1f;
 
@@ -140,10 +142,18 @@ namespace Unbounded.App
                 _car.GetComponent<DriftEffects>()?.ClearMarks();
             }
 
+            // Only a real reading changes the device, so a released key centres
+            // the wheels at the rate it turned them.
+            float steer = Mathf.Clamp(_steer.ReadValue<float>(), -1f, 1f);
+            if (steer != 0f)
+            {
+                _steeringByKey = _steer.activeControl?.device is Keyboard;
+            }
+
             _car.SetInput(new HandlingInput
             {
-                Steer = SteeringCurve.Apply(
-                    Mathf.Clamp(_steer.ReadValue<float>(), -1f, 1f), SteeringSensitivity),
+                Steer = SteeringCurve.Apply(steer, SteeringSensitivity),
+                SteeringRateScale = _steeringByKey ? SteeringSensitivity : 1f,
                 Throttle = Mathf.Clamp01(_throttle.ReadValue<float>()),
                 Brake = Mathf.Clamp01(_brake.ReadValue<float>()),
                 Nitro = _nitro != null && _nitro.IsPressed(),

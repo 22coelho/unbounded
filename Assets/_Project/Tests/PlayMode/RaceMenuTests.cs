@@ -7,6 +7,7 @@ using Unbounded.App;
 using Unbounded.Core;
 using Unbounded.Race;
 using Unbounded.UI;
+using Unbounded.Vehicle;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -352,6 +353,38 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(finish.text, Does.Contain("LAP 1   1:02.35\n"));
             Assert.That(finish.text, Does.Contain("LAP 2   1:02.34   BEST"));
             hud.HideFinish();
+        }
+
+        [UnityTest]
+        public IEnumerator TheSteeringSettingReachesTheKeyboardOnly()
+        {
+            yield return LoadRacing(keepOpponents: true);
+            PlayerInputReader reader = Object.FindAnyObjectByType<PlayerInputReader>();
+            CarController car = reader.Car;
+
+            foreach (float setting in new[] { 0.5f, 1f, 2f })
+            {
+                reader.SteeringSensitivity = setting;
+                yield return Hold(Key.D);
+                Assert.That(car.CurrentInput.Steer, Is.EqualTo(1f), "A held key must be full lock.");
+                Assert.That(car.CurrentInput.SteeringRateScale, Is.EqualTo(setting));
+
+                yield return Hold();
+                Assert.That(car.CurrentInput.Steer, Is.Zero);
+                Assert.That(car.CurrentInput.SteeringRateScale, Is.EqualTo(setting),
+                    "A released key must centre at the same rate.");
+
+                yield return Pad(new GamepadState { leftStick = new Vector2(0.6f, 0f) });
+                Assert.That(car.CurrentInput.Steer, Is.InRange(0.2f, 0.9f));
+                Assert.That(car.CurrentInput.SteeringRateScale, Is.EqualTo(1f), "The stick keeps its rate.");
+                yield return Pad(new GamepadState());
+                Assert.That(car.CurrentInput.SteeringRateScale, Is.EqualTo(1f));
+
+                foreach (AiDriver driver in Object.FindObjectsByType<AiDriver>())
+                {
+                    Assert.That(driver.Car.CurrentInput.SteeringRateScale, Is.Zero, "The AI never sees the setting.");
+                }
+            }
         }
 
         [UnityTest]

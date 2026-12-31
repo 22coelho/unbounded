@@ -6,8 +6,9 @@ namespace Unbounded.Vehicle
     /// Shapes the raw stick into steering input. Sensitivity is the exponent of
     /// the curve rather than a change to the handling parameters: above one
     /// sharpens the response near centre, below one gentles it, and full lock
-    /// is always full lock. The handling model never sees the setting, so the
-    /// car's grip and yaw behaviour stay exactly as tuned.
+    /// is always full lock. A key is always at full lock, so the keyboard passes
+    /// the setting on as <see cref="HandlingInput.SteeringRateScale"/> instead.
+    /// Neither changes the car's grip.
     /// </summary>
     public static class SteeringCurve
     {
