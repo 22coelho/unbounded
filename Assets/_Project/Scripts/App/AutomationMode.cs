@@ -58,9 +58,11 @@ namespace Unbounded.App
         /// component it needs already exists and the Track has built its path.
         /// </summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void Install()
+        private static void Install() => Begin(Environment.GetCommandLineArgs());
+
+        /// <summary>Starts the run these flags ask for, or returns null when they ask for none.</summary>
+        public static AutomationMode Begin(string[] args)
         {
-            string[] args = Environment.GetCommandLineArgs();
             bool capture = HasFlag(args, CaptureFlag);
             bool autopilot = HasFlag(args, AutopilotFlag) || capture;
             bool logFrames = HasFlag(args, FrameLogFlag);
@@ -68,12 +70,13 @@ namespace Unbounded.App
 
             if (!autopilot && !logFrames && minutes <= 0f)
             {
-                return;
+                return null;
             }
 
             var host = new GameObject("Automation Mode");
             var mode = host.AddComponent<AutomationMode>();
             mode.Open(autopilot, logFrames, minutes, capture, args);
+            return mode;
         }
 
         private void Open(bool autopilot, bool logFrames, float minutes, bool capture, string[] args)
@@ -104,6 +107,9 @@ namespace Unbounded.App
             {
                 return;
             }
+
+            // The best Lap and the settings on disk belong to the player.
+            _race.SavesProgress = false;
 
             TrackRoot track = FindAnyObjectByType<TrackRoot>();
             PlayerInputReader input = FindAnyObjectByType<PlayerInputReader>();

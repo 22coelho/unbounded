@@ -60,6 +60,12 @@ namespace Unbounded.App
         public bool IsPaused => _paused;
 
         /// <summary>
+        /// Whether best Laps and settings are written to disk. Off while the
+        /// autopilot drives, so its Laps never replace the player's.
+        /// </summary>
+        public bool SavesProgress { get; set; } = true;
+
+        /// <summary>
         /// Ends the program once the settings are written. Replaceable, so a
         /// test can watch a quit without stopping itself.
         /// </summary>
@@ -260,14 +266,16 @@ namespace Unbounded.App
             if (_race.LastLapTime > 0f && _bestLap.TryRecord(_race.LastLapTime))
             {
                 _bestLapImprovedThisRace = true;
-                PlayerSettingsStore.SaveBestLap(_bestLap.Time);
+                if (SavesProgress)
+                {
+                    PlayerSettingsStore.SaveBestLap(_bestLap.Time);
+                }
             }
         }
 
         private void OnApplicationQuit()
         {
-            PlayerSettingsStore.SaveSettings(_settings);
-            PlayerSettingsStore.Flush();
+            SaveSettings();
         }
 
         /// <summary>
@@ -296,8 +304,7 @@ namespace Unbounded.App
             }
             else
             {
-                PlayerSettingsStore.SaveSettings(_settings);
-                PlayerSettingsStore.Flush();
+                SaveSettings();
             }
 
             ApplyControls(!paused && _race.Phase == RacePhase.Racing);
@@ -310,8 +317,7 @@ namespace Unbounded.App
             Time.timeScale = 1f;
             _paused = false;
             AudioListener.pause = false;
-            PlayerSettingsStore.SaveSettings(_settings);
-            PlayerSettingsStore.Flush();
+            SaveSettings();
             ExitGame();
         }
 
@@ -625,7 +631,21 @@ namespace Unbounded.App
                     _settings.SteeringSensitivity + direction * SensitivityStep);
 
             ApplySettings();
+            if (SavesProgress)
+            {
+                PlayerSettingsStore.SaveSettings(_settings);
+            }
+        }
+
+        private void SaveSettings()
+        {
+            if (!SavesProgress)
+            {
+                return;
+            }
+
             PlayerSettingsStore.SaveSettings(_settings);
+            PlayerSettingsStore.Flush();
         }
 
         private void ApplySettings()
@@ -646,7 +666,10 @@ namespace Unbounded.App
                 return;
             }
 
-            PlayerSettingsStore.ClearBestLap();
+            if (SavesProgress)
+            {
+                PlayerSettingsStore.ClearBestLap();
+            }
         }
     }
 }

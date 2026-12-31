@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using NUnit.Framework;
 using Unbounded.AI;
 using Unbounded.App;
@@ -310,6 +311,56 @@ namespace Unbounded.Tests.PlayMode
             yield return Pad(held);
             Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown), "A fresh Y press must restart.");
         }
+
+        [UnityTest]
+        public IEnumerator AutomatedRunsLeaveThePlayersSavesAlone(
+            [Values("-autopilot", "-captureClip")] string flag)
+        {
+            yield return LoadRacing();
+            bool background = Application.runInBackground;
+            string clip = Path.Combine(Application.temporaryCachePath, "automation-test");
+            AutomationMode run = AutomationMode.Begin(new[] { flag, "-capturePath", clip });
+            try
+            {
+                yield return Frames();
+
+                // A Lap that beats the stored 30 seconds, by the event the car raises.
+                RaiseLapCompleted();
+                Assert.That(_race.Race.LastLapTime, Is.GreaterThan(0f).And.LessThan(30f));
+                Assert.That(PlayerPrefs.GetFloat(BestLapKey), Is.EqualTo(30f),
+                    "An automated Lap must not replace the player's best Lap.");
+
+                // Different values on disk show any write of the run's own settings.
+                PlayerPrefs.SetFloat(VolumeKey, 0.9f);
+                PlayerPrefs.SetFloat(SteeringKey, 1.4f);
+                _race.SetPaused(true);
+                _race.SetPaused(false);
+                _race.SendMessage("OnApplicationQuit");
+                Assert.That(Volume, Is.EqualTo(0.9f), "An automated run must not save the volume.");
+                Assert.That(PlayerPrefs.GetFloat(SteeringKey), Is.EqualTo(1.4f),
+                    "An automated run must not save the steering.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(run.gameObject);
+                Application.runInBackground = background;
+                if (Directory.Exists(clip))
+                {
+                    Directory.Delete(clip, true);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator APlayersFasterLapIsSaved()
+        {
+            yield return LoadRacing();
+            yield return Frames();
+            RaiseLapCompleted();
+            Assert.That(PlayerPrefs.GetFloat(BestLapKey), Is.EqualTo(_race.Race.LastLapTime));
+        }
+
+        private void RaiseLapCompleted() => _race.SendMessage("OnLapCompleted");
 
         private static float Volume => PlayerPrefs.GetFloat(VolumeKey);
 
