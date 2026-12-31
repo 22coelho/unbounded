@@ -23,6 +23,18 @@ namespace Unbounded.Vehicle
         /// <summary>The steepest slip angle a single axle is asked about, in radians.</summary>
         private const float MaxAxleSlip = 1.4f;
 
+        /// <summary>
+        /// The least a gripping rear keeps under drive, as a multiple of the
+        /// front's lateral grip. Above one, the front always lets go first.
+        /// </summary>
+        private const float DrivenRearGripMargin = 1.1f;
+
+        /// <summary>
+        /// Rear slip at which drive takes its full share of the rear's grip, as
+        /// a multiple of the drift slip angle. The share starts at one.
+        /// </summary>
+        private const float FullSlideSlipRatio = 1.5f;
+
         private readonly HandlingConfig _config;
         private float _steeringAngle;
         private float _nitroCharge = 1f;
@@ -184,6 +196,19 @@ namespace Unbounded.Vehicle
 
             float rearCapacity = LateralCapacity(
                 _config.RearLateralGrip, grip, rearUtilisation);
+            if (rearDemand > 0f && handbrakeForce <= 0f)
+            {
+                // Drive may hold a slide but never start one. While the rear
+                // grips, the engine cannot take it below the front's grip; once
+                // it is sliding or has been locked, drive spends its full share
+                // of the budget, and that is what keeps a drift going.
+                float gripping = MathF.Max(rearCapacity, grip * MathF.Min(
+                    _config.RearLateralGrip,
+                    _config.FrontLateralGrip * DrivenRearGripMargin));
+                rearCapacity = Lerp(
+                    gripping, rearCapacity, MathF.Max(_rearLockBlend, RearSlide(rearSlip)));
+            }
+
             rearCapacity = Lerp(rearCapacity,
                 _config.RearLateralGrip * grip * _config.LockedRearGrip, _rearLockBlend);
 
@@ -337,6 +362,17 @@ namespace Unbounded.Vehicle
         {
             float factor = MathF.Sqrt(MathF.Max(0f, 1f - longitudinalUtilisation * longitudinalUtilisation));
             return lateralGrip * grip * factor;
+        }
+
+        /// <summary>
+        /// How far the rear tyre is into a slide, from 0 at the drift slip
+        /// angle to 1 at <see cref="FullSlideSlipRatio"/> times it.
+        /// </summary>
+        private float RearSlide(float rearSlip)
+        {
+            float driftSlip = MathF.Max(0.01f, _config.DriftSlipAngle * Deg2Rad);
+            return Clamp01(
+                (MathF.Abs(rearSlip) / driftSlip - 1f) / (FullSlideSlipRatio - 1f));
         }
 
         /// <summary>Moves a 0..1 lock blend toward its target at the attack or release rate.</summary>

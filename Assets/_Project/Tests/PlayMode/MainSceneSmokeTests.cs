@@ -79,6 +79,29 @@ namespace Unbounded.Tests.PlayMode
             body.linearVelocity = pose.rotation * Vector3.forward * speed;
         }
 
+        private static readonly Pose OpenPadPose = new Pose(new Vector3(0f, 200f, 0f), Quaternion.identity);
+
+        /// <summary>
+        /// Takes the car off the Track to a wide flat pad with asphalt grip, so
+        /// a handling test can turn for as long as it likes without a Barrier.
+        /// </summary>
+        private static Rigidbody PutOnAnOpenPad(CarController car)
+        {
+            Assert.That(car, Is.Not.Null, "The Main scene must contain a drivable car.");
+            DisablePlayerInput();
+            car.GetComponent<CarSurfaceAdapter>().enabled = false;
+            car.Surface = HandlingSurface.Road;
+
+            GameObject pad = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            pad.transform.position = OpenPadPose.position + Vector3.down * 0.5f;
+            pad.transform.localScale = new Vector3(1200f, 1f, 1200f);
+            pad.GetComponent<Collider>().sharedMaterial = car.GetComponent<Collider>().sharedMaterial;
+
+            Rigidbody body = car.GetComponent<Rigidbody>();
+            LaunchAt(body, OpenPadPose, 0f);
+            return body;
+        }
+
         private static TrackRoot FindTrack()
         {
             TrackRoot track = Object.FindAnyObjectByType<TrackRoot>();
@@ -1226,6 +1249,43 @@ namespace Unbounded.Tests.PlayMode
             }
 
             Assert.That(errors, Is.Empty, "The drift logged errors: " + string.Join(" | ", errors.Take(5)));
+        }
+
+        [UnityTest]
+        public IEnumerator FullThrottleAndFullLockDoNotStartADrift()
+        {
+            yield return LoadMainScene();
+            CarController car = Object.FindAnyObjectByType<CarController>();
+            Rigidbody body = PutOnAnOpenPad(car);
+            string drifts = string.Empty;
+
+            try
+            {
+                Time.timeScale = 6f;
+                foreach (float speed in new[] { 0f, 6f, 11f, 16f, 22f, 30f, 45f })
+                {
+                    LaunchAt(body, OpenPadPose, speed);
+                    float peakSlip = 0f;
+                    bool drifted = false;
+
+                    for (int i = 0; i < 250; i++)
+                    {
+                        car.SetInput(new HandlingInput { Throttle = 1f, Steer = 1f });
+                        yield return new WaitForFixedUpdate();
+                        peakSlip = Mathf.Max(peakSlip, Mathf.Abs(car.SlipAngleDegrees));
+                        drifted |= car.IsDrifting;
+                    }
+
+                    TestContext.WriteLine($"From {speed} m/s: peak slip {peakSlip:0.0}, drift={drifted}.");
+                    drifts += drifted ? $"{speed} m/s: {peakSlip:0.0} degrees. " : string.Empty;
+                }
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+            }
+
+            Assert.That(drifts, Is.Empty, "Throttle may hold a slide but must never start one.");
         }
 
         [UnityTest]
