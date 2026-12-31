@@ -17,8 +17,8 @@ The definition-of-done builds are written to:
 | macOS (Apple Silicon) | `Builds/macOS/Unbounded.app` |
 | Windows (64-bit) | `Builds/Windows/Unbounded.exe` |
 
-Neither needs Unity installed. Launch the app or executable and the race starts
-immediately. The built players are published on the
+Neither needs Unity installed. Launch the app or executable and the game opens
+on its main screen. The built players are published on the
 [v0.2.0 release](https://github.com/22coelho/unbounded/releases/tag/v0.2.0) as
 `Unbounded-0.2.0-macOS-arm64.zip` and `Unbounded-0.2.0-Windows-x86_64.zip`.
 `Builds/` is ignored by git, so local binaries are produced with the commands in
@@ -107,8 +107,8 @@ Unattended runs of a built player read these flags, defined in
 
 Runs with `-autopilot` or `-captureClip` never save a best lap, its splits, or
 settings, so they cannot replace the player's. Every run with one of these flags is
-muted and drives the default car, whatever the player has chosen, so runs can be
-compared.
+muted, skips the main screen, and drives the default car, whatever the player has
+chosen, so runs can be compared.
 
 A visual bug is reproduced, not argued about: capture it, then compare the
 frames.
@@ -124,13 +124,14 @@ frames.
 | Nitro | A / Cross | Left Shift |
 | Reset to track | Y / Triangle | R |
 | Pause / resume | Start | Escape |
-| Quit from the pause menu or the finish screen | Select | Q |
-| Pause menu select | D-pad up/down | Up / Down or W / S |
-| Pause menu adjust | D-pad or left stick left/right | Left / Right or A / D |
+| Quit from the main screen, the pause menu, or the finish screen | Select | Q |
+| Menu select | D-pad or left stick up/down | Up / Down or W / S |
+| Menu adjust | D-pad or left stick left/right | Left / Right or A / D |
 | Confirm a menu row | A / Cross | Enter |
 | Change car from the finish screen | X / Square | C |
-| Leave the car screen without changing | B / Circle or Start | Escape |
-| Clear best lap and its splits | X / Square | Backspace |
+| Leave the car screen without changing, or the settings page | B / Circle or Start | Escape |
+| Main menu from the finish screen | Start | Escape |
+| Clear best lap and its splits in the pause menu | X / Square | Backspace |
 | Restart after the finish | Y / Triangle | R |
 | Restart from the pause menu, on any row | Y / Triangle | R |
 
@@ -139,10 +140,17 @@ is released, even when two opposite keys are held. A push that selects a row doe
 nothing else until it returns to centre, so a diagonal push never restarts the
 Race. Q and Select do nothing while racing.
 
-**Changing car.** CHANGE CAR in the pause menu, or C on the finish screen, opens
-the car screen: three cars (Testarossa, R35, and C63) in eight colours, shown on
+**The main screen.** The game opens here, with your car circling beside the menu
+and the whole field waiting on the Grid. START RACE runs the Countdown, YOUR CAR
+opens the car screen and comes back, and SETTINGS holds the volume, the steering,
+and clearing the best lap. MAIN MENU in the pause menu, or Escape on the finish
+screen, leads back and gives up that race. The menu stops at its ends and only
+Enter, A, or the Quit button ends the game, so the driving keys never do.
+
+**Changing car.** YOUR CAR on the main screen, CHANGE CAR in the pause menu, or C
+on the finish screen opens the car screen: three cars (Testarossa, R35, and C63) in eight colours, shown on
 the real car while the race waits. RACE saves the choice and starts a new race in
-it; going back leaves the race and the car as they were. The cars differ in looks
+it, or DONE saves it and returns to the main screen; going back leaves the race and the car as they were. The cars differ in looks
 only and share one handling model, so a best lap counts for all of them.
 
 ## The handling model
@@ -334,11 +342,13 @@ still fits. The Countdown is five start lights that fill red and turn green, a
 one-time control hint appears after the first start, the finish screen has a
 results table with every driver's time and best lap, lists the player's lap
 times, and flags a new best, and a place change flashes the position label. The
-pause menu can restart the race without reloading the scene. The player's car
+pause menu can restart the race, or return to the main screen, without reloading
+the scene. The player's car
 carries every body, each with its own wheels, and `App/PlayerCarLook` shows the
 chosen one and paints it; the map dot and the player's row in the results take the
-same colour. On the car screen a second camera circles the car on real time, rises
-to look over a Barrier beside it, and hides the opponents until it closes. Engine pitch
+same colour. On the main screen and the car screen a second camera circles the car on
+real time, rises to look over a Barrier beside it, and hides the opponents until
+it closes. Engine pitch
 follows speed and throttle, tyre screech follows lateral slip, and impacts are
 one-shots scaled by closing speed; all audio is synthesised and diegetic.
 Barriers, other cars, and any low edge that takes real speed off the car make an
@@ -350,7 +360,7 @@ and two world-space skid marks. The handling model decides when the rear tyres
 are sliding (a drift, a locked rear axle, or 12° of slip at the tyre itself) and
 the effects follow that alone, so they cannot claim a slide the physics is not
 doing. A tight, slow turn does not smoke. On the Grass the wheels throw up dust
-and blades. The effects are drawn once, too small to see, while the game loads,
+and blades. The effects are drawn once, too small to see, as the main screen opens,
 so the first burst and the first drift do not stall the picture. The effect
 clears itself on a reset or a restart instead of drawing a line across the map.
 
@@ -369,7 +379,7 @@ Assets/_Project/
 │   ├── Track/    centreline spline, generated road, checkpoints
 │   ├── AI/       racing-line follower
 │   ├── Race/     countdown, laps, standings, restart
-│   ├── UI/       HUD and finish screen
+│   ├── UI/       HUD, menus, and finish screen
 │   └── App/      composition root, race flow, verification harness
 └── Tests/        EditMode (handling, track path, race) and PlayMode (drives the circuit)
 ```
