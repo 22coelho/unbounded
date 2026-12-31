@@ -1,4 +1,5 @@
 using System.IO;
+using Unbounded.Core;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -46,7 +47,8 @@ namespace Unbounded.Editor
 
         // Cars. The player is the one teal car on the Grid, so their silhouette
         // separates from the field and from the red Kerbs at a glance.
-        public static readonly Color PlayerPaint = Linear(0x1F, 0xBE, 0xB0);
+        // The other colours on offer are listed in CarChoice.
+        public static readonly Color PlayerPaint = CarChoice.Default.Color.linear;
         public static readonly Color[] OpponentPaint =
         {
             Linear(0xE0, 0x43, 0x30),

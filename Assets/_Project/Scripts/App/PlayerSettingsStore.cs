@@ -9,13 +9,15 @@ namespace Unbounded.App
 {
     /// <summary>
     /// Reads and writes the small persistent slice of the game: the two
-    /// settings and the player's best Lap with its Checkpoint times. PlayerPrefs is deliberate here —
+    /// settings, the player's car, and the best Lap with its Checkpoint times. PlayerPrefs is deliberate here —
     /// there is no profile data worth inventing a file format for.
     /// </summary>
     public static class PlayerSettingsStore
     {
         private const string MasterVolumeKey = "settings.masterVolume";
         private const string SteeringSensitivityKey = "settings.steeringSensitivity";
+        private const string CarBodyKey = "car.body";
+        private const string CarPaintKey = "car.paint";
         private const string BestLapKey = "race.bestLapTime";
 
         // The Lap time the Checkpoint times belong to, then the times themselves.
@@ -35,6 +37,17 @@ namespace Unbounded.App
         {
             PlayerPrefs.SetFloat(MasterVolumeKey, settings.MasterVolume);
             PlayerPrefs.SetFloat(SteeringSensitivityKey, settings.SteeringSensitivity);
+        }
+
+        /// <summary>Loads the chosen car. A body or colour that does not exist becomes the default one.</summary>
+        public static CarChoice LoadCar() =>
+            new CarChoice(PlayerPrefs.GetInt(CarBodyKey, 0), PlayerPrefs.GetInt(CarPaintKey, 0));
+
+        public static void SaveCar(CarChoice choice)
+        {
+            PlayerPrefs.SetInt(CarBodyKey, choice.Body);
+            PlayerPrefs.SetInt(CarPaintKey, choice.Paint);
+            PlayerPrefs.Save();
         }
 
         /// <summary>Writes the preferences to disk, so a quit keeps the latest values.</summary>
