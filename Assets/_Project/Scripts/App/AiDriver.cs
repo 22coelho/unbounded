@@ -22,8 +22,13 @@ namespace Unbounded.App
         [SerializeField] private float _gridDistance;
         [SerializeField] private float _gridLateral;
 
+        /// <summary>Cars further than this cannot matter within the driver's reaction time.</summary>
+        private const float NearbyRange = 130f;
+
         private readonly FinishStop _finishStop = new FinishStop();
         private RacingLineFollower _driver;
+        private Rigidbody[] _otherCars;
+        private NearbyCar[] _nearbyCars;
         private LapCounter _lapCounter;
         private float _progress;
         private float _lastTrackDistance;
@@ -173,6 +178,7 @@ namespace Unbounded.App
                 LapCompletedAt = Time.fixedTimeAsDouble - (1f - lap.LineFraction) * Time.fixedDeltaTime;
             }
 
+            int nearbyCars = ReadNearbyCars();
             Vector3 localVelocity = transform.InverseTransformDirection(_body.linearVelocity);
             AiControls controls = _driver.Step(
                 new AiSituation
@@ -183,7 +189,9 @@ namespace Unbounded.App
                     CorneringGripUse = _car.CorneringGripUse,
                     PlayerProgressAhead = _player != null ? _player.Progress - _progress : 0f,
                     NitroCharge = _car.NitroCharge,
-                    NitroLockedOut = _car.IsNitroLockedOut
+                    NitroLockedOut = _car.IsNitroLockedOut,
+                    NearbyCars = _nearbyCars,
+                    NearbyCarCount = nearbyCars
                 },
                 _track.RacingLine,
                 Time.fixedDeltaTime);
@@ -196,6 +204,49 @@ namespace Unbounded.App
                 Nitro = controls.Nitro,
                 Handbrake = controls.Handbrake
             });
+        }
+
+        /// <summary>
+        /// Fills the reused buffer with the cars around this one. The cars are
+        /// found once, because none joins a Race after it starts.
+        /// </summary>
+        private int ReadNearbyCars()
+        {
+            if (_otherCars == null)
+            {
+                CarController[] cars = FindObjectsByType<CarController>();
+                _otherCars = new Rigidbody[cars.Length];
+                _nearbyCars = new NearbyCar[cars.Length];
+                for (int i = 0; i < cars.Length; i++)
+                {
+                    _otherCars[i] = cars[i] == _car ? null : cars[i].GetComponent<Rigidbody>();
+                }
+            }
+
+            int count = 0;
+            Vector3 position = _body.position;
+            for (int i = 0; i < _otherCars.Length; i++)
+            {
+                Rigidbody other = _otherCars[i];
+                if (other == null)
+                {
+                    continue;
+                }
+
+                Vector3 otherPosition = other.position;
+                if ((otherPosition - position).sqrMagnitude > NearbyRange * NearbyRange)
+                {
+                    continue;
+                }
+
+                _nearbyCars[count++] = new NearbyCar
+                {
+                    Position = otherPosition,
+                    Velocity = other.linearVelocity
+                };
+            }
+
+            return count;
         }
 
         /// <summary>Accumulates arc length along the Track, unwrapping at the seam.</summary>

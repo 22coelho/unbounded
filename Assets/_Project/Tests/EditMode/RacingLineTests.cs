@@ -78,6 +78,24 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
+        public void TheLineKnowsHowMuchRoadIsOnEachSide()
+        {
+            TrackPath centre = CreateCentreline();
+            RacingLine line = Create();
+            float width = TrackShape.Default.HalfWidth * 2f;
+
+            for (float distance = -20f; distance < line.Length + 20f; distance += 7f)
+            {
+                line.SampleRoad(distance, out float left, out float right);
+                float lateral = centre.Project(line.SamplePosition(distance)).LateralOffset;
+
+                Assert.That(left + right, Is.EqualTo(width).Within(0.01f));
+                Assert.That(left - right, Is.EqualTo(lateral * 2f).Within(0.3f),
+                    $"The Road edges are wrong at {distance:0}m along the line.");
+            }
+        }
+
+        [Test]
         public void TheLineTakesTheInsideOfTheHairpin()
         {
             TrackPath centre = CreateCentreline();

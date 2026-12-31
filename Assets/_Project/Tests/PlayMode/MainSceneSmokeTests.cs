@@ -446,6 +446,69 @@ namespace Unbounded.Tests.PlayMode
             }
         }
 
+        /// <summary>
+        /// Leaves the player's car standing on the Racing line, where a field
+        /// that only follows the line would drive into it, Lap after Lap.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator TheOpponentsGoRoundACarStoppedOnTheRacingLine()
+        {
+            float previousTimeScale = Time.timeScale;
+            Time.timeScale = 6f;
+
+            try
+            {
+                yield return LoadMainScene(keepOpponents: true);
+                DisablePlayerInput();
+
+                TrackRoot track = FindTrack();
+                RaceController race = Object.FindAnyObjectByType<RaceController>();
+                AiDriver[] field = Object.FindObjectsByType<AiDriver>();
+                var stopped = Object.FindAnyObjectByType<LapProgressTracker>().GetComponent<Rigidbody>();
+
+                const float at = 550f;
+                Vector3 spot = track.RacingLine.SamplePosition(at);
+                Teleport(stopped, spot + Vector3.up * 0.05f,
+                    Quaternion.LookRotation(track.RacingLine.SampleDirection(at), Vector3.up));
+
+                float startDeadline = Time.unscaledTime + 15f;
+                while (race.Race.Phase == RacePhase.Countdown && Time.unscaledTime < startDeadline)
+                {
+                    yield return null;
+                }
+
+                int lockedSteps = 0;
+                float maxLateral = 0f;
+                float raceSeconds = 0f;
+                while (raceSeconds < 120f && field.Any(o => o.LapsCompleted < 2))
+                {
+                    yield return new WaitForFixedUpdate();
+                    raceSeconds += Time.fixedDeltaTime;
+                    foreach (AiDriver opponent in field)
+                    {
+                        lockedSteps += opponent.Car.IsFrontLocked || opponent.Car.IsRearLocked ? 1 : 0;
+                        maxLateral = Mathf.Max(maxLateral,
+                            Mathf.Abs(track.Project(opponent.transform.position).LateralOffset));
+                    }
+                }
+
+                float shoved = Vector3.Distance(stopped.position, spot);
+                Assert.That(shoved, Is.LessThan(0.5f),
+                    $"The field shoved the stopped car {shoved:0.0}m instead of going round it.");
+                Assert.That(field.Min(o => o.LapsCompleted), Is.GreaterThanOrEqualTo(2),
+                    "An opponent was still held up by the stopped car.");
+                Assert.That(raceSeconds, Is.LessThan(100f),
+                    "Two Laps past one stopped car should cost next to nothing.");
+                Assert.That(maxLateral, Is.LessThan(track.Shape.HalfWidth),
+                    $"An opponent reached {maxLateral:0.0}m from the Centreline to get round.");
+                Assert.That(lockedSteps, Is.Zero, "An opponent locked an axle on the way round.");
+            }
+            finally
+            {
+                Time.timeScale = previousTimeScale;
+            }
+        }
+
         [UnityTest]
         public IEnumerator CarDrivesAndSteersWithTheChaseCameraBehind()
         {

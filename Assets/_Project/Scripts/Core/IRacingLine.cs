@@ -20,5 +20,8 @@ namespace Unbounded.Core
 
         /// <summary>The arc length of the closest point on the line to a world position.</summary>
         float Project(Vector3 position);
+
+        /// <summary>Metres of Road to the left and right of the line at a distance along it.</summary>
+        void SampleRoad(float distance, out float left, out float right);
     }
 }

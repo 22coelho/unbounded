@@ -20,10 +20,22 @@ namespace Unbounded.Track
         private const int RelaxationIterations = 600;
 
         private readonly TrackPath _path;
+        private readonly float[] _offsets;
+        private readonly float _halfWidth;
 
-        private RacingLine(TrackPath path)
+        private RacingLine(TrackPath path, TrackPath centreline, float halfWidth)
         {
             _path = path;
+            _halfWidth = halfWidth;
+
+            // How far the line sits from the Centreline, by distance along the
+            // line, so reading the Road at runtime needs no projection.
+            _offsets = new float[Mathf.CeilToInt(path.Length / SampleSpacing)];
+            for (int i = 0; i < _offsets.Length; i++)
+            {
+                Vector3 point = path.SamplePosition(path.Length * i / _offsets.Length);
+                _offsets[i] = centreline.Project(point).LateralOffset;
+            }
         }
 
         public float Length => _path.Length;
@@ -33,6 +45,16 @@ namespace Unbounded.Track
         public Vector3 SampleDirection(float distance) => _path.SampleDirection(distance);
 
         public float Project(Vector3 position) => _path.Project(position).Distance;
+
+        public void SampleRoad(float distance, out float left, out float right)
+        {
+            float at = _path.WrapDistance(distance) / _path.Length * _offsets.Length;
+            int index = Mathf.Min((int)at, _offsets.Length - 1);
+            float offset = Mathf.Lerp(
+                _offsets[index], _offsets[(index + 1) % _offsets.Length], at - index);
+            left = _halfWidth + offset;
+            right = _halfWidth - offset;
+        }
 
         /// <summary>
         /// Builds the line from a Centreline and the cross-section it must stay
@@ -72,7 +94,7 @@ namespace Unbounded.Track
                 }
             }
 
-            return new RacingLine(TrackPath.FromPolyline(points));
+            return new RacingLine(TrackPath.FromPolyline(points), centreline, shape.HalfWidth);
         }
     }
 }

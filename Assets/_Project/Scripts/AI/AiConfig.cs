@@ -56,6 +56,15 @@ namespace Unbounded.AI
         /// <summary>The slowest a corner is ever taken, so a tight hairpin is not a stop.</summary>
         public float MinCornerSpeed;
 
+        /// <summary>
+        /// Seconds before reaching a slower car at which the driver starts to
+        /// move over. Zero leaves it reacting only to cars alongside.
+        /// </summary>
+        public float TrafficSeconds;
+
+        /// <summary>Metres between car centres the driver leaves when it goes round another car.</summary>
+        public float PassClearance;
+
         /// <summary>How far ahead the player has to be before catch-up applies, in metres.</summary>
         public float CatchUpGap;
 
@@ -103,6 +112,8 @@ namespace Unbounded.AI
             BrakeMinimum = 0.08f,
             CurvatureProbe = 8f,
             MinCornerSpeed = 8f,
+            TrafficSeconds = 2.5f,
+            PassClearance = 2.8f,
             CatchUpGap = 80f,
             CatchUpRange = 120f,
             CatchUpBoost = 0.05f,

@@ -25,6 +25,9 @@ namespace Unbounded.AI
 
         private const float ThrottleDeadband = 0.4f;
 
+        /// <summary>Speed below which the driver waits with the pedals up instead of braking.</summary>
+        private const float CreepSpeed = 1f;
+
         /// <summary>Brake demand per metre per second over the target speed.</summary>
         private const float BrakeGain = 0.35f;
 
@@ -37,13 +40,14 @@ namespace Unbounded.AI
         /// <summary>The most steering added in one step while the driver is slowing hard.</summary>
         private const float SlowingSteerStep = 0.01f;
 
-        /// <summary>Share of the budget the driver treats as always spent, for bumps.</summary>
+        /// <summary>Share of the budget the driver treats as always spent, for bumps and other cars.</summary>
         private const float GripReserve = 0.1f;
 
         /// <summary>Grip a full turn of the wheel would ask for, as a multiple of the budget.</summary>
         private const float GripPerSteer = 8f;
 
         private readonly AiConfig _config;
+        private readonly TrafficPlanner _traffic;
 
         private float _lastSteer;
         private float _stuckSeconds;
@@ -52,6 +56,7 @@ namespace Unbounded.AI
         public RacingLineFollower(AiConfig config)
         {
             _config = config;
+            _traffic = new TrafficPlanner(config);
         }
 
         /// <summary>Forgets any stall, for a restart or a car placed back on the Grid.</summary>
@@ -60,6 +65,7 @@ namespace Unbounded.AI
             _lastSteer = 0f;
             _stuckSeconds = 0f;
             _reverseRemaining = 0f;
+            _traffic.Reset();
         }
 
         /// <summary>
@@ -81,10 +87,17 @@ namespace Unbounded.AI
 
             float distance = line.Project(situation.Position);
             float lookahead = Mathf.Max(2f, _config.LookaheadBase + speed * _config.LookaheadPerSpeed);
-            float steer = SteerToward(line.SamplePosition(distance + lookahead), situation);
+            _traffic.Step(situation, line, distance, speed, dt);
+            float steer = SteerToward(AimPoint(line, distance + lookahead, _traffic.Offset), situation);
 
             float lastSteer = _lastSteer;
             _lastSteer = steer;
+
+            if (_reverseRemaining > 0f && _traffic.IsBlockedBehind)
+            {
+                // Backing into the car behind would only pass the jam along.
+                _reverseRemaining = 0f;
+            }
 
             if (_reverseRemaining > 0f)
             {
@@ -96,6 +109,12 @@ namespace Unbounded.AI
 
             bool useNitro = WantsNitro(situation, line, distance);
             float target = TargetSpeed(pace, CornerLimitedSpeed(line, distance, speed, pace), useNitro);
+            if (_traffic.SpeedLimit < target)
+            {
+                target = _traffic.SpeedLimit;
+                useNitro = false;
+            }
+
             float error = target - speed;
 
             if (error > ThrottleDeadband)
@@ -106,6 +125,12 @@ namespace Unbounded.AI
                     Throttle = Mathf.Clamp01(0.5f + error * 0.25f),
                     Nitro = useNitro
                 };
+            }
+
+            if (target < ThrottleDeadband && speed < CreepSpeed)
+            {
+                // Held up by a stopped car. The brake would turn into reverse.
+                return new AiControls { Steer = steer };
             }
 
             if (error < -ThrottleDeadband)
@@ -220,7 +245,10 @@ namespace Unbounded.AI
             for (float ahead = 0f; ahead <= scan; ahead += halfProbe)
             {
                 Vector3 after = line.SampleDirection(distance + ahead + probe);
-                float curvature = Curvature(before, after, probe);
+                float curvature = SignedCurvature(before, after, probe);
+                // Off the line towards the inside of a corner the turn is tighter.
+                curvature = Mathf.Abs(curvature) /
+                            Mathf.Clamp(1f - curvature * _traffic.Offset, 0.5f, 1f);
                 before = middle;
                 middle = after;
 
@@ -246,21 +274,30 @@ namespace Unbounded.AI
 
             for (float ahead = 0f; ahead <= scan; ahead += probe)
             {
-                worst = Mathf.Max(worst, Curvature(
+                worst = Mathf.Max(worst, Mathf.Abs(SignedCurvature(
                     line.SampleDirection(distance + ahead),
                     line.SampleDirection(distance + ahead + probe),
-                    probe));
+                    probe)));
             }
 
             return worst;
         }
 
-        private static float Curvature(Vector3 before, Vector3 after, float probe)
+        private static Vector3 AimPoint(IRacingLine line, float distance, float offset)
+        {
+            Vector3 point = line.SamplePosition(distance);
+            return offset == 0f
+                ? point
+                : point + Vector3.Cross(Vector3.up, line.SampleDirection(distance)).normalized * offset;
+        }
+
+        /// <summary>Radians per metre over one probe; positive bends right.</summary>
+        private static float SignedCurvature(Vector3 before, Vector3 after, float probe)
         {
             float angle = Mathf.Atan2(
                 Vector3.Dot(Vector3.Cross(before, after), Vector3.up),
                 Vector3.Dot(before, after));
-            return Mathf.Abs(angle) / probe;
+            return angle / probe;
         }
 
         private float SteerToward(Vector3 target, AiSituation situation)
