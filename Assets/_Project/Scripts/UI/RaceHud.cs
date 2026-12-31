@@ -40,6 +40,9 @@ namespace Unbounded.UI
         [SerializeField] private MonoBehaviour _speedSource;
         [SerializeField] private Image[] _startLights = new Image[0];
 
+        /// <summary>The widest shape, 16:9, that the overlays were laid out for.</summary>
+        private const float DesignAspect = 16f / 9f;
+
         private const float PositionFlashSeconds = 0.65f;
         private static readonly Color PositionFlashColor = new Color(1f, 0.86f, 0.32f);
         private static readonly Color StartLightOffColor = new Color(0.07f, 0.07f, 0.08f, 0.72f);
@@ -509,11 +512,30 @@ namespace Unbounded.UI
             _readout = _readoutSource as IRaceReadout;
             _nitro = _nitroSource as INitroReadout;
             _speed = _speedSource as ISpeedReadout;
+            FitScreenShape();
             if (_readout == null)
             {
                 Debug.LogWarning("The HUD has no race readout to display.", this);
                 enabled = false;
             }
+        }
+
+        private void OnRectTransformDimensionsChange() => FitScreenShape();
+
+        /// <summary>
+        /// Scales the HUD by height alone on screens wider than 16:9. Scaling by
+        /// width as well would enlarge it there, until the finish screen no
+        /// longer fits from top to bottom.
+        /// </summary>
+        private void FitScreenShape()
+        {
+            if (!TryGetComponent(out CanvasScaler scaler))
+            {
+                return;
+            }
+
+            Rect screen = ((RectTransform)transform).rect;
+            scaler.matchWidthOrHeight = screen.width > screen.height * DesignAspect ? 1f : 0.5f;
         }
 
         private void Update()
