@@ -43,10 +43,11 @@ namespace Unbounded.Tests.PlayMode
     {
         private const string VolumeKey = "settings.masterVolume";
         private const string SteeringKey = "settings.steeringSensitivity";
-        private const string BestLapKey = "race.bestLapTime";
-        private static readonly string[] SavedKeys = { VolumeKey, SteeringKey, BestLapKey };
+        private const string BestLapKey = BestLapBackup.TimeKey;
+        private static readonly string[] SavedKeys = { VolumeKey, SteeringKey };
 
         private readonly Dictionary<string, float> _savedPrefs = new Dictionary<string, float>();
+        private BestLapBackup _bestLap;
         private InputSettings.BackgroundBehavior _background;
         private InputSettings.EditorInputBehaviorInPlayMode _editorInput;
         private Keyboard _keyboard;
@@ -56,6 +57,7 @@ namespace Unbounded.Tests.PlayMode
         [SetUp]
         public void SetUp()
         {
+            _bestLap = new BestLapBackup();
             _savedPrefs.Clear();
             foreach (string key in SavedKeys)
             {
@@ -108,7 +110,7 @@ namespace Unbounded.Tests.PlayMode
                 }
             }
 
-            PlayerPrefs.Save();
+            _bestLap.Restore();
         }
 
         [UnityTest]

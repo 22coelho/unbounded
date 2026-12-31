@@ -11,13 +11,14 @@ namespace Unbounded.Track
     public readonly struct LapUpdate
     {
         public LapUpdate(bool checkpointPassed, int checkpointIndex, bool lapCompleted, bool lapRejected,
-            float lineFraction = 0f)
+            float lineFraction = 0f, float checkpointFraction = 0f)
         {
             CheckpointPassed = checkpointPassed;
             CheckpointIndex = checkpointIndex;
             LapCompleted = lapCompleted;
             LapRejected = lapRejected;
             LineFraction = lineFraction;
+            CheckpointFraction = checkpointFraction;
         }
 
         /// <summary>A Checkpoint was passed in order.</summary>
@@ -39,6 +40,12 @@ namespace Unbounded.Track
         /// </summary>
         public readonly float LineFraction;
 
+        /// <summary>
+        /// How far through the sample's movement the Checkpoint was passed, from
+        /// 0 to 1. Zero when none was.
+        /// </summary>
+        public readonly float CheckpointFraction;
+
         public static LapUpdate None => new LapUpdate(false, -1, false, false);
 
         internal LapUpdate Merge(LapUpdate other) => new LapUpdate(
@@ -46,7 +53,8 @@ namespace Unbounded.Track
             other.CheckpointPassed ? other.CheckpointIndex : CheckpointIndex,
             LapCompleted || other.LapCompleted,
             LapRejected || other.LapRejected,
-            Mathf.Max(LineFraction, other.LineFraction));
+            Mathf.Max(LineFraction, other.LineFraction),
+            other.CheckpointPassed ? other.CheckpointFraction : CheckpointFraction);
     }
 
     /// <summary>
@@ -237,7 +245,7 @@ namespace Unbounded.Track
             {
                 update = update.Merge(crossing.Gate == _route.Count
                     ? CrossLine(crossing.Delta / forward)
-                    : PassCheckpoint(crossing.Gate));
+                    : PassCheckpoint(crossing.Gate, crossing.Delta / forward));
             }
 
             return update;
@@ -262,7 +270,7 @@ namespace Unbounded.Track
             _resetLapsBehind = LapsBehindLine - 1;
         }
 
-        private LapUpdate PassCheckpoint(int index)
+        private LapUpdate PassCheckpoint(int index, float fraction)
         {
             if (index < _nextCheckpoint)
             {
@@ -284,7 +292,7 @@ namespace Unbounded.Track
 
             _lastCheckpoint = index;
             _resetLapsBehind = LapsBehindLine;
-            return new LapUpdate(true, index, false, false);
+            return new LapUpdate(true, index, false, false, checkpointFraction: fraction);
         }
 
         private LapUpdate CrossLine(float fraction)

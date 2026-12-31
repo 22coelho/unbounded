@@ -255,6 +255,63 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
+        public void CheckpointsAreTimedFromTheStartOfTheirLap()
+        {
+            RaceState race = CreateRacing();
+            race.Step(10f);
+            Assert.That(race.PassCheckpoint(0, -0.25), Is.True);
+            race.Step(10f);
+            Assert.That(race.PassCheckpoint(1), Is.True);
+            Assert.That(race.Splits, Is.EqualTo(new[] { 9.75f, 20f }).Within(0.0001f));
+
+            race.Step(5f);
+            race.CompleteLap(-0.5);
+            Assert.That(race.LastLapSplits, Is.EqualTo(new[] { 9.75f, 20f }).Within(0.0001f));
+            Assert.That(race.Splits, Is.Empty);
+            Assert.That(race.CurrentLapTime, Is.EqualTo(0.5f).Within(0.0001f));
+
+            race.Step(7f);
+            race.PassCheckpoint(0);
+            Assert.That(race.Splits[0], Is.EqualTo(7.5f).Within(0.0001f));
+            Assert.That(race.LastLapSplits.Count, Is.EqualTo(2), "The finished Lap keeps its times.");
+
+            race.Restart();
+            Assert.That(race.Splits, Is.Empty);
+            Assert.That(race.LastLapSplits, Is.Empty);
+        }
+
+        [Test]
+        public void ALapThatMissedACheckpointIsNotTimedUntilItStartsAfresh()
+        {
+            RaceState race = CreateRacing();
+            race.Step(10f);
+            race.PassCheckpoint(0);
+            race.Step(10f);
+
+            Assert.That(race.PassCheckpoint(2), Is.False, "Checkpoint 1 was missed.");
+            Assert.That(race.Splits.Count, Is.EqualTo(1));
+
+            race.Step(20f);
+            Assert.That(race.PassCheckpoint(0), Is.True, "The Lap started again at the line.");
+            Assert.That(race.Splits, Is.EqualTo(new[] { 40f }).Within(0.0001f), "The Lap clock never stopped.");
+        }
+
+        [Test]
+        public void TheLapTimeStaysAtTheLastLapAfterTheFinish()
+        {
+            RaceState race = CreateRacing();
+            for (int lap = 0; lap < Laps; lap++)
+            {
+                race.Step(30f + lap);
+                race.CompleteLap();
+            }
+
+            race.Step(5f);
+            Assert.That(race.CurrentLapTime, Is.EqualTo(race.LastLapTime));
+            Assert.That(race.PassCheckpoint(0), Is.False);
+        }
+
+        [Test]
         public void ARaceNeedsALapAndANonNegativeCountdown()
         {
             Assert.That(() => new RaceState(0, Countdown),

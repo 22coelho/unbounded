@@ -28,6 +28,7 @@ namespace Unbounded.Race
 
         private readonly float _countdownSeconds;
         private readonly List<float> _lapTimes = new List<float>();
+        private readonly List<float> _splits = new List<float>();
 
         // Doubles, because thousands of small float steps drift by milliseconds.
         private double _clock;
@@ -69,6 +70,23 @@ namespace Unbounded.Race
 
         /// <summary>The time each validated Lap took, in the order they were driven.</summary>
         public IReadOnlyList<float> LapTimes => _lapTimes;
+
+        /// <summary>
+        /// Seconds since the current Lap began. Once the Race is over it stays at
+        /// the last Lap.
+        /// </summary>
+        public float CurrentLapTime => Phase == RacePhase.Finished
+            ? LastLapTime
+            : (float)Math.Max(0d, _clock - _lapStartTime);
+
+        /// <summary>
+        /// Seconds from the start of the current Lap to each Checkpoint it has
+        /// passed, in order.
+        /// </summary>
+        public IReadOnlyList<float> Splits => _splits;
+
+        /// <summary>The Checkpoint times of the Lap just completed.</summary>
+        public IReadOnlyList<float> LastLapSplits { get; private set; } = Array.Empty<float>();
 
         /// <summary>The Lap just completed, or zero before the first one.</summary>
         public float LastLapTime { get; private set; }
@@ -114,6 +132,26 @@ namespace Unbounded.Race
         }
 
         /// <summary>
+        /// Times a Checkpoint of the current Lap, counting from zero. Returns
+        /// false, and times nothing, when an earlier Checkpoint of the Lap was
+        /// missed. Passing the first one again, after the Lap was started afresh
+        /// at the line, times the Lap's Checkpoints from there.
+        /// </summary>
+        /// <param name="checkpoint">Which Checkpoint was passed.</param>
+        /// <param name="sinceStep">As in <see cref="CompleteLap"/>.</param>
+        public bool PassCheckpoint(int checkpoint, double sinceStep = 0d)
+        {
+            if (Phase != RacePhase.Racing || checkpoint < 0 || checkpoint > _splits.Count)
+            {
+                return false;
+            }
+
+            _splits.RemoveRange(checkpoint, _splits.Count - checkpoint);
+            _splits.Add((float)(Math.Max(_lapStartTime, _clock + sinceStep) - _lapStartTime));
+            return true;
+        }
+
+        /// <summary>
         /// Records a validated Lap. Passing the last Lap of the Race finishes
         /// it and stops the clock. Laps crossed outside the racing phase, such
         /// as while the Countdown is still running, are ignored.
@@ -134,6 +172,8 @@ namespace Unbounded.Race
             _lapStartTime = crossedAt;
 
             LastLapTime = lapTime;
+            LastLapSplits = _splits.ToArray();
+            _splits.Clear();
             _lapTimes.Add(lapTime);
             if (_lapTimes.Count == 1 || lapTime < BestLapTime)
             {
@@ -162,6 +202,8 @@ namespace Unbounded.Race
             BestLapTime = 0f;
             _lapStartTime = 0d;
             _lapTimes.Clear();
+            _splits.Clear();
+            LastLapSplits = Array.Empty<float>();
         }
     }
 }

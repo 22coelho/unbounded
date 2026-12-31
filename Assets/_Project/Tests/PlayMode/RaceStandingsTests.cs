@@ -30,26 +30,17 @@ namespace Unbounded.Tests.PlayMode
         private Rigidbody _body;
         private AiDriver[] _field;
         private RaceHud _hud;
-        private float _bestLap;
+        private BestLapBackup _bestLap;
 
         private string Position => _hud.transform.Find("Position").GetComponent<Text>().text;
 
         [SetUp]
-        public void RememberTheBestLap() => _bestLap = PlayerSettingsStore.LoadBestLap();
+        public void RememberTheBestLap() => _bestLap = new BestLapBackup();
 
         [TearDown]
         public void RestoreTheBestLap()
         {
-            if (_bestLap > 0f)
-            {
-                PlayerSettingsStore.SaveBestLap(_bestLap);
-            }
-            else
-            {
-                PlayerSettingsStore.ClearBestLap();
-            }
-
-            PlayerSettingsStore.Flush();
+            _bestLap.Restore();
             Time.captureDeltaTime = 0f;
         }
 

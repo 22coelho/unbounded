@@ -32,6 +32,12 @@ namespace Unbounded.App
         public event Action<double> LapCompleted;
 
         /// <summary>
+        /// A Checkpoint was passed: which one, and when on the physics clock,
+        /// interpolated like <see cref="LapCompletedAt"/>.
+        /// </summary>
+        public event Action<int, double> CheckpointPassed;
+
+        /// <summary>
         /// The car was put somewhere else on the Track instead of driving there,
         /// by a reset or a restart, so anything following it must not catch up.
         /// </summary>
@@ -116,9 +122,14 @@ namespace Unbounded.App
             float distance = _track.Project(_body.position).Distance;
             TrackDistance = distance;
             LapUpdate update = _counter.Advance(distance);
+            if (update.CheckpointPassed)
+            {
+                CheckpointPassed?.Invoke(update.CheckpointIndex, CrossedAt(update.CheckpointFraction));
+            }
+
             if (update.LapCompleted)
             {
-                LapCompletedAt = Time.fixedTimeAsDouble - (1f - update.LineFraction) * Time.fixedDeltaTime;
+                LapCompletedAt = CrossedAt(update.LineFraction);
                 LapCompleted?.Invoke(LapCompletedAt);
             }
 
@@ -133,6 +144,10 @@ namespace Unbounded.App
                 Vector3.Dot(_body.linearVelocity, trackForward),
                 Time.fixedDeltaTime);
         }
+
+        /// <summary>The physics clock at a fraction of the way through this step's movement.</summary>
+        private static double CrossedAt(float fraction) =>
+            Time.fixedTimeAsDouble - (1f - fraction) * Time.fixedDeltaTime;
 
         /// <summary>
         /// Returns the car to the last Checkpoint it passed, facing along the

@@ -19,7 +19,6 @@ namespace Unbounded.Tests.PlayMode
     /// </summary>
     public sealed class CarImpactTests
     {
-        private const string BestLapKey = "race.bestLapTime";
 
         private TrackRoot _track;
         private RaceController _race;
@@ -27,28 +26,16 @@ namespace Unbounded.Tests.PlayMode
         private Rigidbody _body;
         private CarAudio _audio;
         private AiDriver[] _field;
-        private bool _hadBestLap;
-        private float _bestLap;
+        private BestLapBackup _bestLap;
 
         [SetUp]
-        public void RememberTheBestLap()
-        {
-            _hadBestLap = PlayerPrefs.HasKey(BestLapKey);
-            _bestLap = PlayerPrefs.GetFloat(BestLapKey);
-        }
+        public void RememberTheBestLap() => _bestLap = new BestLapBackup();
 
         [TearDown]
         public void RestoreTheBestLap()
         {
             Time.timeScale = 1f;
-            if (_hadBestLap)
-            {
-                PlayerPrefs.SetFloat(BestLapKey, _bestLap);
-            }
-            else
-            {
-                PlayerPrefs.DeleteKey(BestLapKey);
-            }
+            _bestLap.Restore();
         }
 
         private IEnumerator Load(int opponents)

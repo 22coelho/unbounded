@@ -52,7 +52,9 @@ namespace Unbounded.Tests.PlayMode
             hud.ShowCountdown("GO!");
             hud.ShowHint("SPACE / B  HANDBRAKE    |    R / Y  RESET");
             hud.SetRaceTime(3599.99f);
+            hud.SetLapTime(3599.99f);
             hud.SetBestLap(1199.99f, true);
+            hud.ShowSplit(359999);
             hud.transform.Find("Wrong Way").gameObject.SetActive(true);
             yield return AssertAllTextFits(hud, "race HUD at " + size);
             AssertNothingOverlaps(hud, size);

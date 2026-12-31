@@ -24,7 +24,9 @@ namespace Unbounded.UI
         [SerializeField] private Text _wrongWayText;
         [SerializeField] private Text _countdownText;
         [SerializeField] private Text _timerText;
+        [SerializeField] private Text _lapTimeText;
         [SerializeField] private Text _bestLapText;
+        [SerializeField] private Text _splitText;
         [SerializeField] private Text _speedValueText;
         [SerializeField] private Text _speedUnitText;
         [SerializeField] private Text _hintText;
@@ -44,6 +46,9 @@ namespace Unbounded.UI
         private const float DesignAspect = 16f / 9f;
 
         private const float PositionFlashSeconds = 0.65f;
+        private const float SplitSeconds = 3f;
+        private static readonly Color FasterColor = new Color(0.36f, 1f, 0.45f);
+        private static readonly Color SlowerColor = new Color(1f, 0.42f, 0.34f);
         private static readonly Color PositionFlashColor = new Color(1f, 0.86f, 0.32f);
         private static readonly Color StartLightOffColor = new Color(0.07f, 0.07f, 0.08f, 0.72f);
         private static readonly Color StartLightRedColor = new Color(1f, 0.09f, 0.06f);
@@ -58,6 +63,7 @@ namespace Unbounded.UI
         private int _shownField = -1;
         private int _shownWrongWay = -1;
         private int _shownTime = -1;
+        private int _shownLapTime = -1;
         private int _shownNitro = -1;
         private int _shownSpeed = -1;
         private int _shownBestLap = -2;
@@ -66,6 +72,7 @@ namespace Unbounded.UI
         private bool _lightsVisible;
         private bool _hintVisible;
         private float _positionFlash;
+        private float _splitRemaining;
         private string _shownCountdown;
         private string _shownPause;
         private string _shownHint;
@@ -161,11 +168,15 @@ namespace Unbounded.UI
             }
         }
 
-        /// <summary>Wires the permanent best Lap readout when the scene is built from the editor.</summary>
-        public void ConfigureBestLap(Text bestLapText)
+        /// <summary>Wires the Lap time, best Lap, and split when the scene is built from the editor.</summary>
+        public void ConfigureLapTimes(Text lapTimeText, Text bestLapText, Text splitText)
         {
+            _lapTimeText = lapTimeText;
             _bestLapText = bestLapText;
+            _splitText = splitText;
+            _shownLapTime = -1;
             _shownBestLap = -2;
+            HideSplit();
         }
 
         /// <summary>Points the HUD at the object that computes the race.</summary>
@@ -306,7 +317,50 @@ namespace Unbounded.UI
             }
 
             _shownTime = hundredths;
-            _timerText.text = RaceClock.Format(seconds);
+            _timerText.text = "TIME " + RaceClock.Format(seconds);
+        }
+
+        /// <summary>
+        /// Shows seconds since the current Lap began, to tenths: the last digit
+        /// of a running time cannot be read, and the text is rebuilt less often.
+        /// </summary>
+        public void SetLapTime(float seconds)
+        {
+            int tenths = RaceClock.Hundredths(seconds) / 10;
+            if (_lapTimeText == null || tenths == _shownLapTime)
+            {
+                return;
+            }
+
+            _shownLapTime = tenths;
+            _lapTimeText.text = "LAP " + RaceClock.FormatTenths(seconds);
+        }
+
+        /// <summary>
+        /// Shows for a few seconds how the Lap compares with the best one, in
+        /// hundredths: green when it is faster, red when it is slower.
+        /// </summary>
+        public void ShowSplit(int hundredths)
+        {
+            if (_splitText == null)
+            {
+                return;
+            }
+
+            _splitRemaining = SplitSeconds;
+            _splitText.text = RaceClock.FormatDifference(hundredths);
+            _splitText.color = hundredths < 0 ? FasterColor : hundredths > 0 ? SlowerColor : Color.white;
+            _splitText.gameObject.SetActive(true);
+        }
+
+        /// <summary>Hides the split before its time is up, for a restart.</summary>
+        public void HideSplit()
+        {
+            _splitRemaining = 0f;
+            if (_splitText != null)
+            {
+                _splitText.gameObject.SetActive(false);
+            }
         }
 
         /// <summary>Shows the player's place out of the field, counting from one.</summary>
@@ -545,6 +599,15 @@ namespace Unbounded.UI
                 _positionFlash = Mathf.Max(0f, _positionFlash - Time.deltaTime);
                 float blend = _positionFlash / PositionFlashSeconds;
                 _positionText.color = Color.Lerp(Color.white, PositionFlashColor, blend);
+            }
+
+            if (_splitRemaining > 0f)
+            {
+                _splitRemaining -= Time.deltaTime;
+                if (_splitRemaining <= 0f)
+                {
+                    HideSplit();
+                }
             }
 
             Refresh();

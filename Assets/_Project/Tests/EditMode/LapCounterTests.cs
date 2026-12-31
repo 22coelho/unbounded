@@ -381,5 +381,18 @@ namespace Unbounded.Tests.EditMode
             Assert.That(() => new CheckpointRoute(0f, 4), Throws.TypeOf<System.ArgumentOutOfRangeException>());
             Assert.That(() => new CheckpointRoute(LapLength, 0), Throws.TypeOf<System.ArgumentOutOfRangeException>());
         }
+
+        [Test]
+        public void ACheckpointReportsWhereInTheStepItWasPassed()
+        {
+            LapCounter counter = CreateCounter(out _);
+            counter.Advance(195f);
+
+            LapUpdate update = counter.Advance(215f);
+
+            Assert.That(update.CheckpointPassed, Is.True);
+            Assert.That(update.CheckpointFraction, Is.EqualTo(0.25f).Within(0.0001f));
+            Assert.That(counter.Advance(220f).CheckpointFraction, Is.Zero);
+        }
     }
 }

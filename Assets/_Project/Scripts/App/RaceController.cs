@@ -113,6 +113,7 @@ namespace Unbounded.App
             ReturnOpponentsToTheGrid();
             ApplyControls(false);
 
+            _hud?.HideSplit();
             _hud?.HideFinish();
             _hud?.SetPaused(false);
             RefreshHud();
@@ -122,7 +123,8 @@ namespace Unbounded.App
         {
             AudioListener.pause = false;
             _settings = PlayerSettingsStore.LoadSettings();
-            _bestLap = new BestLapRecord(PlayerSettingsStore.LoadBestLap());
+            _bestLap = new BestLapRecord(
+                PlayerSettingsStore.LoadBestLap(), PlayerSettingsStore.LoadBestLapSplits());
 
             if (_lapProgress == null)
             {
@@ -167,6 +169,7 @@ namespace Unbounded.App
             if (_lapProgress != null)
             {
                 _lapProgress.LapCompleted += OnLapCompleted;
+                _lapProgress.CheckpointPassed += OnCheckpointPassed;
             }
         }
 
@@ -175,6 +178,7 @@ namespace Unbounded.App
             if (_lapProgress != null)
             {
                 _lapProgress.LapCompleted -= OnLapCompleted;
+                _lapProgress.CheckpointPassed -= OnCheckpointPassed;
             }
 
             if (_paused)
@@ -268,18 +272,38 @@ namespace Unbounded.App
                 return;
             }
 
+            int lapsBefore = _race.LapsCompleted;
             _race.CompleteLap(crossedAt - _steppedAt);
+            if (_race.LapsCompleted > lapsBefore && _bestLap.Splits.Count > 0)
+            {
+                ShowSplit(_race.LastLapTime, _bestLap.Time);
+            }
 
             // The player's Lap event is the only one that reaches here, so a
             // faster Lap replaces the stored record and is written out at once.
-            if (_race.LastLapTime > 0f && _bestLap.TryRecord(_race.LastLapTime))
+            if (_race.LastLapTime > 0f && _bestLap.TryRecord(_race.LastLapTime, _race.LastLapSplits))
             {
                 _bestLapImprovedThisRace = true;
                 if (SavesProgress)
                 {
-                    PlayerSettingsStore.SaveBestLap(_bestLap.Time);
+                    PlayerSettingsStore.SaveBestLap(_bestLap.Time, _bestLap.Splits);
                 }
             }
+        }
+
+        /// <summary>Times a Checkpoint like the line, and compares it with the best Lap.</summary>
+        private void OnCheckpointPassed(int checkpoint, double passedAt)
+        {
+            if (_race != null && _race.PassCheckpoint(checkpoint, passedAt - _steppedAt) &&
+                checkpoint < _bestLap.Splits.Count)
+            {
+                ShowSplit(_race.Splits[checkpoint], _bestLap.Splits[checkpoint]);
+            }
+        }
+
+        private void ShowSplit(float time, float best)
+        {
+            _hud?.ShowSplit(RaceClock.HundredthsBetween(time, best));
         }
 
         private void OnApplicationQuit()
@@ -524,6 +548,7 @@ namespace Unbounded.App
             }
 
             _hud.SetRaceTime(_race.RaceTime);
+            _hud.SetLapTime(_race.CurrentLapTime);
             _hud.SetBestLap(_bestLap.Time, _bestLap.HasTime);
             _hud.SetPaused(_paused);
 
@@ -696,6 +721,8 @@ namespace Unbounded.App
             {
                 PlayerSettingsStore.ClearBestLap();
             }
+
+            _hud?.HideSplit();
         }
     }
 }

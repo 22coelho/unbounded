@@ -1648,17 +1648,38 @@ namespace Unbounded.Editor
             timerRect.pivot = new Vector2(1f, 1f);
             timerRect.anchoredPosition = new Vector2(-36f, -28f);
             timerRect.sizeDelta = new Vector2(420f, 64f);
-            timer.text = "0:00.00";
+            timer.text = "TIME 0:00.00";
+
+            Text lapTime = CreateText(hudObject.transform, "Lap Time", font, 34, TextAnchor.MiddleRight);
+            RectTransform lapTimeRect = lapTime.rectTransform;
+            lapTimeRect.anchorMin = new Vector2(1f, 1f);
+            lapTimeRect.anchorMax = new Vector2(1f, 1f);
+            lapTimeRect.pivot = new Vector2(1f, 1f);
+            lapTimeRect.anchoredPosition = new Vector2(-36f, -84f);
+            lapTimeRect.sizeDelta = new Vector2(420f, 48f);
+            lapTime.text = "LAP 0:00.0";
 
             Text bestLap = CreateText(hudObject.transform, "Best Lap", font, 26, TextAnchor.MiddleRight);
             RectTransform bestLapRect = bestLap.rectTransform;
             bestLapRect.anchorMin = new Vector2(1f, 1f);
             bestLapRect.anchorMax = new Vector2(1f, 1f);
             bestLapRect.pivot = new Vector2(1f, 1f);
-            bestLapRect.anchoredPosition = new Vector2(-36f, -92f);
+            bestLapRect.anchoredPosition = new Vector2(-36f, -134f);
             bestLapRect.sizeDelta = new Vector2(420f, 44f);
             bestLap.text = "BEST --:--.--";
             bestLap.color = new Color(1f, 0.93f, 0.55f);
+
+            // The split sits high in the middle, where a glance from the Road finds it.
+            Text split = CreateText(hudObject.transform, "Split", font, 60, TextAnchor.MiddleCenter);
+            RectTransform splitRect = split.rectTransform;
+            splitRect.anchorMin = new Vector2(0.5f, 1f);
+            splitRect.anchorMax = new Vector2(0.5f, 1f);
+            splitRect.pivot = new Vector2(0.5f, 1f);
+            splitRect.anchoredPosition = new Vector2(0f, -20f);
+            splitRect.sizeDelta = new Vector2(480f, 72f);
+            split.text = "-0.00";
+            split.fontStyle = FontStyle.Bold;
+            split.gameObject.SetActive(false);
 
             Text speedValue = CreateText(hudObject.transform, "Speed Value", font, 78, TextAnchor.LowerRight);
             RectTransform speedValueRect = speedValue.rectTransform;
@@ -1747,7 +1768,7 @@ namespace Unbounded.Editor
             hud.ConfigureSpeed(speedValue, speedUnit, car);
             hud.ConfigureStartLights(startLights);
             hud.ConfigureHint(hint);
-            hud.ConfigureBestLap(bestLap);
+            hud.ConfigureLapTimes(lapTime, bestLap, split);
             hud.Bind(lapProgress);
             return hud;
         }
