@@ -140,8 +140,7 @@ namespace Unbounded.Tests.PlayMode
 
         /// <summary>
         /// Crosses the Kerb from the Road and back from the Grass at speeds and
-        /// angles up to a sideways slide. The slow returns catch the Kerb's outer
-        /// lip, which stops the car side-on rather than lifting it.
+        /// angles up to a sideways slide.
         /// </summary>
         [UnityTest]
         public IEnumerator RidingKerbsAndChangingSurfacePlaysNoImpacts()

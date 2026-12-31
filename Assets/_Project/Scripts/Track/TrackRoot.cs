@@ -125,8 +125,10 @@ namespace Unbounded.Track
                 generated.transform.SetParent(transform, false);
                 _generated = generated.transform;
 
-                AddMesh("Road", TrackMeshBuilder.BuildRoad(Path, _shape), _roadMaterial, true, false);
-                AddMesh("Kerbs", TrackMeshBuilder.BuildKerbs(Path, _shape), _kerbMaterial, true, true);
+                AddMesh("Road", TrackMeshBuilder.BuildRoad(Path, _shape), _roadMaterial, true, false)
+                    .AddComponent<DriveOverSurface>();
+                AddMesh("Kerbs", TrackMeshBuilder.BuildKerbs(Path, _shape), _kerbMaterial, true, true)
+                    .AddComponent<DriveOverSurface>();
                 AddMesh("Barriers", TrackMeshBuilder.BuildBarriers(Path, _shape), _barrierMaterial, true, true);
                 if (_edgeLineMaterial != null)
                 {
@@ -159,11 +161,11 @@ namespace Unbounded.Track
         /// from them only produces self-shadow acne, so they are added as
         /// receivers while the Kerbs and Barriers, which have height, still cast.
         /// </summary>
-        private void AddMesh(string name, TrackMeshData data, Material material, bool withCollider, bool castShadows)
+        private GameObject AddMesh(string name, TrackMeshData data, Material material, bool withCollider, bool castShadows)
         {
             if (data.IsEmpty || _generated == null)
             {
-                return;
+                return null;
             }
 
             var mesh = new Mesh { name = "Track " + name, hideFlags = HideFlags.DontSave };
@@ -190,7 +192,7 @@ namespace Unbounded.Track
 
             if (!withCollider)
             {
-                return;
+                return part;
             }
 
             var meshCollider = part.AddComponent<MeshCollider>();
@@ -200,6 +202,8 @@ namespace Unbounded.Track
             {
                 meshCollider.sharedMaterial = _surfacePhysicsMaterial;
             }
+
+            return part;
         }
 
         private void DestroyGenerated()
