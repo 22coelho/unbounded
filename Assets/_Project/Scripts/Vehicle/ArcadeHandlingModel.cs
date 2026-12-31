@@ -35,6 +35,12 @@ namespace Unbounded.Vehicle
         /// </summary>
         private const float FullSlideSlipRatio = 1.5f;
 
+        /// <summary>
+        /// Rear slip at which a slide is over, as a multiple of the drift slip
+        /// angle. Well below one, so a slide near the angle does not flicker.
+        /// </summary>
+        private const float SlideEndSlipRatio = 0.5f;
+
         private readonly HandlingConfig _config;
         private float _steeringAngle;
         private float _nitroCharge = 1f;
@@ -80,6 +86,15 @@ namespace Unbounded.Vehicle
 
         /// <summary>Whether the rear axle is locked, so the car is rotating rather than gripping.</summary>
         public bool IsRearLocked => _rearLocked;
+
+        /// <summary>
+        /// Whether the rear tyres are sliding over the ground, for smoke, marks,
+        /// and anything else that shows it. A slide begins with a drift, a rear
+        /// lock, or the rear tyre's own slip passing the drift slip angle, and
+        /// lasts until that slip has halved. Slip at the body alone is not a slide:
+        /// a slow full-lock turn is 14 degrees of it on gripping tyres.
+        /// </summary>
+        public bool IsRearSliding { get; private set; }
 
         /// <summary>Fills the tank and clears any lockout, for a fresh Race or a car returned to the Grid.</summary>
         public void ResetNitro()
@@ -223,6 +238,12 @@ namespace Unbounded.Vehicle
                 frontLateralDemand, -frontCapacity, frontCapacity);
             float rearLateral = Clamp(
                 rearLateralDemand, -rearCapacity, rearCapacity);
+
+            float rearSlipDegrees = MathF.Abs(rearSlip) * Rad2Deg;
+            float slidingFrom = _config.DriftSlipAngle * (IsRearSliding ? SlideEndSlipRatio : 1f);
+            IsRearSliding = IsDrifting || rearSlipDegrees >= slidingFrom ||
+                            (_rearLocked && _lastSpeed >= rearSlipSpeed);
+
             float tyreYawAcceleration =
                 (frontLateral * _config.FrontAxleDistance -
                  rearLateral * _config.RearAxleDistance) /

@@ -5,10 +5,10 @@ namespace Unbounded.App
 {
     /// <summary>
     /// The visual side of a slide: tyre smoke from the rear axle and two dark
-    /// marks under the rear wheels. It reads the same <see cref="CarController"/>
-    /// state the handling model already exposes, so it cannot disagree with the
-    /// physics about whether the car is drifting. Only the player's car carries
-    /// it; opponents do not deliberately slide.
+    /// marks under the rear wheels. The handling model decides when the rear
+    /// tyres slide; this has no thresholds of its own, so it cannot disagree
+    /// with the physics. Only the player's car carries it; opponents do not
+    /// deliberately slide.
     ///
     /// A reset or restart teleports the car, which would otherwise draw a mark
     /// across the map from the old position. A large single-frame jump clears
@@ -20,8 +20,6 @@ namespace Unbounded.App
         [SerializeField] private ParticleSystem _smoke;
         [SerializeField] private TrailRenderer _leftMark;
         [SerializeField] private TrailRenderer _rightMark;
-        [SerializeField] private float _minimumSpeed = 6f;
-        [SerializeField] private float _minimumSlipAngle = 10f;
 
         private const float TeleportDistance = 10f;
 
@@ -86,12 +84,7 @@ namespace Unbounded.App
                 return;
             }
 
-            float speed = _car.SpeedMetresPerSecond;
-            bool sliding = speed >= _minimumSpeed &&
-                           (_car.IsDrifting ||
-                            _car.IsRearLocked ||
-                            Mathf.Abs(_car.SlipAngleDegrees) >= _minimumSlipAngle);
-            SetSliding(sliding);
+            SetSliding(_car.IsRearSliding);
         }
 
         /// <summary>Clears both marks, for a restart or a reset to the track.</summary>

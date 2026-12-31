@@ -59,6 +59,9 @@ namespace Unbounded.Vehicle
         /// <summary>Whether the rear axle is locked, so the car is rotating rather than gripping.</summary>
         public bool IsRearLocked => _model != null && _model.IsRearLocked;
 
+        /// <summary>Whether the rear tyres are sliding, from the start of a slide until they grip again.</summary>
+        public bool IsRearSliding => _model != null && _model.IsRearSliding;
+
         /// <summary>Fills the Nitro tank, for a restarted Race or a car put back on its Grid slot.</summary>
         public void ResetNitro()
         {

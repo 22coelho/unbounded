@@ -2005,6 +2005,47 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ASlowFullLockTurnDoesNotSmokeButAHandbrakeSlideDoes()
+        {
+            yield return LoadMainScene();
+            CarController car = Object.FindAnyObjectByType<CarController>();
+            DriftEffects effects = car.GetComponent<DriftEffects>();
+            Rigidbody body = PutOnAnOpenPad(car);
+
+            float peakSlip = 0f;
+            for (int i = 0; i < 100; i++)
+            {
+                car.SetInput(new HandlingInput { Throttle = 1f, Steer = 1f });
+                yield return new WaitForFixedUpdate();
+                yield return null;
+                peakSlip = Mathf.Max(peakSlip, Mathf.Abs(car.SlipAngleDegrees));
+                Assert.That(effects.IsSliding, Is.False,
+                    $"Pulling away on full lock smoked at {car.SpeedMetresPerSecond:0.0} m/s, " +
+                    $"{car.SlipAngleDegrees:0.0} degrees, on gripping tyres.");
+            }
+
+            Assert.That(peakSlip, Is.GreaterThan(10f), "The turn must be tight enough to be worth testing.");
+
+            LaunchAt(body, OpenPadPose, 25f);
+            int changes = 0;
+            bool smoked = false;
+            for (int i = 0; i < 200; i++)
+            {
+                car.SetInput(new HandlingInput { Steer = i < 15 ? 0.5f : 0f, Throttle = 0.3f, Handbrake = i < 15 });
+                yield return new WaitForFixedUpdate();
+                yield return null;
+                changes += effects.IsSliding != smoked ? 1 : 0;
+                smoked = effects.IsSliding;
+                if (i == 14)
+                {
+                    Assert.That(smoked, Is.True, "A locked rear axle must smoke.");
+                }
+            }
+
+            Assert.That(changes, Is.EqualTo(2), "One slide must smoke once, without flicker.");
+        }
+
+        [UnityTest]
         public IEnumerator SpeedometerShowsKilometresPerHour()
         {
             yield return LoadMainScene();

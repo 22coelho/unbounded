@@ -326,6 +326,69 @@ namespace Unbounded.Tests.EditMode
             Assert.That(drifts, Is.Empty, "Throttle may hold a slide but must never start one.");
         }
 
+        [TestCase(0f, 1f)]
+        [TestCase(7f, 0.15f)]
+        [TestCase(8f, 0f)]
+        [TestCase(30f, 1f)]
+        public void AGrippedFullLockTurnDoesNotSlideTheRear(float speed, float throttle)
+        {
+            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var motion = new VehicleMotion { ForwardSpeed = speed };
+
+            for (int i = 0; i < 200; i++)
+            {
+                StepAndIntegrate(model, ref motion, new HandlingInput { Throttle = throttle, Steer = 1f });
+                Assert.That(model.IsRearSliding, Is.False,
+                    $"The rear was called sliding at {motion.ForwardSpeed:0.0} m/s with " +
+                    $"{model.SlipAngleDegrees:0.0} degrees at the body.");
+            }
+        }
+
+        [Test]
+        public void ReversingOnFullLockDoesNotSlideTheRear()
+        {
+            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var motion = new VehicleMotion();
+
+            for (int i = 0; i < 200; i++)
+            {
+                StepAndIntegrate(model, ref motion, new HandlingInput { Brake = 1f, Steer = 1f });
+                Assert.That(model.IsRearSliding, Is.False);
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ASlideIsReportedOnceFromTheLockUntilTheRearGrips(bool handbrake)
+        {
+            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var motion = new VehicleMotion { ForwardSpeed = 28f };
+            var provoke = new HandlingInput { Steer = 0.55f, Handbrake = handbrake, Brake = handbrake ? 0f : 1f };
+            int changes = 0;
+            bool sliding = false;
+            bool drifted = false;
+
+            for (int i = 0; i < 250; i++)
+            {
+                HandlingInput input = i < 50 ? new HandlingInput { Steer = 0.55f, Throttle = 0.55f }
+                    : i < 70 ? provoke
+                    : new HandlingInput { Steer = 0.3f, Throttle = 0.3f };
+                StepAndIntegrate(model, ref motion, input);
+
+                drifted |= model.IsDrifting;
+                if (model.IsDrifting || model.IsRearLocked)
+                {
+                    Assert.That(model.IsRearSliding, Is.True, "A drift or a locked rear is always a slide.");
+                }
+
+                changes += model.IsRearSliding != sliding ? 1 : 0;
+                sliding = model.IsRearSliding;
+            }
+
+            Assert.That(drifted, Is.True);
+            Assert.That(changes, Is.EqualTo(2), "One slide must start once and stop once, without flicker.");
+        }
+
         /// <summary>
         /// A driver holding a right-hand drift at about 20 degrees: steer into
         /// the slide as the angle grows, and against the rotation.
