@@ -219,6 +219,24 @@ namespace Unbounded.Tests.PlayMode
             yield return AssertCameraIsSettled();
         }
 
+        [UnityTest]
+        public IEnumerator ARestartDrawsTheFieldOnTheGridAtOnce()
+        {
+            yield return LoadPastTheFirstCheckpoint();
+            ParkTheField(0);
+            yield return new WaitForSeconds(0.2f);
+
+            _race.RestartRace();
+            foreach (Rigidbody rival in _rivals)
+            {
+                float distance = _track.Project(rival.transform.position).Distance;
+                Assert.That(distance, Is.InRange(1f, 40f),
+                    $"{rival.name} is drawn {distance:0}m along the Track instead of on the Grid.");
+                Assert.That(Vector3.Distance(rival.transform.position, rival.position), Is.LessThan(0.01f));
+                Assert.That(Quaternion.Angle(rival.transform.rotation, rival.rotation), Is.LessThan(0.1f));
+            }
+        }
+
         /// <summary>Slides the car far down the Track with the lens leaning, wide, and shaking.</summary>
         private IEnumerator DisturbTheCamera()
         {

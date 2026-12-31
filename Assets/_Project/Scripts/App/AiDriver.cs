@@ -106,7 +106,12 @@ namespace Unbounded.App
             if (_body != null && _track != null && _track.Path != null)
             {
                 Pose pose = _track.SamplePose(_gridDistance, _gridLateral);
-                _body.position = pose.position + Vector3.up * 0.05f;
+                Vector3 position = pose.position + Vector3.up * 0.05f;
+
+                // The Transform moves too: the body alone would leave the car
+                // drawn at its old place until the next physics step.
+                _body.transform.SetPositionAndRotation(position, pose.rotation);
+                _body.position = position;
                 _body.rotation = pose.rotation;
                 _body.linearVelocity = Vector3.zero;
                 _body.angularVelocity = Vector3.zero;
