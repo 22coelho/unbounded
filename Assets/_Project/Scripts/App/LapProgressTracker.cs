@@ -149,7 +149,12 @@ namespace Unbounded.App
             }
 
             List<CarController> others = OtherCars();
-            PlaceOnTrack(ResetSpot.Choose(_track, ResetDistance, others));
+            Pose spot = ResetSpot.Choose(_track, ResetDistance, others);
+            PlaceOnTrack(spot);
+
+            // The Standings may be read before the next physics step.
+            TrackDistance = _track.Project(spot.position).Distance;
+            _counter?.ResetTo(TrackDistance);
             Ghost().Begin(others);
         }
 

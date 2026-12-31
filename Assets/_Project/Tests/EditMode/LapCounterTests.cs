@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using Unbounded.Track;
+using UnityEngine;
 
 namespace Unbounded.Tests.EditMode
 {
@@ -112,11 +113,84 @@ namespace Unbounded.Tests.EditMode
             counter.Advance(5f);
             DriveBackward(counter, 5f, -100f);
 
-            LapUpdate update = counter.Advance(counter.ResetDistance);
+            counter.ResetTo(counter.ResetDistance);
 
             Assert.That(counter.LapsBehindLine, Is.Zero);
-            Assert.That(update.LapCompleted, Is.False);
             Assert.That(counter.Lap, Is.Zero);
+        }
+
+        [Test]
+        public void AResetNeitherGivesNorTakesALapHoweverFarTheCarReversed()
+        {
+            for (float reversed = 5f; reversed < 2.5f * LapLength; reversed += 95f)
+            {
+                LapCounter counter = CreateCounter(out _);
+                counter.Advance(0f);
+                DriveForward(counter, 0f, LapLength + 5f);
+                DriveBackward(counter, 5f, 5f - reversed);
+
+                // The line the car last backed over is the one it returns to.
+                int linesBackedOver = Mathf.FloorToInt((reversed - 5f) / LapLength) + (reversed > 5f ? 1 : 0);
+                Assert.That(counter.LapsBehindLine, Is.EqualTo(linesBackedOver), $"{reversed} m back");
+                counter.ResetTo(counter.ResetDistance);
+
+                Assert.That(counter.LapsBehindLine, Is.EqualTo(Mathf.Max(0, linesBackedOver - 1)), $"{reversed} m back");
+                Assert.That(counter.Lap, Is.EqualTo(1), $"{reversed} m back");
+                Assert.That(counter.CheckpointsPassed, Is.Zero, "A reset must not take a Checkpoint.");
+
+                DriveForward(counter, 0f, LapLength + 5f);
+                Assert.That(counter.Lap, Is.EqualTo(2), "One Lap driven after the reset counts once.");
+            }
+        }
+
+        [Test]
+        public void AResetToACheckpointTakenBehindTheLineStaysBehindIt()
+        {
+            LapCounter counter = CreateCounter(out CheckpointRoute route);
+            counter.Advance(5f);
+            DriveBackward(counter, 5f, -900f);
+            DriveForward(counter, -900f, -550f);
+            DriveBackward(counter, -550f, -750f);
+            Assert.That(counter.ResetDistance, Is.EqualTo(route.DistanceAt(1)).Within(0.001f));
+
+            counter.ResetTo(counter.ResetDistance);
+
+            Assert.That(counter.LapsBehindLine, Is.EqualTo(1));
+            Assert.That(counter.StandingCheckpoints, Is.EqualTo(2));
+            DriveForward(counter, route.DistanceAt(1), LapLength + 5f);
+            Assert.That(counter.LapsBehindLine, Is.Zero);
+        }
+
+        [Test]
+        public void AResetToASpotJustBehindTheLineIsBehindItUntilTheCarDrivesOver()
+        {
+            LapCounter counter = CreateCounter(out _);
+            counter.Advance(5f);
+            DriveBackward(counter, 5f, -600f);
+
+            counter.ResetTo(-6f);
+
+            Assert.That(counter.LapsBehindLine, Is.EqualTo(1));
+            Assert.That(counter.StandingCheckpoints, Is.EqualTo(CheckpointCount));
+            DriveForward(counter, -6f, 5f);
+            Assert.That(counter.LapsBehindLine, Is.Zero);
+            Assert.That(counter.Lap, Is.Zero);
+        }
+
+        [Test]
+        public void AResetAfterCuttingBackAcrossTheLineReturnsToTheSameLap()
+        {
+            LapCounter counter = CreateCounter(out CheckpointRoute route);
+            counter.Advance(0f);
+            DriveForward(counter, 0f, 250f);
+            counter.Advance(900f);
+
+            counter.ResetTo(counter.ResetDistance);
+
+            Assert.That(counter.LapsBehindLine, Is.Zero);
+            Assert.That(counter.CheckpointsPassed, Is.EqualTo(1));
+            DriveForward(counter, route.DistanceAt(0), LapLength);
+            Assert.That(counter.Lap, Is.EqualTo(1));
         }
 
         [Test]

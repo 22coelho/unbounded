@@ -333,5 +333,27 @@ namespace Unbounded.Tests.PlayMode
                 "The rival crossed first, so its time must be the shorter one.");
             Assert.That(FinishRows()[0], Is.EqualTo(NameOf(0)));
         }
+
+        [UnityTest]
+        public IEnumerator AResetAfterHalfALapTheWrongWayRestoresThePlace()
+        {
+            yield return StartRace();
+            PickUpTheWholeField();
+            float lap = _track.Path.Length;
+
+            yield return CarryAll((_body, -lap * 0.6f));
+            Assert.That(Position, Is.EqualTo("POS 6/6"), "The player really is behind the line.");
+
+            _carried.Remove(_body);
+            _player.ResetCar();
+            yield return new WaitForFixedUpdate();
+            Carry(_body, 2f);
+            yield return CarryAll((_body, lap * 0.5f));
+            Assert.That(Position, Is.EqualTo("POS 1/6"), "The player is half a Lap ahead of the field.");
+            Assert.That(_player.LapsCompleted, Is.Zero, "A reset must not give a Lap.");
+
+            yield return CarryAll((_body, lap + 5f));
+            Assert.That(_player.LapsCompleted, Is.EqualTo(1), "The Lap driven after the reset must count.");
+        }
     }
 }

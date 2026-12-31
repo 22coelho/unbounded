@@ -91,6 +91,9 @@ namespace Unbounded.Track
         private bool _attemptValid = true;
         private int _lastCheckpoint = NoCheckpoint;
 
+        // LapsBehindLine as it is at the reset point.
+        private int _resetLapsBehind;
+
         public LapCounter(CheckpointRoute route, float maxAdvance = DefaultMaxAdvance)
         {
             _route = route ?? throw new ArgumentNullException(nameof(route));
@@ -178,8 +181,8 @@ namespace Unbounded.Track
             // it is not driving. Too large a jump is a cut, not a crossing.
             if (forward <= 0f || forward > _maxAdvance || forward >= backward)
             {
-                // A car put back in front of the line, by a reset for one, is no
-                // longer behind it, but that takes no gate.
+                // A cut back to the front of the line leaves the car no longer
+                // behind it, but that takes no gate.
                 if (forward < backward && wrapped < start && LapsBehindLine > 0)
                 {
                     LapsBehindLine--;
@@ -189,6 +192,23 @@ namespace Unbounded.Track
             }
 
             return CrossForward(start, forward);
+        }
+
+        /// <summary>
+        /// Notes that a reset has put the car at a distance along the Track: at
+        /// <see cref="ResetDistance"/>, or a little behind it. The car did not
+        /// drive there, so it passes no gate, and it is on the Lap that its
+        /// reset point belongs to, however far away it was.
+        /// </summary>
+        public void ResetTo(float distance)
+        {
+            float wrapped = _route.Wrap(distance);
+            _hasSample = true;
+            _previous = wrapped;
+
+            // A spot behind the reset point has a larger distance only when the
+            // line lies between the two.
+            LapsBehindLine = _resetLapsBehind + (wrapped > ResetDistance + _route.LapLength * 0.5f ? 1 : 0);
         }
 
         private LapUpdate CrossForward(float start, float forward)
@@ -239,6 +259,7 @@ namespace Unbounded.Track
             _nextCheckpoint = 0;
             _attemptValid = true;
             _lastCheckpoint = NoCheckpoint;
+            _resetLapsBehind = LapsBehindLine - 1;
         }
 
         private LapUpdate PassCheckpoint(int index)
@@ -262,6 +283,7 @@ namespace Unbounded.Track
             }
 
             _lastCheckpoint = index;
+            _resetLapsBehind = LapsBehindLine;
             return new LapUpdate(true, index, false, false);
         }
 
@@ -277,10 +299,12 @@ namespace Unbounded.Track
             {
                 Lap++;
                 LapsBehindLine = 0;
+                _resetLapsBehind = 0;
                 return new LapUpdate(false, -1, true, false, fraction);
             }
 
             LapsBehindLine = Mathf.Max(0, LapsBehindLine - 1);
+            _resetLapsBehind = LapsBehindLine;
             return new LapUpdate(false, -1, false, true, fraction);
         }
     }
