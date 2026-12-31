@@ -84,9 +84,9 @@ namespace Unbounded.App
         public float TrackDistance { get; private set; }
 
         /// <summary>
-        /// Metres the car has covered along the Track this Race, counting
-        /// completed Laps. It never goes backwards, so a car that crosses the
-        /// line the wrong way does not lose the Laps it has banked.
+        /// Metres along the Track this Race from the start/finish line to where
+        /// the car is now, counting completed Laps. A reset or driving backwards
+        /// lowers it, so catch-up compares where the cars really are.
         /// </summary>
         public float Progress { get; private set; }
 
@@ -122,7 +122,7 @@ namespace Unbounded.App
                 LapCompleted?.Invoke(LapCompletedAt);
             }
 
-            Progress = Mathf.Max(Progress, (LapsCompleted - LapsBehindLine) * _track.Path.Length + distance);
+            Progress = (LapsCompleted - LapsBehindLine) * _track.Path.Length + distance;
 
             Vector3 trackForward = _track.transform.TransformDirection(
                 _track.Path.SampleDirection(distance));

@@ -171,6 +171,31 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator CatchUpSeesWhereAResetPutThePlayer()
+        {
+            yield return LoadPastTheFirstCheckpoint();
+            for (float distance = _checkpoint + 60f; distance <= _checkpoint + 160f; distance += 15f)
+            {
+                Place(_body, distance, 0f, 0f);
+                yield return new WaitForFixedUpdate();
+            }
+
+            // Between the Checkpoint and the farthest the player has been.
+            var rival = _rivals[0].GetComponent<AiDriver>();
+            Place(_rivals[0], _checkpoint + 50f, 0f, 0f);
+            rival.enabled = true;
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            Assert.That(_tracker.Progress - rival.Progress, Is.InRange(80f, 110f), "The player leads.");
+
+            _tracker.ResetCar();
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            Assert.That(_tracker.Progress - rival.Progress, Is.InRange(-60f, -45f),
+                "After the reset the player is behind, so catch-up must not see a leader to chase.");
+        }
+
+        [UnityTest]
         public IEnumerator CameraCutsBehindTheCarOnAReset()
         {
             yield return LoadPastTheFirstCheckpoint();

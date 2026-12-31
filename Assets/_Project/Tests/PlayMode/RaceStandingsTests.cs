@@ -262,11 +262,12 @@ namespace Unbounded.Tests.PlayMode
             yield return CarryAll((_body, lap + 10f), (BodyOf(0), lap + 30f), (BodyOf(1), lap + 5f),
                 (BodyOf(2), lap - 20f), (BodyOf(3), lap - 60f), (BodyOf(4), lap - 100f));
             Assert.That(Position, Is.EqualTo("POS 2/6"));
-            float progress = _player.Progress;
+            Assert.That(_player.Progress, Is.EqualTo(lap + 10f).Within(0.5f));
 
             yield return CarryAll((_body, lap - 40f));
             Assert.That(Position, Is.EqualTo("POS 4/6"), "Three cars are further round the Track.");
-            Assert.That(_player.Progress, Is.EqualTo(progress).Within(0.01f));
+            Assert.That(_player.Progress, Is.EqualTo(lap - 40f).Within(0.5f),
+                "Catch-up must measure from where the player is.");
             Assert.That(_player.LapsCompleted, Is.EqualTo(1), "The Lap that was driven stays banked.");
 
             // An opponent pushed back over the line gives its place up too.
