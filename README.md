@@ -4,7 +4,7 @@ A single-player arcade circuit racer built in Unity 6 and C#.
 Developed solely with the intention of making a simple car racing game, with no financial purposes.
 
 [Watch the 60-second gameplay clip](docs/media/gameplay.mp4), captured from the
-macOS build. The handbrake drift is at 0:34.
+macOS build. The handbrake drift is at 0:35.
 
 ## Running the game
 
@@ -21,6 +21,8 @@ Neither needs Unity installed. Launch the app or executable and the race starts
 immediately. The built players are published on the
 [v0.1.1 release](https://github.com/22coelho/unbounded/releases/tag/v0.1.1) as
 `Unbounded-0.1.1-macOS-arm64.zip` and `Unbounded-0.1.1-Windows-x86_64.zip`.
+**That download is older than this page: it has no handbrake drift and none of
+the later fixes.** To play the game described here, build it yourself.
 `Builds/` is ignored by git, so local binaries are produced with the commands in
 [Building the players](#building-the-players) rather than committed.
 
@@ -67,12 +69,14 @@ ignored by git.
 ./verify.sh editmode   # fast suite; the pre-push hook runs this
 ./verify.sh playmode   # the suite that drives the circuit
 ./verify.sh capture    # record a clip from the built macOS player
-./verify.sh status     # is the last run still valid for HEAD?
+./verify.sh status     # did both suites pass on this exact HEAD?
 ```
 
-A green run writes `Logs/verify/stamp` with the commit, the working-tree state,
-the timestamp, and each suite's result. `./verify.sh status` compares that stamp
-with `HEAD`, so you can trust a recent run instead of re-reading the logs. The
+Every run writes `Logs/verify/stamp` with each step's result and the commit and
+working-tree state it came from. `./verify.sh status` says "valid for HEAD", and
+exits 0, only when both suites passed on the current commit with a clean tree.
+A failed, missing, or older suite is named and the exit code is 1. A stamp from
+before each suite recorded its own commit needs one fresh run. The scene and
 suite commands also refuse to start while the Unity editor has the project open:
 close the editor, or use `status` to inspect the last run.
 
@@ -98,6 +102,9 @@ Unattended runs of a built player read these flags, defined in
 | `-capturePath DIR` | where the sequence goes |
 | `-captureSeconds N` | clip length in seconds (default 60) |
 
+Runs with `-autopilot` or `-captureClip` never save a best lap or settings, so
+they cannot replace the player's. Every run with one of these flags is muted.
+
 A visual bug is reproduced, not argued about: capture it, then compare the
 frames.
 
@@ -112,12 +119,15 @@ frames.
 | Nitro | A / Cross | Left Shift |
 | Reset to track | Y / Triangle | R |
 | Pause / resume | Start | Escape |
-| Quit from pause | Select | Q |
+| Quit from the pause menu or the finish screen | Select | Q |
 | Pause menu select | D-pad up/down | Up / Down or W / S |
 | Pause menu adjust | D-pad or left stick left/right | Left / Right or A / D |
 | Clear best lap | X / Square | Backspace |
 | Restart after the finish | Y / Triangle | R |
-| Restart from the pause menu | Y / Triangle | R |
+| Restart from the pause menu, on any row | Y / Triangle | R |
+
+A key or stick still held from driving does nothing in the pause menu until it
+is released. Q and Select do nothing while racing.
 
 ## The handling model
 
@@ -141,8 +151,11 @@ force, resistance, and grip.
 
 **Lateral and yaw.** There are two axles, not one. Each turns its own slip angle
 into lateral force, with the steering angle entering only the front, and the yaw
-acceleration is the moment of those two forces over `YawInertia`. Below
-`GripEngageSpeed` (0.5 m/s) both forces and yaw are zero. Grip falls linearly
+acceleration is the moment of those two forces over `YawInertia`. Slip is
+sideways speed over road speed, and near a standstill that road speed is held at
+a floor derived from the tyre's own stiffness. The same tyres therefore also stop
+a car that slides sideways or spins on the spot, without shaking it, and their
+force fades to nothing as the car comes to rest. Grip falls linearly
 from full at a standstill to `HighSpeedGrip` (0.65) at top speed, so the car is
 planted in slow corners and progressively looser when fast. Because the rear
 force acts behind the centre of mass, counter-steer changes the front slip and
@@ -157,8 +170,12 @@ per-axle floor over `LockAttackSeconds` and eases back over `LockReleaseSeconds`
 The front floor (0.35) is taller than the rear (0.15), so an over-braked front
 plows and an over-braked rear rotates. `BrakeBias` decides which axle runs out
 first. This is trail braking: a tap mid-corner can lock the rear and start a
-drift, while the same tap in a straight line only slows the car. The engine is
-capped below the rear budget, so throttle can hold a slide but cannot start one.
+drift, while the same tap in a straight line only slows the car. Throttle can
+hold a slide but cannot start one: while the rear tyres grip, drive cannot take
+their lateral grip below 1.1 times the front's, so the front always lets go
+first. Drive takes its full share of the budget only once the rear is already
+sliding or has been locked. A quick left-right flick can still start a drift,
+because the steering breaks the rear loose, not the engine.
 
 **Drift.** There is no drift phase. The rear axle's grip is the only state, and
 the car is drifting when its slip angle passes `DriftSlipAngle` (12°) above
@@ -180,11 +197,12 @@ threshold. The 60-second `./verify.sh capture` clip shows a handbrake pull at
 the same hairpin from the chase camera, so the car's angle and the camera's lean
 are readable together.
 
-**Steering feel.** The stick is shaped by `SteeringCurve` before it reaches the
-model. Steering sensitivity is the exponent of that curve, not a physics
-parameter: it changes how much of the stick's travel is near centre, while full
-lock stays full lock. The car's grip and yaw behaviour never change when the
-setting moves.
+**Steering feel.** Steering sensitivity runs from 0.50x to 2.00x and works on
+both devices. The stick is shaped by `SteeringCurve`, with the setting as its
+exponent, so it changes how much of the stick's travel is near centre. A key is
+always full lock, so on the keyboard the setting scales how fast the wheels turn
+instead: full lock takes 0.27 s at 0.50x, 0.13 s at 1.00x, and 0.07 s at 2.00x.
+Full lock stays full lock, and the car's grip never changes with the setting.
 
 **Nitro.** The tank holds 2.5 seconds of boost, recharges in 8 seconds after a
 0.8-second delay, and locks out when emptied until it is back to 25%. While
@@ -212,9 +230,9 @@ derives everything else at load:
   start/finish line impossible to cheat by cutting.
 - `TrackShape` holds the widths and heights: a 13-metre Road, raised Kerbs, and
   a Barrier beyond the Grass verge.
-- `RacingLine` is derived from the Centreline and Road width. The AI follows it,
-  and the same projection is used for grid placement, standings, wrong-way
-  detection, and reset points.
+- `RacingLine` is derived from the Centreline and Road width. The AI follows it
+  and leaves it to go round slower cars, and the same projection is used for
+  grid placement, standings, wrong-way detection, and reset points.
 
 The generated circuit is about 1.24 km per lap. The scene builder saves the
 result into `Main.unity`; nothing about the road, kerbs, barriers, or checkpoints
@@ -234,12 +252,33 @@ environment change, not a physics one.
 `Race/RaceState` is pure: it owns the Countdown, the clock, the three laps, and
 the finish. `App/RaceController` is the scene adapter around it. Standings order
 cars by laps completed, then checkpoints passed, then distance along the Track,
-and update live. Restart resets the state object and repositions every car on
-the Grid without reloading the scene. The AI uses the same handling model and
-collision rules as the player, and catch-up is a small pace boost that applies
-only when the player is far ahead. It never teleports a car. The follower brakes
-for curvature before turn-in and never pulls the handbrake, so an opponent
-spends the same grip budget without locking an axle.
+and update live. A finished car ranks ahead of every car still racing, by the
+moment it crossed the line, and the places on the HUD and the finish screen
+settle when the player finishes. A car that has backed over the line ranks where
+it really is, keeps its completed laps, and starts that lap's checkpoints again.
+After the finish each car steers and brakes itself to a stop on the Road.
+Restart resets the state object and repositions every car on the Grid without
+reloading the scene.
+
+A reset returns the player to the last checkpoint. If other cars are there it
+uses a free lane beside the checkpoint, or a spot just behind it, never further
+forward. For at least 2.5 seconds other cars pass through the player, and each
+one turns solid again once it is clear. The wrong-way warning follows the
+direction of travel, not the nose: driving backwards around the Track warns after
+0.4 seconds, reversing warns after 2 seconds so backing out of a Barrier does
+not, and rolling backwards in the race direction never does.
+
+The AI uses the same handling model and collision rules as the player. It plans
+its braking by the distance to each corner, brakes only with the grip that
+turning leaves over, and never pulls the handbrake, so an opponent spends the
+same grip budget without locking an axle on its own. `AI/TrafficPlanner` watches
+the cars around it: it goes round a slower or stopped car when there is Road to
+use, and otherwise slows down behind it. Catch-up is a small pace boost, at most
+0.05, that helps every opponent but only while the player is more than 80 metres
+ahead. It never slows a leader and never teleports a car. In test races the
+opponents finish three laps in about 129 to 135 seconds: a cautious scripted
+driver that never uses nitro comes last in 159 seconds, and a quick one wins in
+about 125.
 
 The chase camera is a Cinemachine rig: a rotation composer points the lens
 through the corners, a damped third-person follow holds the distance, and
@@ -247,20 +286,27 @@ obstacle avoidance pulls the camera in rather than letting a Barrier block the
 view. A small Cinemachine extension reads the car's slip angle and speed, rolls
 the lens into a drift and widens the field of view with speed, so the car's
 angle reads without the camera seeming to be sideways; a collision adds a short,
-closing-speed-scaled shake. The HUD carries lap, position, race and best-lap
-times, a km/h speedometer, and a Nitro meter. The Countdown is five start lights
-that fill red and turn green, a one-time control hint appears after the first
-start, the finish screen lists every lap time and flags a new best, and a place
-change flashes the position label. The pause menu can restart the race without
-reloading the scene. Engine pitch follows speed and throttle, tyre screech
-follows lateral slip, and impacts are one-shots scaled by closing speed; all
-audio is synthesised and diegetic.
+closing-speed-scaled shake. A reset or restart cuts straight to the settled view
+instead of sweeping across the map. The HUD carries lap, position, race and
+best-lap times, a km/h speedometer, and a Nitro meter. Every time is rounded
+down to the hundredth, so the finish screen always matches the race clock. The
+Countdown is five start lights that fill red and turn green, a one-time control
+hint appears after the first start, the finish screen lists every lap time and
+flags a new best, and a place change flashes the position label. The pause menu
+can restart the race without reloading the scene. Engine pitch follows speed and
+throttle, tyre screech follows lateral slip, and impacts are one-shots scaled by
+closing speed; all audio is synthesised and diegetic. Only Barriers and other
+cars make an impact sound: driving over the Road, Kerbs, and Grass is silent on
+purpose.
 
 The player's car also carries the drift's visual feedback: rear-axle tyre smoke
-and two world-space skid marks, both switched by the same slip and lock state
-the handling model exposes to the HUD, so the effects cannot claim a slide the
-physics is not doing. The effect clears itself on a reset or a restart instead
-of drawing a line across the map.
+and two world-space skid marks. The handling model decides when the rear tyres
+are sliding (a drift, a locked rear axle, or 12° of slip at the tyre itself) and
+the effects follow that alone, so they cannot claim a slide the physics is not
+doing. A tight, slow turn does not smoke. The effects are drawn once, too small
+to see, while the game loads, so the first burst and the first drift do not
+stall the picture. The effect clears itself on a reset or a restart instead of
+drawing a line across the map.
 
 ## Layout
 
