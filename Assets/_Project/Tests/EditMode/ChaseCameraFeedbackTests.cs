@@ -160,5 +160,49 @@ namespace Unbounded.Tests.EditMode
             Assert.That(feedback.FieldOfView, Is.LessThan(baseFieldOfView + 7f),
                 "A single frame must not snap the lens to its widest.");
         }
+
+        [Test]
+        public void NitroOpensTheLensALittleMoreAndEasesBack()
+        {
+            ChaseCameraFeedback plain = Feedback();
+            ChaseCameraFeedback nitro = Feedback();
+            float widestStep = 0f;
+
+            for (int i = 0; i < 360; i++)
+            {
+                float before = nitro.FieldOfView - plain.FieldOfView;
+                plain.Step(0f, 50f, Step);
+                nitro.Step(0f, 50f, Step, i < 180);
+                float push = nitro.FieldOfView - plain.FieldOfView;
+                widestStep = Math.Max(widestStep, Math.Abs(push - before));
+
+                if (i == 179)
+                {
+                    Assert.That(push, Is.InRange(3f, 6f), "Nitro must be felt, but stay a small push.");
+                }
+            }
+
+            Assert.That(nitro.FieldOfView, Is.EqualTo(plain.FieldOfView).Within(0.1f),
+                "The lens must come back once the burst ends.");
+            Assert.That(widestStep, Is.LessThan(0.5f), "The push must ease in and out, not jump.");
+        }
+
+        [Test]
+        public void TheRushIsFullOnNitroFaintAtTopSpeedAndGoneInCorners()
+        {
+            ChaseCameraFeedback corner = Feedback();
+            ChaseCameraFeedback top = Feedback();
+            ChaseCameraFeedback nitro = Feedback();
+            for (int i = 0; i < 180; i++)
+            {
+                corner.Step(0f, 25f, Step);
+                top.Step(0f, 60f, Step);
+                nitro.Step(0f, 45f, Step, true);
+            }
+
+            Assert.That(corner.Rush, Is.Zero);
+            Assert.That(top.Rush, Is.InRange(0.15f, 0.4f));
+            Assert.That(nitro.Rush, Is.GreaterThan(0.95f));
+        }
     }
 }

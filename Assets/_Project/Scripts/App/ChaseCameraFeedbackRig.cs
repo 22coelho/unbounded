@@ -1,3 +1,4 @@
+using Unbounded.UI;
 using Unbounded.Vehicle;
 using Unity.Cinemachine;
 using UnityEngine;
@@ -7,8 +8,9 @@ namespace Unbounded.App
     /// <summary>
     /// Feeds the car's slip angle and speed into <see cref="ChaseCameraFeedback"/>
     /// and applies the result at the end of the Cinemachine pipeline: a roll
-    /// into a drift and a wider lens with speed. The camera reads the car
-    /// directly, so no handling detail has to leave the Vehicle assembly.
+    /// into a drift, a wider lens with speed, and the rush of Nitro: a wider
+    /// lens still, a faint tremor, and streaks at the screen's edges. The camera
+    /// reads the car directly, so no handling detail has to leave the Vehicle assembly.
     ///
     /// This is a Cinemachine extension rather than a late transform tweak: the
     /// roll is part of the final camera state, so the brain and any blend see
@@ -20,6 +22,7 @@ namespace Unbounded.App
         [SerializeField] private ChaseCameraFeedback.Settings _settings = ChaseCameraFeedback.Settings.Default;
         [SerializeField] private CameraShake.Settings _shakeSettings = CameraShake.Settings.Default;
         [SerializeField] private CarController _car;
+        [SerializeField] private SpeedStreaks _streaks;
 
         private ChaseCameraFeedback _feedback;
         private CameraShake _shake;
@@ -28,6 +31,9 @@ namespace Unbounded.App
 
         /// <summary>The roll currently applied to the lens, for tests and tuning.</summary>
         public float LeanAngle => _feedback?.LeanAngle ?? 0f;
+
+        /// <summary>How fast the picture feels, from zero to one, for tests and tuning.</summary>
+        public float Rush => _feedback?.Rush ?? 0f;
 
         /// <summary>The impact shake's current amplitude, for tests and tuning.</summary>
         public float ShakeAmplitude => _shake?.Amplitude ?? 0f;
@@ -52,6 +58,12 @@ namespace Unbounded.App
             {
                 _shake = new CameraShake(_shakeSettings);
             }
+        }
+
+        /// <summary>Wires the streaks that show the rush.</summary>
+        public void ConfigureStreaks(SpeedStreaks streaks)
+        {
+            _streaks = streaks;
         }
 
         /// <summary>Wires the player car whose slip and speed the camera reads.</summary>
@@ -99,7 +111,7 @@ namespace Unbounded.App
 
         /// <summary>
         /// Drops everything the camera carries from earlier frames: the damped
-        /// follow and aim, the lean, the wide lens, and the shake. The next
+        /// follow and aim, the lean, the wide lens, the rush, and the shake. The next
         /// frame shows the settled view of a car that was moved, not driven.
         /// </summary>
         public void Cut()
@@ -133,11 +145,18 @@ namespace Unbounded.App
             EnsureShake();
 
             float speed = _body != null ? _body.linearVelocity.magnitude : 0f;
-            _feedback.Step(_car != null ? _car.SlipAngleDegrees : 0f, speed, deltaTime);
+            _feedback.Step(_car != null ? _car.SlipAngleDegrees : 0f, speed, deltaTime,
+                _car != null && _car.IsBoosting);
 
             state.Lens.Dutch = _feedback.LeanAngle;
             state.Lens.FieldOfView = _feedback.FieldOfView;
 
+            if (_streaks != null)
+            {
+                _streaks.Intensity = _feedback.Rush;
+            }
+
+            _shake.Tremor = _feedback.Rush;
             _shake.Step(deltaTime);
             state.PositionCorrection += _shake.PositionOffset;
             state.OrientationCorrection = Quaternion.Euler(_shake.AngleOffset) * state.OrientationCorrection;

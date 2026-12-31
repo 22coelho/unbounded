@@ -6,9 +6,11 @@ namespace Unbounded.App
     /// The chase camera's reading of the car, isolated from Cinemachine so its
     /// feel can be tested without a scene. A drift rolls the lens into the slip
     /// angle, and speed widens the field of view; both are eased toward their
-    /// target so a flickering slip sample cannot make the view jitter.
+    /// target so a flickering slip sample cannot make the view jitter. Nitro
+    /// opens the lens a little further and adds a rush that the rig turns into
+    /// a faint tremor and streaks at the screen's edges.
     ///
-    /// The whole input is a slip angle and a speed. Normal cornering stays
+    /// The whole input is a slip angle, a speed, and whether Nitro is burning. Normal cornering stays
     /// below <see cref="Settings.LeanStartSlipAngle"/>, so the lean is exactly
     /// zero unless the car is drifting.
     /// </summary>
@@ -35,6 +37,24 @@ namespace Unbounded.App
 
             /// <summary>Time constant for the field of view to follow speed.</summary>
             public float FieldOfViewDamping;
+
+            /// <summary>Degrees Nitro opens the lens on top of the speed's share.</summary>
+            public float NitroFieldOfViewGain;
+
+            /// <summary>Time constant for the Nitro rush to build.</summary>
+            public float NitroAttack;
+
+            /// <summary>Time constant for the Nitro rush to fade once the burst ends.</summary>
+            public float NitroRelease;
+
+            /// <summary>Speed above which the car's own speed starts to rush, without Nitro.</summary>
+            public float RushStartSpeed;
+
+            /// <summary>Speed at which the car's own speed rushes the most.</summary>
+            public float RushFullSpeed;
+
+            /// <summary>The most rush speed alone gives, where Nitro gives one.</summary>
+            public float SpeedRush;
 
             /// <summary>
             /// Slip angle below which the camera stays level. Defaults to the
@@ -63,6 +83,12 @@ namespace Unbounded.App
                 SpeedFieldOfViewGain = 14f,
                 FieldOfViewFullSpeed = 60f,
                 FieldOfViewDamping = 0.25f,
+                NitroFieldOfViewGain = 5f,
+                NitroAttack = 0.22f,
+                NitroRelease = 0.45f,
+                RushStartSpeed = 38f,
+                RushFullSpeed = 60f,
+                SpeedRush = 0.3f,
                 LeanStartSlipAngle = 12f,
                 LeanFullSlipAngle = 22f,
                 LeanMinSpeed = 10f,
@@ -73,32 +99,48 @@ namespace Unbounded.App
 
         private readonly Settings _settings;
         private float _leanAngle;
-        private float _fieldOfView;
+        private float _speedFieldOfView;
+        private float _nitro;
+        private float _speedRush;
 
         public ChaseCameraFeedback(Settings settings)
         {
             _settings = settings;
-            _fieldOfView = settings.BaseFieldOfView;
+            _speedFieldOfView = settings.BaseFieldOfView;
         }
 
         /// <summary>Roll of the lens into the drift, in degrees. Positive follows a positive slip.</summary>
         public float LeanAngle => _leanAngle;
 
         /// <summary>Current lens angle, in degrees.</summary>
-        public float FieldOfView => _fieldOfView;
+        public float FieldOfView => _speedFieldOfView + _settings.NitroFieldOfViewGain * _nitro;
+
+        /// <summary>How far the Nitro rush has built, from zero to one.</summary>
+        public float NitroRush => _nitro;
+
+        /// <summary>
+        /// How fast the picture should feel, from zero to one. Full speed alone
+        /// gives a little of it, and Nitro gives all of it.
+        /// </summary>
+        public float Rush => Math.Max(_nitro, _speedRush);
 
         /// <summary>
         /// Advances the camera feedback by one frame. <paramref name="speed"/> is
         /// the magnitude of the car's velocity, so reverse widens the lens too.
         /// </summary>
-        public void Step(float slipAngleDegrees, float speed, float deltaTime)
+        public void Step(float slipAngleDegrees, float speed, float deltaTime, bool boosting = false)
         {
             float dt = Math.Max(0f, deltaTime);
 
             float speed01 = Clamp01(speed / Math.Max(0.01f, _settings.FieldOfViewFullSpeed));
             float fieldOfViewTarget =
                 _settings.BaseFieldOfView + _settings.SpeedFieldOfViewGain * speed01;
-            _fieldOfView = Ease(_fieldOfView, fieldOfViewTarget, _settings.FieldOfViewDamping, dt);
+            _speedFieldOfView = Ease(_speedFieldOfView, fieldOfViewTarget, _settings.FieldOfViewDamping, dt);
+
+            _nitro = Ease(_nitro, boosting ? 1f : 0f, boosting ? _settings.NitroAttack : _settings.NitroRelease, dt);
+            float rushSpan = Math.Max(0.01f, _settings.RushFullSpeed - _settings.RushStartSpeed);
+            _speedRush = Ease(_speedRush, _settings.SpeedRush * Clamp01((speed - _settings.RushStartSpeed) / rushSpan),
+                _settings.FieldOfViewDamping, dt);
 
             float direction = slipAngleDegrees < 0f ? -1f : 1f;
             float leanTarget = direction * DriftAmount(slipAngleDegrees, speed) * _settings.MaxLeanAngle;

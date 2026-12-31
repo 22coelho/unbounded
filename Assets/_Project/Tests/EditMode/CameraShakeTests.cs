@@ -61,5 +61,33 @@ namespace Unbounded.Tests.EditMode
 
             Assert.That(shake.Amplitude, Is.EqualTo(1f));
         }
+
+        [Test]
+        public void TheTremorStaysFaintAndDoesNotCountAsAnImpact()
+        {
+            CameraShake shake = Shake();
+            shake.Tremor = 1f;
+            float widest = 0f;
+            for (int i = 0; i < 240; i++)
+            {
+                shake.Step(Step);
+                widest = UnityEngine.Mathf.Max(widest, shake.AngleOffset.magnitude);
+            }
+
+            Assert.That(widest, Is.InRange(0.03f, 0.25f), "Felt, but a fraction of a degree.");
+            Assert.That(shake.Amplitude, Is.Zero);
+
+            shake.Impulse(1f);
+            shake.Step(Step);
+            Assert.That(shake.AngleOffset.magnitude, Is.GreaterThan(widest), "A hit must still stand out.");
+
+            shake.Tremor = 0f;
+            for (int i = 0; i < 240; i++)
+            {
+                shake.Step(Step);
+            }
+
+            Assert.That(shake.AngleOffset, Is.EqualTo(UnityEngine.Vector3.zero));
+        }
     }
 }

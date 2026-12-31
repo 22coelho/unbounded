@@ -1570,6 +1570,7 @@ namespace Unbounded.Editor
             // speed.
             var feedback = cameraObjectRoot.AddComponent<ChaseCameraFeedbackRig>();
             feedback.Configure(car);
+            feedback.ConfigureStreaks(CreateSpeedStreaks());
             EditorUtility.SetDirty(feedback);
 
             // The car reports its own collisions to the same rig, so a barrier
@@ -1578,6 +1579,29 @@ namespace Unbounded.Editor
             var impact = car.gameObject.AddComponent<CarImpactFeedback>();
             impact.Configure(feedback);
             EditorUtility.SetDirty(impact);
+        }
+
+        /// <summary>
+        /// The streaks have a canvas of their own under the HUD's, so redrawing
+        /// them every frame never rebuilds the HUD and they never cover it.
+        /// </summary>
+        private static SpeedStreaks CreateSpeedStreaks()
+        {
+            var canvasObject = new GameObject("Speed Streaks");
+            var canvas = canvasObject.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = -1;
+
+            var streaksObject = new GameObject("Streaks");
+            streaksObject.transform.SetParent(canvasObject.transform, false);
+            var streaks = streaksObject.AddComponent<SpeedStreaks>();
+            streaks.color = ArtPalette.Srgb(0xFF, 0xF3, 0xDE);
+            RectTransform rect = streaks.rectTransform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+            return streaks;
         }
 
         private static RaceHud CreateHud(LapProgressTracker lapProgress, CarController car)

@@ -27,6 +27,9 @@ namespace Unbounded.App
             /// <summary>Peak angular offset at full amplitude, in degrees.</summary>
             public float MaxAngle;
 
+            /// <summary>Amplitude of the steady tremor at full rush, where one is a hard hit.</summary>
+            public float MaxTremor;
+
             /// <summary>Closing speed below which an impact does not shake the camera.</summary>
             public float MinImpactSpeed;
 
@@ -39,6 +42,7 @@ namespace Unbounded.App
                 Decay = 0.16f,
                 MaxPosition = 0.22f,
                 MaxAngle = 1.4f,
+                MaxTremor = 0.09f,
                 MinImpactSpeed = 3f,
                 MaxImpactSpeed = 28f
             };
@@ -55,6 +59,13 @@ namespace Unbounded.App
 
         /// <summary>Current amplitude, from zero at rest to one after a hard hit.</summary>
         public float Amplitude => _amplitude;
+
+        /// <summary>
+        /// How much of the steady tremor to add, from zero to one. It lies under
+        /// the impacts and never decays by itself, so <see cref="Amplitude"/>
+        /// stays a measure of impacts alone.
+        /// </summary>
+        public float Tremor { get; set; }
 
         /// <summary>Position offset for the frame, in world metres.</summary>
         public Vector3 PositionOffset { get; private set; }
@@ -84,6 +95,11 @@ namespace Unbounded.App
             if (_amplitude <= 0.0005f)
             {
                 _amplitude = 0f;
+            }
+
+            float strength = Mathf.Max(_amplitude, Mathf.Clamp01(Tremor) * _settings.MaxTremor);
+            if (strength <= 0.0005f)
+            {
                 PositionOffset = Vector3.zero;
                 AngleOffset = Vector3.zero;
                 return;
@@ -91,13 +107,13 @@ namespace Unbounded.App
 
             float phase = _time * _settings.Frequency * Mathf.PI * 2f;
             PositionOffset = new Vector3(
-                Mathf.Sin(phase) * _settings.MaxPosition * _amplitude,
-                Mathf.Sin(phase * 1.37f + 1.1f) * _settings.MaxPosition * _amplitude,
+                Mathf.Sin(phase) * _settings.MaxPosition * strength,
+                Mathf.Sin(phase * 1.37f + 1.1f) * _settings.MaxPosition * strength,
                 0f);
             AngleOffset = new Vector3(
-                Mathf.Sin(phase * 0.83f + 0.4f) * _settings.MaxAngle * _amplitude,
-                Mathf.Sin(phase * 1.11f + 2.2f) * _settings.MaxAngle * _amplitude,
-                Mathf.Sin(phase * 0.67f) * _settings.MaxAngle * _amplitude);
+                Mathf.Sin(phase * 0.83f + 0.4f) * _settings.MaxAngle * strength,
+                Mathf.Sin(phase * 1.11f + 2.2f) * _settings.MaxAngle * strength,
+                Mathf.Sin(phase * 0.67f) * _settings.MaxAngle * strength);
 
             _amplitude *= Mathf.Exp(-dt / Mathf.Max(0.001f, _settings.Decay));
         }
