@@ -4,7 +4,9 @@ A single-player arcade circuit racer built in Unity 6 and C#.
 Developed solely with the intention of making a simple car racing game, with no financial purposes.
 
 [Watch the 60-second gameplay clip](docs/media/gameplay.mp4), captured from the
-macOS build. The handbrake drift is at 0:35.
+macOS build. The handbrake drift is at 0:35. The clip is a
+little older than this page: it still shows a tree on the Road at 0:34, which is
+gone now.
 
 ## Running the game
 
@@ -59,11 +61,11 @@ Windows builds need the Unity **Windows Build Support** module installed.
 
 `./verify.sh` is the definition of done in one command: it rebuilds
 `Assets/_Project/Scenes/Main.unity` from `MainSceneBuilder`, then runs the
-EditMode and PlayMode suites. Results and logs land in `Logs/verify/`, which is
-ignored by git.
+EditMode and PlayMode suites, shows the status, and exits 0 only if that status
+is valid. Results and logs land in `Logs/verify/`, which is ignored by git.
 
 ```sh
-./verify.sh            # scene build + both suites
+./verify.sh            # scene build + both suites + status
 ./verify.sh scene      # rebuild the generated scene only
 ./verify.sh tests      # both suites only
 ./verify.sh editmode   # fast suite; the pre-push hook runs this
@@ -75,15 +77,20 @@ ignored by git.
 Every run writes `Logs/verify/stamp` with each step's result and the commit and
 working-tree state it came from. `./verify.sh status` says "valid for HEAD", and
 exits 0, only when both suites passed on the current commit with a clean tree.
-A failed, missing, or older suite is named and the exit code is 1. A stamp from
+Untracked files under `Assets`, `Packages`, and `ProjectSettings` count as
+changes, except the `InitTestScene` files Unity's test runner leaves behind, and
+so does a commit or an edit made while a suite runs. A failed, missing, or older
+suite is named and the exit code is 1. A stamp from
 before each suite recorded its own commit needs one fresh run. The scene and
 suite commands also refuse to start while the Unity editor has the project open:
 close the editor, or use `status` to inspect the last run.
 
 The pre-push hook runs the EditMode suite. The scene build and PlayMode suite
 stay manual: the builder rewrites the generated scene, and PlayMode takes
-minutes. A scene build leaves `Main.unity` with thousands of renumbered lines;
-this shows only the real changes, and `git checkout --` discards them:
+minutes. A scene build gives `Main.unity` thousands of renumbered lines. A full
+`./verify.sh` puts the committed scene back when nothing else changed, and never
+when the file had uncommitted edits. `./verify.sh scene` leaves the rebuilt scene
+in place; this shows only the real changes, and `git checkout --` discards them:
 
 ```sh
 git show HEAD:Assets/_Project/Scenes/Main.unity \
@@ -127,7 +134,9 @@ frames.
 | Restart from the pause menu, on any row | Y / Triangle | R |
 
 A key or stick still held from driving does nothing in the pause menu until it
-is released. Q and Select do nothing while racing.
+is released, even when two opposite keys are held. A push that selects a row does
+nothing else until it returns to centre, so a diagonal push never restarts the
+Race. Q and Select do nothing while racing.
 
 ## The handling model
 
@@ -225,6 +234,8 @@ derives everything else at load:
   position returns a distance and a lateral offset.
 - `TrackMeshBuilder` sweeps the Road, Kerbs, Barriers, start/finish line, and
   edge lines along that Centreline, with colliders that follow the same geometry.
+  `DriveOverSurface` lets the Road and Kerbs carry a car but never block it, so
+  the edge of a Kerb cannot stop a car coming back from the Grass.
 - `CheckpointRoute` places four ordered gates at fixed fractions of the lap.
   A lap counts only after every gate has been passed in order, which makes the
   start/finish line impossible to cheat by cutting.
@@ -244,21 +255,23 @@ flat, so every prop and the Road keep their authored heights; beyond that the
 ground rolls with deterministic waves and the treeline follows the terrain. The
 opening-straight grandstands carry a static-batched crowd, the corners have
 marshal huts, checkered flags, tyre stacks, and yellow/black braking boards, and
-sponsor boards run down both sides. The Track itself stays flat: elevation is an
+sponsor boards run down both sides. Trees, rocks, and bushes that would reach a
+Barrier or the Road are left out. The Track itself stays flat: elevation is an
 environment change, not a physics one.
 
 ## The race
 
 `Race/RaceState` is pure: it owns the Countdown, the clock, the three laps, and
-the finish. `App/RaceController` is the scene adapter around it. Standings order
-cars by laps completed, then checkpoints passed, then distance along the Track,
-and update live. A finished car ranks ahead of every car still racing, by the
-moment it crossed the line, and the places on the HUD and the finish screen
-settle when the player finishes. A car that has backed over the line ranks where
-it really is, keeps its completed laps, and starts that lap's checkpoints again.
-After the finish each car steers and brakes itself to a stop on the Road.
-Restart resets the state object and repositions every car on the Grid without
-reloading the scene.
+the finish. Laps are timed at the exact moment the car crosses the line, not at
+the next drawn frame. `App/RaceController` is the scene adapter around it.
+Standings order cars by laps completed, then checkpoints passed, then distance
+along the Track, and update live. A finished car ranks ahead of every car still
+racing, by the moment it crossed the line, and the places on the HUD and the
+finish screen settle when the player finishes. A car that has backed over the
+line ranks where it really is, keeps its completed laps, and starts that lap's
+checkpoints again. After the finish each car steers and brakes itself to a stop
+on the Road. Restart resets the state object and repositions every car on the
+Grid without reloading the scene.
 
 A reset returns the player to the last checkpoint. If other cars are there it
 uses a free lane beside the checkpoint, or a spot just behind it, never further
@@ -273,12 +286,15 @@ its braking by the distance to each corner, brakes only with the grip that
 turning leaves over, and never pulls the handbrake, so an opponent spends the
 same grip budget without locking an axle on its own. `AI/TrafficPlanner` watches
 the cars around it: it goes round a slower or stopped car when there is Road to
-use, and otherwise slows down behind it. Catch-up is a small pace boost, at most
-0.05, that helps every opponent but only while the player is more than 80 metres
-ahead. It never slows a leader and never teleports a car. In test races the
-opponents finish three laps in about 129 to 135 seconds: a cautious scripted
-driver that never uses nitro comes last in 159 seconds, and a quick one wins in
-about 125.
+use, and otherwise slows down behind it. Near a much slower or stopped car it
+looks further ahead, brakes earlier, and keeps some grip in hand. A car that
+appears a few metres in front of a fast opponent can still be hit. Catch-up is a
+small pace boost, at most 0.05, that helps every opponent but only while the
+player is more than 80 metres ahead, measured from where the cars are now, so a
+reset that drops the player back ends it. It never slows a leader and never
+teleports a car. In test races the opponents finish three laps in about 129 to
+135 seconds: a cautious scripted driver that never uses nitro comes last in
+about 154 seconds, and a quick one wins in about 128.
 
 The chase camera is a Cinemachine rig: a rotation composer points the lens
 through the corners, a damped third-person follow holds the distance, and
@@ -289,15 +305,17 @@ angle reads without the camera seeming to be sideways; a collision adds a short,
 closing-speed-scaled shake. A reset or restart cuts straight to the settled view
 instead of sweeping across the map. The HUD carries lap, position, race and
 best-lap times, a km/h speedometer, and a Nitro meter. Every time is rounded
-down to the hundredth, so the finish screen always matches the race clock. The
-Countdown is five start lights that fill red and turn green, a one-time control
-hint appears after the first start, the finish screen lists every lap time and
-flags a new best, and a place change flashes the position label. The pause menu
-can restart the race without reloading the scene. Engine pitch follows speed and
-throttle, tyre screech follows lateral slip, and impacts are one-shots scaled by
-closing speed; all audio is synthesised and diegetic. Only Barriers and other
-cars make an impact sound: driving over the Road, Kerbs, and Grass is silent on
-purpose.
+down to the hundredth, so the finish screen always matches the race clock. On
+screens wider than 16:9 the HUD scales with the height, so every line still
+fits. The Countdown is five start lights that fill red and turn green, a
+one-time control hint appears after the first start, the finish screen lists
+every lap time and flags a new best, and a place change flashes the position
+label. The pause menu can restart the race without reloading the scene. Engine
+pitch follows speed and throttle, tyre screech follows lateral slip, and impacts
+are one-shots scaled by closing speed; all audio is synthesised and diegetic.
+Barriers, other cars, and any low edge that takes real speed off the car make an
+impact sound and shake the camera: driving over the Road, Kerbs, and Grass is
+silent on purpose.
 
 The player's car also carries the drift's visual feedback: rear-axle tyre smoke
 and two world-space skid marks. The handling model decides when the rear tyres
