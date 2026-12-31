@@ -249,12 +249,21 @@ namespace Unbounded.App
 
         private void OnCollisionEnter(Collision collision)
         {
+            PlayImpact(CollisionClosingSpeed.Of(collision, _body));
+        }
+
+        private void OnCollisionStay(Collision collision)
+        {
+            PlayImpact(CollisionClosingSpeed.WhileTouching(collision, _body));
+        }
+
+        private void PlayImpact(float speed)
+        {
             if (_impact == null)
             {
                 return;
             }
 
-            float speed = CollisionClosingSpeed.Of(collision, transform);
             float volume = CarAudioModel.ImpactVolume(speed) * (_isPlayer ? 0.85f : 0.55f);
             if (volume <= 0.02f)
             {

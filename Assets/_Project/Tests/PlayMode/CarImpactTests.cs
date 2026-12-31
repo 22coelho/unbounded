@@ -175,6 +175,43 @@ namespace Unbounded.Tests.PlayMode
             Debug.Log("[impacts] " + rides + " kerb rides, " + _audio.ImpactsPlayed + " impacts");
         }
 
+        /// <summary>
+        /// An edge low enough to drive over can still catch the car. What it does
+        /// to the car's speed decides, not its height.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ALowEdgeThatStopsTheCarIsHeardAndFelt()
+        {
+            yield return Load(opponents: 0);
+
+            CarImpactFeedback feedback = _car.GetComponent<CarImpactFeedback>();
+            Pose pose = _track.SamplePose(72f, 0f);
+            GameObject edge = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            edge.transform.SetPositionAndRotation(pose.position + Vector3.up * 0.1f, pose.rotation);
+            edge.transform.localScale = new Vector3(6f, 0.2f, 1f);
+            Physics.SyncTransforms();
+            Assert.That(edge.GetComponent<Collider>().bounds.max.y,
+                Is.LessThan(_body.position.y + CollisionClosingSpeed.DriveOverHeight));
+
+            Place(_body, 60f, 0f, 0f, Vector3.forward * 30f);
+            float last = 30f, biggestLoss = 0f;
+            for (int step = 0; step < 25; step++)
+            {
+                yield return new WaitForFixedUpdate();
+                float speed = _body.linearVelocity.magnitude;
+                biggestLoss = Mathf.Max(biggestLoss, last - speed);
+                last = speed;
+            }
+
+            Debug.Log("[impacts] low edge took " + biggestLoss.ToString("0.0") + " m/s in one step: " +
+                _audio.ImpactsPlayed + " played at " + _audio.LastImpactSpeed.ToString("0.0") + " m/s, shake " +
+                feedback.LastShake.ToString("0.00"));
+            Assert.That(biggestLoss, Is.GreaterThan(20f), "The edge must stop the car for this to prove anything.");
+            Assert.That(_audio.ImpactsPlayed, Is.EqualTo(1), "The stop must be heard once.");
+            Assert.That(_audio.LastImpactSpeed, Is.EqualTo(biggestLoss).Within(3f));
+            Assert.That(feedback.LastShake, Is.GreaterThan(0f), "The camera must shake with the sound.");
+        }
+
         [UnityTest]
         public IEnumerator ABarrierGrazeIsQuieterThanAHeadOnHit()
         {

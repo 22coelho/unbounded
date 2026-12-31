@@ -11,6 +11,8 @@ namespace Unbounded.App
     {
         [SerializeField] private ChaseCameraFeedbackRig _rig;
 
+        private Rigidbody _body;
+
         /// <summary>The closing speed of the most recent collision, in metres per second.</summary>
         public float LastClosingSpeed { get; private set; }
 
@@ -23,15 +25,34 @@ namespace Unbounded.App
             _rig = rig;
         }
 
+        private void Awake()
+        {
+            _body = GetComponent<Rigidbody>();
+        }
+
         private void OnCollisionEnter(Collision collision)
+        {
+            LastClosingSpeed = CollisionClosingSpeed.Of(collision, _body);
+            Shake(LastClosingSpeed);
+        }
+
+        private void OnCollisionStay(Collision collision)
+        {
+            float closingSpeed = CollisionClosingSpeed.WhileTouching(collision, _body);
+            if (closingSpeed > 0f)
+            {
+                LastClosingSpeed = closingSpeed;
+                Shake(closingSpeed);
+            }
+        }
+
+        private void Shake(float closingSpeed)
         {
             if (_rig == null)
             {
                 return;
             }
 
-            float closingSpeed = CollisionClosingSpeed.Of(collision, transform);
-            LastClosingSpeed = closingSpeed;
             float strength = _rig.ShakeForClosingSpeed(closingSpeed);
             if (strength <= 0f)
             {
