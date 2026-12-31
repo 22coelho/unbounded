@@ -219,6 +219,107 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ReleasingOneOfTwoOpposedKeysDoesNothing(
+            [Values("W S", "S W", "A D", "D A")] string keys)
+        {
+            Key released = KeyOf(keys[0]);
+            Key held = KeyOf(keys[2]);
+            yield return LoadRacing();
+            yield return Hold(released, held);
+            yield return Hold(released, held, Key.Escape);
+            yield return Hold(released, held);
+            yield return Hold(held);
+            yield return new WaitForSecondsRealtime(0.6f);
+            AssertPausedAndUntouched();
+            Assert.That(SelectedRow, Does.Contain("VOLUME"), "A key held from the Race must not move the row.");
+
+            // The released key works at once, against the one still held.
+            yield return Hold(released, held);
+            AssertFreshPress(released);
+        }
+
+        [UnityTest]
+        public IEnumerator RollingBetweenThePedalsNeverRestartsTheRace()
+        {
+            yield return LoadRacing();
+            yield return Hold(Key.W, Key.S, Key.D);
+            yield return Hold(Key.W, Key.S, Key.D, Key.Escape);
+            yield return Hold(Key.W, Key.D);
+            yield return Hold(Key.W);
+            yield return Hold(Key.W, Key.D);
+            Assert.That(_race.IsPaused, Is.True, "D was pressed on the volume row, not on the restart row.");
+            Assert.That(Volume, Is.EqualTo(0.55f).Within(0.001f));
+        }
+
+        [UnityTest]
+        public IEnumerator AFreshPressWorksWhileAnotherControlIsHeld(
+            [Values("same way", "opposite", "d-pad")] string press)
+        {
+            yield return LoadRacing();
+            yield return Hold(Key.D);
+            yield return Hold(Key.D, Key.Escape);
+            yield return Hold(Key.D);
+            AssertPausedAndUntouched();
+
+            float expected = 0.55f;
+            switch (press)
+            {
+                case "same way":
+                    yield return Hold(Key.D, Key.RightArrow);
+                    break;
+                case "opposite":
+                    yield return Hold(Key.D, Key.A);
+                    expected = 0.45f;
+                    break;
+                default:
+                    yield return Pad(new GamepadState().WithButton(GamepadButton.DpadRight));
+                    break;
+            }
+
+            Assert.That(Volume, Is.EqualTo(expected).Within(0.001f));
+        }
+
+        [UnityTest]
+        public IEnumerator AHeldKeyPressedAgainWithinOneFrameIsAFreshPress()
+        {
+            yield return LoadRacing();
+            yield return Hold(Key.D);
+            yield return Hold(Key.D, Key.Escape);
+            yield return Hold(Key.D);
+            AssertPausedAndUntouched();
+
+            TestInputPump.Pending.Enqueue(() => InputSystem.QueueStateEvent(_keyboard, new KeyboardState()));
+            yield return Hold(Key.D);
+            Assert.That(Volume, Is.EqualTo(0.55f).Within(0.001f));
+        }
+
+        [UnityTest]
+        public IEnumerator AHeldStickMustComeBackToCentre([Values(0.6f, 0.9f)] float held)
+        {
+            yield return LoadRacing();
+            var state = new GamepadState { leftStick = new Vector2(held, 0f) };
+            yield return Pad(state);
+            yield return Pad(state.WithButton(GamepadButton.Start));
+            yield return Pad(state);
+
+            // Moved about, but never near centre.
+            foreach (float x in new[] { 0.68f, 0.5f, 1f })
+            {
+                yield return Pad(new GamepadState { leftStick = new Vector2(x, 0f) });
+                AssertPausedAndUntouched();
+            }
+
+            // The D-pad is another control, so it works at once.
+            yield return Pad(new GamepadState { leftStick = Vector2.right }.WithButton(GamepadButton.DpadLeft));
+            Assert.That(Volume, Is.EqualTo(0.45f).Within(0.001f));
+
+            // A worn stick rests a little off centre.
+            yield return Pad(new GamepadState { leftStick = new Vector2(0.2f, 0f) });
+            yield return Pad(new GamepadState { leftStick = Vector2.right });
+            Assert.That(Volume, Is.EqualTo(0.5f).Within(0.001f), "A fresh stick push must adjust the volume.");
+        }
+
+        [UnityTest]
         public IEnumerator ADiagonalPushSelectsARowWithoutActingOnIt(
             [Values("d-pad", "keys", "stick 50", "stick 55")] string push)
         {
@@ -530,6 +631,18 @@ namespace Unbounded.Tests.PlayMode
             }
 
             Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Racing));
+        }
+
+        private static Key KeyOf(char letter) => (Key)System.Enum.Parse(typeof(Key), letter.ToString());
+
+        /// <summary>One fresh W, S, A or D press on the volume row had its usual effect.</summary>
+        private void AssertFreshPress(Key key)
+        {
+            Assert.That(_race.IsPaused, Is.True);
+            string row = key == Key.W ? "RESTART" : key == Key.S ? "STEERING" : "VOLUME";
+            float volume = key == Key.D ? 0.55f : key == Key.A ? 0.45f : 0.5f;
+            Assert.That(SelectedRow, Does.Contain(row));
+            Assert.That(Volume, Is.EqualTo(volume).Within(0.001f));
         }
 
         /// <summary>Holds exactly these keys, releasing any others.</summary>

@@ -52,8 +52,6 @@ namespace Unbounded.App
         private bool _pauseVerticalHeld;
         private bool _pausePushSpent;
         private float _pauseRepeat;
-        private bool _pauseAxisStale;
-        private bool _pauseVerticalStale;
 
         /// <summary>The Race being run.</summary>
         public RaceState Race => _race;
@@ -303,8 +301,7 @@ namespace Unbounded.App
                 _pauseVerticalHeld = false;
                 _pausePushSpent = false;
                 _pauseRepeat = 0f;
-                _pauseAxisStale = true;
-                _pauseVerticalStale = true;
+                _input?.IgnoreHeldMenuControls();
             }
             else
             {
@@ -571,7 +568,7 @@ namespace Unbounded.App
                 return;
             }
 
-            Vector2 navigate = IgnoreStaleAxes(_input.MenuNavigate);
+            Vector2 navigate = _input.MenuNavigate;
 
             if (navigate == Vector2.zero)
             {
@@ -642,20 +639,6 @@ namespace Unbounded.App
                 AdjustPauseRow(Mathf.Sign(navigate.x));
                 _pauseRepeat = PauseRepeatInterval;
             }
-        }
-
-        /// <summary>
-        /// Silences each axis until it has been back at neutral since the menu
-        /// opened. The driving controls share the menu's keys and stick, so one
-        /// still held from the Race is not a press.
-        /// </summary>
-        private Vector2 IgnoreStaleAxes(Vector2 navigate)
-        {
-            _pauseAxisStale &= Mathf.Abs(navigate.x) > PauseThreshold;
-            _pauseVerticalStale &= Mathf.Abs(navigate.y) > PauseThreshold;
-            return new Vector2(
-                _pauseAxisStale ? 0f : navigate.x,
-                _pauseVerticalStale ? 0f : navigate.y);
         }
 
         private void AdjustPauseRow(float direction)

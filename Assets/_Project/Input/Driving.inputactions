@@ -341,7 +341,7 @@
                     "id": "d6da020c-fe38-415c-80bd-36729cee28a7",
                     "path": "<Gamepad>/leftStick",
                     "interactions": "",
-                    "processors": "stickDeadzone(min=0.35,max=0.9)",
+                    "processors": "",
                     "groups": "Gamepad",
                     "action": "Navigate",
                     "isComposite": false,

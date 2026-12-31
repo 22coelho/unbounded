@@ -1,6 +1,9 @@
+using System.Collections.Generic;
 using Unbounded.Vehicle;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using UnityEngine.InputSystem.Processors;
 
 namespace Unbounded.App
 {
@@ -13,11 +16,16 @@ namespace Unbounded.App
     [DefaultExecutionOrder(-100)]
     public sealed class PlayerInputReader : MonoBehaviour
     {
+        // Wide, so steering a little or a worn stick never moves the menu.
+        private static readonly StickDeadzoneProcessor MenuStickDeadzone =
+            new StickDeadzoneProcessor { min = 0.35f, max = 0.9f };
+
         [SerializeField] private InputActionAsset _actions;
         [SerializeField] private CarController _car;
         [SerializeField] private LapProgressTracker _lapProgress;
 
         private readonly FinishStop _finishStop = new FinishStop();
+        private readonly HashSet<InputControl> _heldFromRace = new HashSet<InputControl>();
         private bool _stopping;
 
         private InputActionMap _driveMap;
@@ -80,7 +88,10 @@ namespace Unbounded.App
         /// <summary>The Reset button was pressed this frame.</summary>
         public bool ResetPressed { get; private set; }
 
-        /// <summary>Menu movement this frame: X adjusts a value, Y changes the row.</summary>
+        /// <summary>
+        /// Menu movement this frame: X adjusts a value, Y changes the row. It
+        /// leaves out the controls <see cref="IgnoreHeldMenuControls"/> silenced.
+        /// </summary>
         public Vector2 MenuNavigate { get; private set; }
 
         /// <summary>The clear-best-Lap button was pressed this frame.</summary>
@@ -92,6 +103,83 @@ namespace Unbounded.App
             _actions = actions;
             _car = car;
             _lapProgress = lapProgress;
+        }
+
+        /// <summary>
+        /// Silences every menu control held right now until it is released. The
+        /// driving controls share the menu's keys and stick, so one still held
+        /// from the Race is not a press. Each key, D-pad and stick counts on its
+        /// own, because two opposed keys add up to nothing while both are down.
+        /// </summary>
+        public void IgnoreHeldMenuControls()
+        {
+            _heldFromRace.Clear();
+            if (_navigate == null)
+            {
+                return;
+            }
+
+            foreach (InputControl control in _navigate.controls)
+            {
+                if (ReadMenuControl(control) != Vector2.zero)
+                {
+                    _heldFromRace.Add(control);
+                }
+            }
+        }
+
+        private Vector2 ReadMenuNavigate()
+        {
+            Vector2 sum = Vector2.zero;
+            if (_navigate == null)
+            {
+                return sum;
+            }
+
+            foreach (InputControl control in _navigate.controls)
+            {
+                Vector2 value = ReadMenuControl(control);
+                if (_heldFromRace.Contains(control))
+                {
+                    // A key can come up and go down again within one frame.
+                    bool pressedAgain = control is ButtonControl key && key.wasPressedThisFrame;
+                    if (value != Vector2.zero && !pressedAgain)
+                    {
+                        continue;
+                    }
+
+                    _heldFromRace.Remove(control);
+                }
+
+                sum += value;
+            }
+
+            return new Vector2(Mathf.Clamp(sum.x, -1f, 1f), Mathf.Clamp(sum.y, -1f, 1f));
+        }
+
+        /// <summary>Where one control points the menu, or zero while it is at rest.</summary>
+        private Vector2 ReadMenuControl(InputControl control)
+        {
+            switch (control)
+            {
+                case StickControl stick:
+                    return MenuStickDeadzone.Process(stick.ReadValue());
+                case Vector2Control pad:
+                    return pad.ReadValue();
+                case ButtonControl key when key.isPressed:
+                    // The name of a key's binding is the direction it stands for.
+                    switch (_navigate.bindings[_navigate.GetBindingIndexForControl(key)].name)
+                    {
+                        case "up": return Vector2.up;
+                        case "down": return Vector2.down;
+                        case "left": return Vector2.left;
+                        case "right": return Vector2.right;
+                    }
+
+                    break;
+            }
+
+            return Vector2.zero;
         }
 
         private void Awake()
@@ -157,7 +245,7 @@ namespace Unbounded.App
             PausePressed = _pause != null && _pause.WasPressedThisFrame();
             QuitPressed = _quit != null && _quit.WasPressedThisFrame();
             ResetPressed = _reset != null && _reset.WasPressedThisFrame();
-            MenuNavigate = _navigate?.ReadValue<Vector2>() ?? default;
+            MenuNavigate = ReadMenuNavigate();
             ClearBestPressed = _clearBest != null && _clearBest.WasPressedThisFrame();
 
             if (_car == null)
