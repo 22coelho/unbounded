@@ -1,0 +1,249 @@
+using System.Collections;
+using System.Linq;
+using NUnit.Framework;
+using Unbounded.App;
+using Unbounded.Race;
+using Unbounded.Track;
+using Unbounded.Vehicle;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace Unbounded.Tests.PlayMode
+{
+    /// <summary>
+    /// Resetting to a Checkpoint in the real Main scene with the field on the
+    /// Track, where the Checkpoint can be occupied or about to be.
+    /// </summary>
+    public sealed class ResetTests
+    {
+        private TrackRoot _track;
+        private LapProgressTracker _tracker;
+        private RaceController _race;
+        private Rigidbody _body;
+        private BoxCollider _box;
+        private Rigidbody[] _rivals;
+        private float _checkpoint;
+
+        [TearDown]
+        public void RestoreTime()
+        {
+            Time.timeScale = 1f;
+        }
+
+        [UnityTest]
+        public IEnumerator ResetStaysAtRestWhileACarArrives(
+            [Values(2f, 12f, 30f, 60f)] float metresBehind, [Values(-3f, 0.5f, 3f)] float lateral)
+        {
+            yield return LoadPastTheFirstCheckpoint();
+            ParkTheField(1);
+            Place(_rivals[0], _checkpoint - metresBehind, lateral, 25f);
+            _rivals[0].GetComponent<AiDriver>().enabled = true;
+            yield return new WaitForFixedUpdate();
+
+            _tracker.ResetCar();
+            yield return AssertUndisturbed(1.5f, true);
+        }
+
+        [UnityTest]
+        public IEnumerator ResetFindsRoomAmongSeveralCars()
+        {
+            yield return LoadPastTheFirstCheckpoint();
+            HoldTheField();
+            Place(_rivals[0], _checkpoint, 0f, 0f);
+            Place(_rivals[1], _checkpoint + 0.5f, 3.4f, 0f);
+            Place(_rivals[2], _checkpoint - 0.5f, -3.4f, 0f);
+            Place(_rivals[3], _checkpoint - 6f, 0f, 0f);
+            Place(_rivals[4], _checkpoint - 7f, 4f, 0f);
+            yield return new WaitForFixedUpdate();
+
+            _tracker.ResetCar();
+            yield return AssertUndisturbed(1f, true);
+        }
+
+        [UnityTest]
+        public IEnumerator ResetSurvivesTheWholeFieldArrivingAbreast()
+        {
+            yield return LoadPastTheFirstCheckpoint();
+            HoldTheField();
+            for (int i = 0; i < _rivals.Length; i++)
+            {
+                Place(_rivals[i], _checkpoint - 14f - i % 2 * 5f, -5f + i * 2.5f, 30f);
+            }
+
+            yield return new WaitForFixedUpdate();
+            _tracker.ResetCar();
+
+            // With every lane taken there is no gap to stand in, so cars pass
+            // through; what must not happen is a knock.
+            yield return AssertUndisturbed(1.5f, false);
+        }
+
+        [UnityTest]
+        public IEnumerator CarsCollideAgainOnceTheResetIsClear()
+        {
+            yield return LoadPastTheFirstCheckpoint();
+            ParkTheField(0);
+            _tracker.ResetCar();
+            yield return new WaitForSeconds(4f);
+
+            Assert.That(_rivals.Any(rival => Physics.GetIgnoreCollision(_box, rival.GetComponent<Collider>())),
+                Is.False, "Cars must be solid to each other again after a reset.");
+
+            Place(_rivals[0], _tracker.TrackDistance - 8f,
+                _track.Project(_body.position).LateralOffset, 15f);
+            yield return new WaitForSeconds(1f);
+            Assert.That(_body.linearVelocity.magnitude, Is.GreaterThan(1f),
+                "A car driving into the player must push it again.");
+        }
+
+        [UnityTest]
+        public IEnumerator ResetBehindTheCheckpointDoesNotCountItTwice()
+        {
+            yield return LoadPastTheFirstCheckpoint();
+            HoldTheField();
+            for (int i = 0; i < 3; i++)
+            {
+                Place(_rivals[i], _checkpoint, -3.4f + i * 3.4f, 0f);
+            }
+
+            yield return new WaitForFixedUpdate();
+            _tracker.ResetCar();
+            yield return new WaitForFixedUpdate();
+            Assert.That(_track.Project(_body.position).Distance, Is.LessThan(_checkpoint - 1f),
+                "With the Checkpoint blocked the reset must fall back, never forward.");
+
+            ParkTheField(0);
+            for (float distance = _checkpoint - 10f; distance < _checkpoint + 40f; distance += 10f)
+            {
+                Place(_body, distance, 0f, 0f);
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(_tracker.CheckpointsPassed, Is.EqualTo(1));
+            Assert.That(_tracker.LapsCompleted, Is.Zero);
+            Assert.That(_tracker.ResetDistance, Is.EqualTo(_checkpoint).Within(0.01f));
+        }
+
+        private IEnumerator LoadPastTheFirstCheckpoint()
+        {
+            SceneManager.LoadScene("Main");
+            yield return null;
+            yield return null;
+
+            _track = Object.FindAnyObjectByType<TrackRoot>();
+            _tracker = Object.FindAnyObjectByType<LapProgressTracker>();
+            _race = Object.FindAnyObjectByType<RaceController>();
+            _body = _tracker.GetComponent<Rigidbody>();
+            _box = _tracker.GetComponent<BoxCollider>();
+            _rivals = Object.FindObjectsByType<AiDriver>()
+                .Select(driver => driver.GetComponent<Rigidbody>()).ToArray();
+            _checkpoint = _track.Checkpoints.DistanceAt(0);
+            Object.FindAnyObjectByType<PlayerInputReader>().enabled = false;
+            Assert.That(_rivals.Length, Is.EqualTo(RaceGrid.OpponentCount));
+
+            float deadline = Time.realtimeSinceStartup + 8f;
+            while (_race.Race.Phase == RacePhase.Countdown && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+            }
+
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Racing));
+            ParkTheField(0);
+            for (float distance = 5f; distance <= _checkpoint + 60f; distance += 15f)
+            {
+                Place(_body, distance, 0f, 0f);
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(_tracker.CheckpointsPassed, Is.EqualTo(1));
+        }
+
+        /// <summary>Stops the field driving, so a test decides where each car goes.</summary>
+        private void HoldTheField()
+        {
+            foreach (Rigidbody rival in _rivals)
+            {
+                rival.GetComponent<AiDriver>().enabled = false;
+                rival.GetComponent<CarController>().SetInput(default);
+            }
+        }
+
+        /// <summary>Parks every car from an index on far away, at rest.</summary>
+        private void ParkTheField(int from)
+        {
+            for (int i = from; i < _rivals.Length; i++)
+            {
+                _rivals[i].GetComponent<AiDriver>().enabled = false;
+                _rivals[i].GetComponent<CarController>().SetInput(default);
+                Place(_rivals[i], 700f + i * 30f, 0f, 0f);
+            }
+        }
+
+        private void Place(Rigidbody body, float distance, float lateral, float speed)
+        {
+            Pose pose = _track.SamplePose(distance, lateral);
+            body.position = pose.position + Vector3.up * 0.05f;
+            body.rotation = pose.rotation;
+            body.linearVelocity = pose.rotation * Vector3.forward * speed;
+            body.angularVelocity = Vector3.zero;
+            Physics.SyncTransforms();
+        }
+
+        /// <summary>
+        /// Watches the player after a reset: at rest, on the Road, upright,
+        /// facing along the Track, no further forward than the Checkpoint, and
+        /// optionally never inside another car.
+        /// </summary>
+        private IEnumerator AssertUndisturbed(float seconds, bool withoutOverlap)
+        {
+            float speed = 0f;
+            float height = 0f;
+            float tilt = 0f;
+            float heading = 0f;
+            float forward = float.MinValue;
+            float lateral = 0f;
+            float overlap = 0f;
+
+            float end = Time.time + seconds;
+            while (Time.time < end)
+            {
+                yield return new WaitForFixedUpdate();
+                TrackProjection at = _track.Project(_body.position);
+                speed = Mathf.Max(speed, _body.linearVelocity.magnitude);
+                height = Mathf.Max(height, _body.position.y);
+                tilt = Mathf.Max(tilt, Vector3.Angle(_body.rotation * Vector3.up, Vector3.up));
+                heading = Mathf.Max(heading, Quaternion.Angle(
+                    _body.rotation, _track.SamplePose(at.Distance).rotation));
+                forward = Mathf.Max(forward, at.Distance - _checkpoint);
+                lateral = Mathf.Max(lateral, Mathf.Abs(at.LateralOffset));
+                foreach (Rigidbody rival in _rivals)
+                {
+                    if (Physics.ComputePenetration(
+                            _box, _body.position, _body.rotation,
+                            rival.GetComponent<Collider>(), rival.position, rival.rotation,
+                            out _, out float depth))
+                    {
+                        overlap = Mathf.Max(overlap, depth);
+                    }
+                }
+            }
+
+            string seen = "speed " + speed.ToString("0.00") + " height " + height.ToString("0.00") +
+                          " tilt " + tilt.ToString("0.0") + " heading " + heading.ToString("0.0") +
+                          " forward " + forward.ToString("0.00") + " lateral " + lateral.ToString("0.00") +
+                          " overlap " + overlap.ToString("0.00");
+            Debug.Log("RESET " + seen);
+            Assert.That(speed, Is.LessThan(0.7f), "A reset car is at rest: " + seen);
+            Assert.That(height, Is.LessThan(0.3f), "A reset car stays on the ground: " + seen);
+            Assert.That(tilt, Is.LessThan(2f), "A reset car is upright: " + seen);
+            Assert.That(heading, Is.LessThan(3f), "A reset car faces along the Track: " + seen);
+            Assert.That(forward, Is.LessThan(0.5f), "A reset gains no distance: " + seen);
+            Assert.That(lateral, Is.LessThan(_track.Shape.HalfWidth - 0.9f), "A reset car is on the Road: " + seen);
+            if (withoutOverlap)
+            {
+                Assert.That(overlap, Is.Zero, "A reset car overlaps no other car: " + seen);
+            }
+        }
+    }
+}

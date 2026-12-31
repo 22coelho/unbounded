@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using Unbounded.Core;
 using Unbounded.Track;
+using Unbounded.Vehicle;
 using UnityEngine;
 
 namespace Unbounded.App
@@ -125,12 +127,21 @@ namespace Unbounded.App
 
         /// <summary>
         /// Returns the car to the last Checkpoint it passed, facing along the
-        /// Track and at rest.
+        /// Track and at rest. If other cars are in the way it goes beside or
+        /// behind the Checkpoint instead, and cars that arrive before it can
+        /// move pass through it.
         /// </summary>
         public void ResetCar()
         {
             BuildCounter();
-            PlaceOnTrack(ResetDistance);
+            if (_track == null || _track.Path == null || _body == null)
+            {
+                return;
+            }
+
+            List<CarController> others = OtherCars();
+            PlaceOnTrack(ResetSpot.Choose(_track, ResetDistance, others));
+            Ghost().Begin(others);
         }
 
         /// <summary>
@@ -148,18 +159,33 @@ namespace Unbounded.App
             _wrongWay.Reset();
             Progress = StartDistance;
             TrackDistance = StartDistance;
-            PlaceOnTrack(StartDistance);
-        }
 
-        private void PlaceOnTrack(float distance)
-        {
-            if (_track == null || _track.Path == null || _body == null)
+            if (_track.Path == null || _body == null)
             {
                 return;
             }
 
-            Pose pose = _track.SamplePose(distance);
+            // The whole field returns to the Grid, where every slot is free.
+            Ghost().End();
+            PlaceOnTrack(_track.SamplePose(StartDistance));
+        }
 
+        private List<CarController> OtherCars()
+        {
+            var others = new List<CarController>(FindObjectsByType<CarController>());
+            others.RemoveAll(car => car.gameObject == _body.gameObject);
+            return others;
+        }
+
+        private ResetGhost Ghost()
+        {
+            return _body.TryGetComponent(out ResetGhost ghost)
+                ? ghost
+                : _body.gameObject.AddComponent<ResetGhost>();
+        }
+
+        private void PlaceOnTrack(Pose pose)
+        {
             _body.position = pose.position + Vector3.up * 0.05f;
             _body.rotation = pose.rotation;
             _body.linearVelocity = Vector3.zero;
