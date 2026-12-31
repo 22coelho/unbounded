@@ -10,6 +10,7 @@
         "Unbounded.UI",
         "Unbounded.Race",
         "Unity.Cinemachine",
+        "Unity.InputSystem",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "UnityEngine.UI"

@@ -18,13 +18,41 @@ namespace Unbounded.App
     public sealed class ChaseCameraFeedbackRig : CinemachineExtension
     {
         [SerializeField] private ChaseCameraFeedback.Settings _settings = ChaseCameraFeedback.Settings.Default;
+        [SerializeField] private CameraShake.Settings _shakeSettings = CameraShake.Settings.Default;
         [SerializeField] private CarController _car;
 
         private ChaseCameraFeedback _feedback;
+        private CameraShake _shake;
         private Rigidbody _body;
+        private LapProgressTracker _placement;
 
         /// <summary>The roll currently applied to the lens, for tests and tuning.</summary>
         public float LeanAngle => _feedback?.LeanAngle ?? 0f;
+
+        /// <summary>The impact shake's current amplitude, for tests and tuning.</summary>
+        public float ShakeAmplitude => _shake?.Amplitude ?? 0f;
+
+        /// <summary>Adds an impact shake, where one is a full-strength hit.</summary>
+        public void AddShake(float strength)
+        {
+            EnsureShake();
+            _shake.Impulse(strength);
+        }
+
+        /// <summary>Maps a collision's closing speed onto an impact shake.</summary>
+        public float ShakeForClosingSpeed(float metresPerSecond)
+        {
+            EnsureShake();
+            return _shake.StrengthForClosingSpeed(metresPerSecond);
+        }
+
+        private void EnsureShake()
+        {
+            if (_shake == null)
+            {
+                _shake = new CameraShake(_shakeSettings);
+            }
+        }
 
         /// <summary>Wires the player car whose slip and speed the camera reads.</summary>
         public void Configure(CarController car)
@@ -42,12 +70,43 @@ namespace Unbounded.App
             }
 
             _feedback = new ChaseCameraFeedback(_settings);
+            _shake = new CameraShake(_shakeSettings);
         }
 
         protected override void Awake()
         {
             base.Awake();
             Configure(_car);
+        }
+
+        protected override void OnEnable()
+        {
+            base.OnEnable();
+            if (_car != null && _car.TryGetComponent(out _placement))
+            {
+                _placement.CarPlaced += Cut;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (_placement != null)
+            {
+                _placement.CarPlaced -= Cut;
+                _placement = null;
+            }
+        }
+
+        /// <summary>
+        /// Drops everything the camera carries from earlier frames: the damped
+        /// follow and aim, the lean, the wide lens, and the shake. The next
+        /// frame shows the settled view of a car that was moved, not driven.
+        /// </summary>
+        public void Cut()
+        {
+            _feedback = new ChaseCameraFeedback(_settings);
+            _shake = new CameraShake(_shakeSettings);
+            ComponentOwner.PreviousStateIsValid = false;
         }
 
         protected override void PostPipelineStageCallback(
@@ -71,11 +130,17 @@ namespace Unbounded.App
                 _feedback = new ChaseCameraFeedback(_settings);
             }
 
+            EnsureShake();
+
             float speed = _body != null ? _body.linearVelocity.magnitude : 0f;
             _feedback.Step(_car != null ? _car.SlipAngleDegrees : 0f, speed, deltaTime);
 
             state.Lens.Dutch = _feedback.LeanAngle;
             state.Lens.FieldOfView = _feedback.FieldOfView;
+
+            _shake.Step(deltaTime);
+            state.PositionCorrection += _shake.PositionOffset;
+            state.OrientationCorrection = Quaternion.Euler(_shake.AngleOffset) * state.OrientationCorrection;
         }
     }
 }

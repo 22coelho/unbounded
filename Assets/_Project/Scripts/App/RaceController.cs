@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using Unbounded.Core;
 using Unbounded.Race;
 using Unbounded.UI;
@@ -17,12 +16,14 @@ namespace Unbounded.App
     public sealed class RaceController : MonoBehaviour
     {
         private const float GoDisplaySeconds = 0.8f;
-        private const int PauseRowCount = 2;
+        private const int PauseRowCount = 3;
         private const float PauseThreshold = 0.5f;
         private const float VolumeStep = 0.05f;
         private const float SensitivityStep = 0.05f;
         private const float PauseRepeatDelay = 0.35f;
         private const float PauseRepeatInterval = 0.1f;
+        private const float HintSeconds = 6f;
+        private const string ControlHint = "SPACE / B  HANDBRAKE    |    R / Y  RESET";
 
         [SerializeField] private LapProgressTracker _lapProgress;
         [SerializeField] private PlayerInputReader _input;
@@ -35,7 +36,11 @@ namespace Unbounded.App
         private RacePhase _lastPhase;
         private bool _paused;
         private float _goRemaining;
+        private float _hintRemaining;
+        private bool _hintShown;
+        private bool _bestLapImprovedThisRace;
         private RacerProgress[] _field;
+        private double?[] _finishTimes;
         private string[] _racerNames;
         private string[] _finishOrder;
         private int _playerPosition = 1;
@@ -46,12 +51,26 @@ namespace Unbounded.App
         private bool _pauseAxisHeld;
         private bool _pauseVerticalHeld;
         private float _pauseRepeat;
+        private bool _pauseAxisStale;
+        private bool _pauseVerticalStale;
 
         /// <summary>The Race being run.</summary>
         public RaceState Race => _race;
 
         /// <summary>Whether the simulation is frozen on the pause screen.</summary>
         public bool IsPaused => _paused;
+
+        /// <summary>
+        /// Whether best Laps and settings are written to disk. Off while the
+        /// autopilot drives, so its Laps never replace the player's.
+        /// </summary>
+        public bool SavesProgress { get; set; } = true;
+
+        /// <summary>
+        /// Ends the program once the settings are written. Replaceable, so a
+        /// test can watch a quit without stopping itself.
+        /// </summary>
+        public Action ExitGame { get; set; } = ExitApplication;
 
         /// <summary>Wires the flow when the scene is built from the editor.</summary>
         public void Configure(LapProgressTracker lapProgress, PlayerInputReader input, RaceHud hud,
@@ -79,13 +98,17 @@ namespace Unbounded.App
             _race.Restart();
             _paused = false;
             _goRemaining = 0f;
+            _hintRemaining = 0f;
+            _bestLapImprovedThisRace = false;
             _lastPhase = _race.Phase;
             _finishOrder = null;
+            Array.Clear(_finishTimes, 0, _finishTimes.Length);
             Time.timeScale = 1f;
             AudioListener.pause = false;
 
             _lapProgress?.RestartLap();
             _input?.Car?.ResetNitro();
+            _input?.Car?.GetComponent<DriftEffects>()?.ClearMarks();
             ResetCarAudio();
             ReturnOpponentsToTheGrid();
             ApplyControls(false);
@@ -172,16 +195,24 @@ namespace Unbounded.App
             if (_input != null && _input.PausePressed && _race.Phase != RacePhase.Finished)
             {
                 SetPaused(!_paused);
+
+                // Whatever went down together with Pause was meant for the car,
+                // so the menu starts reading on the next frame.
+                if (_paused)
+                {
+                    RefreshHud();
+                    return;
+                }
+            }
+
+            if (_input != null && _input.QuitPressed && (_paused || _race.Phase == RacePhase.Finished))
+            {
+                Quit();
+                return;
             }
 
             if (_paused)
             {
-                if (_input != null && _input.QuitPressed)
-                {
-                    Quit();
-                    return;
-                }
-
                 HandlePauseMenu();
                 RefreshHud();
                 return;
@@ -192,12 +223,22 @@ namespace Unbounded.App
             if (_lastPhase == RacePhase.Countdown && _race.Phase == RacePhase.Racing)
             {
                 _goRemaining = GoDisplaySeconds;
+                if (!_hintShown)
+                {
+                    _hintRemaining = HintSeconds;
+                    _hintShown = true;
+                }
             }
 
             _lastPhase = _race.Phase;
             if (_goRemaining > 0f)
             {
                 _goRemaining = Mathf.Max(0f, _goRemaining - Time.deltaTime);
+            }
+
+            if (_hintRemaining > 0f)
+            {
+                _hintRemaining = Mathf.Max(0f, _hintRemaining - Time.deltaTime);
             }
 
             // The same button resets to the Track while racing and restarts the
@@ -226,14 +267,17 @@ namespace Unbounded.App
             // faster Lap replaces the stored record and is written out at once.
             if (_race.LastLapTime > 0f && _bestLap.TryRecord(_race.LastLapTime))
             {
-                PlayerSettingsStore.SaveBestLap(_bestLap.Time);
+                _bestLapImprovedThisRace = true;
+                if (SavesProgress)
+                {
+                    PlayerSettingsStore.SaveBestLap(_bestLap.Time);
+                }
             }
         }
 
         private void OnApplicationQuit()
         {
-            PlayerSettingsStore.SaveSettings(_settings);
-            PlayerSettingsStore.Flush();
+            SaveSettings();
         }
 
         /// <summary>
@@ -253,14 +297,16 @@ namespace Unbounded.App
 
             if (paused)
             {
+                _pauseRow = 0;
                 _pauseAxisHeld = false;
                 _pauseVerticalHeld = false;
                 _pauseRepeat = 0f;
+                _pauseAxisStale = true;
+                _pauseVerticalStale = true;
             }
             else
             {
-                PlayerSettingsStore.SaveSettings(_settings);
-                PlayerSettingsStore.Flush();
+                SaveSettings();
             }
 
             ApplyControls(!paused && _race.Phase == RacePhase.Racing);
@@ -273,9 +319,12 @@ namespace Unbounded.App
             Time.timeScale = 1f;
             _paused = false;
             AudioListener.pause = false;
-            PlayerSettingsStore.SaveSettings(_settings);
-            PlayerSettingsStore.Flush();
+            SaveSettings();
+            ExitGame();
+        }
 
+        private static void ExitApplication()
+        {
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
 #else
@@ -289,6 +338,8 @@ namespace Unbounded.App
             _lastPhase = _race.Phase;
             _paused = false;
             _goRemaining = 0f;
+            _hintRemaining = 0f;
+            _bestLapImprovedThisRace = false;
             _finishOrder = null;
 
             BuildRacerField();
@@ -299,6 +350,7 @@ namespace Unbounded.App
         {
             int opponents = _opponents?.Length ?? 0;
             _field = new RacerProgress[opponents + 1];
+            _finishTimes = new double?[opponents + 1];
             _racerNames = new string[opponents + 1];
             _racerNames[0] = "You";
 
@@ -314,19 +366,19 @@ namespace Unbounded.App
         /// <summary>
         /// Reads every car's live progress into the field and works out the
         /// player's place. Read every frame, so a place changes as cars pass
-        /// each other rather than only when a Checkpoint is crossed.
+        /// each other rather than only when a Checkpoint is crossed. A car's
+        /// finish is noted once, so driving on does not cost it its place. The
+        /// places are settled once the finish screen has listed them.
         /// </summary>
         private void RefreshStandings()
         {
-            if (_field == null || _lapProgress == null || _race == null)
+            if (_field == null || _lapProgress == null || _race == null || _finishOrder != null)
             {
                 return;
             }
 
-            _field[0] = new RacerProgress(
-                Mathf.Min(_lapProgress.LapsCompleted, _race.TotalLaps),
-                _lapProgress.CheckpointsPassed,
-                _lapProgress.TrackDistance);
+            _field[0] = ReadProgress(0, _lapProgress.LapsCompleted, _lapProgress.LapsBehindLine,
+                _lapProgress.StandingCheckpoints, _lapProgress.TrackDistance, _lapProgress.LapCompletedAt);
 
             int opponents = Mathf.Min(_opponents?.Length ?? 0, _field.Length - 1);
             for (int i = 0; i < opponents; i++)
@@ -334,13 +386,23 @@ namespace Unbounded.App
                 AiDriver opponent = _opponents[i];
                 _field[i + 1] = opponent == null
                     ? default
-                    : new RacerProgress(
-                        Mathf.Min(opponent.LapsCompleted, _race.TotalLaps),
-                        opponent.CheckpointsPassed,
-                        opponent.TrackDistance);
+                    : ReadProgress(i + 1, opponent.LapsCompleted, opponent.LapsBehindLine,
+                        opponent.StandingCheckpoints, opponent.TrackDistance, opponent.LapCompletedAt);
             }
 
             _playerPosition = Standings.PositionOf(_field, 0);
+        }
+
+        private RacerProgress ReadProgress(int index, int laps, int lapsBehindLine, int checkpoints,
+            float distance, double lapCompletedAt)
+        {
+            if (laps >= _race.TotalLaps && _finishTimes[index] == null)
+            {
+                _finishTimes[index] = lapCompletedAt;
+            }
+
+            return new RacerProgress(Mathf.Min(laps, _race.TotalLaps), checkpoints, distance,
+                _finishTimes[index], lapsBehindLine);
         }
 
         private string[] BuildFinishOrder()
@@ -357,9 +419,14 @@ namespace Unbounded.App
 
         private void ApplyControls(bool enabled)
         {
+            // Nobody drives after the finish, so the cars bring themselves to
+            // rest instead of coasting into the first Barrier.
+            bool stopping = _race.Phase == RacePhase.Finished;
+
             if (_input != null)
             {
                 _input.ControlsEnabled = enabled;
+                _input.Stopping = stopping;
             }
 
             if (_opponents == null)
@@ -372,6 +439,7 @@ namespace Unbounded.App
                 if (opponent != null)
                 {
                     opponent.ControlsEnabled = enabled;
+                    opponent.Stopping = stopping;
                 }
             }
         }
@@ -423,16 +491,29 @@ namespace Unbounded.App
 
             if (_race.Phase == RacePhase.Countdown)
             {
-                int seconds = Mathf.Max(1, Mathf.CeilToInt(_race.CountdownRemaining));
-                _hud.ShowCountdown(seconds.ToString(CultureInfo.InvariantCulture));
+                _hud.HideCountdown();
+                float fraction = _race.CountdownRemaining / Mathf.Max(0.01f, _countdownSeconds);
+                int lit = Mathf.Clamp(Mathf.CeilToInt((1f - fraction) * 5f), 1, 5);
+                _hud.ShowStartLights(lit, false);
             }
             else if (_goRemaining > 0f)
             {
+                _hud.ShowStartLights(5, true);
                 _hud.ShowCountdown("GO!");
             }
             else
             {
+                _hud.HideStartLights();
                 _hud.HideCountdown();
+            }
+
+            if (_hintRemaining > 0f && _race.Phase == RacePhase.Racing && !_paused)
+            {
+                _hud.ShowHint(ControlHint);
+            }
+            else
+            {
+                _hud.HideHint();
             }
 
             _hud.SetRaceTime(_race.RaceTime);
@@ -454,7 +535,8 @@ namespace Unbounded.App
                     _finishOrder = BuildFinishOrder();
                 }
 
-                _hud.ShowFinish(_race.RaceTime, _bestLap.Time, _bestLap.HasTime, _finishOrder);
+                _hud.ShowFinish(_race.RaceTime, _bestLap.Time, _bestLap.HasTime,
+                    _race.LapTimes, _bestLapImprovedThisRace, _finishOrder);
             }
             else
             {
@@ -463,9 +545,9 @@ namespace Unbounded.App
         }
 
         /// <summary>
-        /// Moves between the two settings and nudges the selected one. The
-        /// vertical axis steps the row on each push; the horizontal axis
-        /// adjusts immediately and then repeats while held.
+        /// Moves between the two settings and the restart row, and nudges the
+        /// selected setting. The vertical axis steps the row on each push; the
+        /// horizontal axis adjusts immediately and then repeats while held.
         /// </summary>
         private void HandlePauseMenu()
         {
@@ -479,7 +561,14 @@ namespace Unbounded.App
                 ClearBestLap();
             }
 
-            Vector2 navigate = _input.MenuNavigate;
+            // The reset button restarts the Race whichever row is selected.
+            if (_input.ResetPressed)
+            {
+                RestartRace();
+                return;
+            }
+
+            Vector2 navigate = IgnoreStaleAxes(_input.MenuNavigate);
 
             if (Mathf.Abs(navigate.y) > PauseThreshold)
             {
@@ -493,6 +582,27 @@ namespace Unbounded.App
             else
             {
                 _pauseVerticalHeld = false;
+            }
+
+            // The last row is an action, not a value: left/right restarts the
+            // Race, and there is nothing to adjust.
+            if (_pauseRow == PauseRowCount - 1)
+            {
+                if (Mathf.Abs(navigate.x) > PauseThreshold)
+                {
+                    if (!_pauseAxisHeld)
+                    {
+                        _pauseAxisHeld = true;
+                        RestartRace();
+                        return;
+                    }
+                }
+                else
+                {
+                    _pauseAxisHeld = false;
+                }
+
+                return;
             }
 
             if (Mathf.Abs(navigate.x) <= PauseThreshold)
@@ -518,6 +628,20 @@ namespace Unbounded.App
             }
         }
 
+        /// <summary>
+        /// Silences each axis until it has been back at neutral since the menu
+        /// opened. The driving controls share the menu's keys and stick, so one
+        /// still held from the Race is not a press.
+        /// </summary>
+        private Vector2 IgnoreStaleAxes(Vector2 navigate)
+        {
+            _pauseAxisStale &= Mathf.Abs(navigate.x) > PauseThreshold;
+            _pauseVerticalStale &= Mathf.Abs(navigate.y) > PauseThreshold;
+            return new Vector2(
+                _pauseAxisStale ? 0f : navigate.x,
+                _pauseVerticalStale ? 0f : navigate.y);
+        }
+
         private void AdjustPauseRow(float direction)
         {
             _settings = _pauseRow == 0
@@ -526,7 +650,21 @@ namespace Unbounded.App
                     _settings.SteeringSensitivity + direction * SensitivityStep);
 
             ApplySettings();
+            if (SavesProgress)
+            {
+                PlayerSettingsStore.SaveSettings(_settings);
+            }
+        }
+
+        private void SaveSettings()
+        {
+            if (!SavesProgress)
+            {
+                return;
+            }
+
             PlayerSettingsStore.SaveSettings(_settings);
+            PlayerSettingsStore.Flush();
         }
 
         private void ApplySettings()
@@ -547,7 +685,10 @@ namespace Unbounded.App
                 return;
             }
 
-            PlayerSettingsStore.ClearBestLap();
+            if (SavesProgress)
+            {
+                PlayerSettingsStore.ClearBestLap();
+            }
         }
     }
 }

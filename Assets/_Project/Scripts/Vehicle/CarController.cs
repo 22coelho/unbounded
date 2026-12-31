@@ -9,7 +9,7 @@ namespace Unbounded.Vehicle
     /// resulting forces and yaw acceleration at the axles.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
-    public sealed class CarController : MonoBehaviour, INitroReadout
+    public sealed class CarController : MonoBehaviour, INitroReadout, ISpeedReadout
     {
         [SerializeField] private HandlingConfig _config = HandlingConfig.Default;
         [SerializeField] private float _frontAxleOffset = 1.4f;
@@ -43,8 +43,15 @@ namespace Unbounded.Vehicle
 
         public bool IsNitroLockedOut => _model != null && _model.IsNitroLockedOut;
 
+        /// <summary>The Rigidbody's speed, in metres per second.</summary>
+        public float SpeedMetresPerSecond =>
+            _body != null ? _body.linearVelocity.magnitude : 0f;
+
         /// <summary>Angle between the car's heading and its travel, in degrees. Positive points right.</summary>
         public float SlipAngleDegrees => _model?.SlipAngleDegrees ?? 0f;
+
+        /// <summary>Share of the grip budget turning is using at the busiest axle; at 1 none is left for braking.</summary>
+        public float CorneringGripUse => _model?.CorneringGripUse ?? 0f;
 
         /// <summary>Whether the model reports a drift: enough slip at enough speed.</summary>
         public bool IsDrifting => _model != null && _model.IsDrifting;
@@ -54,6 +61,9 @@ namespace Unbounded.Vehicle
 
         /// <summary>Whether the rear axle is locked, so the car is rotating rather than gripping.</summary>
         public bool IsRearLocked => _model != null && _model.IsRearLocked;
+
+        /// <summary>Whether the rear tyres are sliding, from the start of a slide until they grip again.</summary>
+        public bool IsRearSliding => _model != null && _model.IsRearSliding;
 
         /// <summary>Fills the Nitro tank, for a restarted Race or a car put back on its Grid slot.</summary>
         public void ResetNitro()

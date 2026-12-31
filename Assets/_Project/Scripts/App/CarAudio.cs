@@ -51,6 +51,12 @@ namespace Unbounded.App
         /// <summary>Closing speed of the last collision loud enough to play.</summary>
         public float LastImpactSpeed { get; private set; }
 
+        /// <summary>Level of the last impact one-shot, from 0 to 1.</summary>
+        public float LastImpactVolume { get; private set; }
+
+        /// <summary>Impact one-shots played since the car woke, for inspection in a running Race.</summary>
+        public int ImpactsPlayed { get; private set; }
+
         public AudioSource EngineSource => _engine;
 
         public AudioSource TyreSource => _tyre;
@@ -243,14 +249,21 @@ namespace Unbounded.App
 
         private void OnCollisionEnter(Collision collision)
         {
-            if (_impact == null || Time.time < _nextImpactAt)
+            if (_impact == null)
             {
                 return;
             }
 
-            float speed = collision.relativeVelocity.magnitude;
+            float speed = CollisionClosingSpeed.Of(collision, transform);
             float volume = CarAudioModel.ImpactVolume(speed) * (_isPlayer ? 0.85f : 0.55f);
             if (volume <= 0.02f)
+            {
+                return;
+            }
+
+            // The cooldown stops one crash rattling, but a light touch must not
+            // swallow the heavier hit that follows it.
+            if (Time.time < _nextImpactAt && volume <= LastImpactVolume)
             {
                 return;
             }
@@ -259,6 +272,8 @@ namespace Unbounded.App
             _impact.PlayOneShot(ImpactClip, volume);
             _nextImpactAt = Time.time + ImpactCooldown;
             LastImpactSpeed = speed;
+            LastImpactVolume = volume;
+            ImpactsPlayed++;
         }
 
         private static AudioClip EngineClip

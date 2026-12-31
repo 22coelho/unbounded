@@ -7,7 +7,7 @@
 #   ./verify.sh editmode   run the fast suite (the pre-push hook runs this)
 #   ./verify.sh playmode   run the suite that drives the circuit
 #   ./verify.sh capture    record a clip from the built macOS player
-#   ./verify.sh status     show whether the last run still matches HEAD
+#   ./verify.sh status     exit 0 only if both suites passed on this exact HEAD
 #
 # Unity is pinned to 6000.6.9f1. Override the binary with UNITY=/path/to/Unity.
 set -euo pipefail
@@ -17,12 +17,6 @@ UNITY="${UNITY:-/Applications/Unity/Hub/Editor/6000.6.9f1/Unity.app/Contents/Mac
 LOGS="$ROOT/Logs/verify"
 STAMP="$LOGS/stamp"
 mkdir -p "$LOGS"
-
-if [ ! -x "$UNITY" ]; then
-  echo "verify: Unity not found at $UNITY" >&2
-  echo "        install 6000.6.9f1, or set UNITY=/path/to/Unity" >&2
-  exit 1
-fi
 
 usage() {
   sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
@@ -56,7 +50,22 @@ stamp_meta() {
   stamp_set time "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 
-require_no_editor() {
+# Records a result with the commit and tree it came from, so running one step
+# never passes off another step's older result as its own.
+stamp_result() {
+  stamp_meta
+  stamp_set "$1" "$2"
+  stamp_set "${1}_commit" "$(stamp_get commit)"
+  stamp_set "${1}_tree" "$(stamp_get tree)"
+}
+
+require_unity() {
+  if [ ! -x "$UNITY" ]; then
+    echo "verify: Unity not found at $UNITY" >&2
+    echo "        install 6000.6.9f1, or set UNITY=/path/to/Unity" >&2
+    exit 1
+  fi
+
   if pgrep -if "Unity.*-projectpath.*${ROOT}" >/dev/null 2>&1; then
     echo "verify: the Unity editor has this project open." >&2
     echo "        Close it, or run './verify.sh status' to inspect the last run." >&2
@@ -64,46 +73,79 @@ require_no_editor() {
   fi
 }
 
+# Why a suite's result does not vouch for HEAD, or nothing when it does. Stamps
+# from before each suite recorded its own commit cannot show where a result
+# came from, so they count as unknown.
+suite_problem() {
+  local suite="$1" head="$2" result commit tree
+  result="$(stamp_get "$suite" || true)"
+  commit="$(stamp_get "${suite}_commit" || true)"
+  tree="$(stamp_get "${suite}_tree" || true)"
+
+  if [ -z "$result" ]; then
+    echo "$suite has not run"
+  elif [[ ! "$result" =~ ^[1-9][0-9]*\ passed$ ]]; then
+    echo "$suite: $result"
+  elif [ -z "$commit" ]; then
+    echo "$suite ran on an unrecorded commit, re-run it"
+  elif [ "$commit" != "$head" ]; then
+    echo "$suite last ran on ${commit:0:12}"
+  elif [ "$tree" != "clean" ]; then
+    echo "$suite ran on a dirty tree"
+  fi
+}
+
+suite_line() {
+  local suite="$1" result commit
+  result="$(stamp_get "$suite" || true)"
+  commit="$(stamp_get "${suite}_commit" || true)"
+  if [ -n "$result" ] && [ -n "$commit" ]; then
+    result="$result (${commit:0:12} $(stamp_get "${suite}_tree" || true))"
+  fi
+  printf '  %-9s %s\n' "$suite:" "${result:-not run}"
+}
+
+# Exits 0 only when both suites passed on HEAD with a clean tree.
 show_status() {
   if [ ! -f "$STAMP" ]; then
     echo "verify: no stamp yet; run ./verify.sh"
     return 1
   fi
 
-  local commit tree time editmode playmode scene head current_tree state
-  commit="$(stamp_get commit || true)"
-  tree="$(stamp_get tree || true)"
+  local time commit head suite problem state="" valid=0
   time="$(stamp_get time || true)"
-  editmode="$(stamp_get editmode || true)"
-  playmode="$(stamp_get playmode || true)"
-  scene="$(stamp_get scene || true)"
+  commit="$(stamp_get commit || true)"
   head="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
-  if [ -z "$(git -C "$ROOT" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
-    current_tree=clean
-  else
-    current_tree=dirty
+
+  for suite in editmode playmode; do
+    problem="$(suite_problem "$suite" "$head")"
+    if [ -n "$problem" ]; then
+      state="${state:+$state; }$problem"
+    fi
+  done
+
+  if [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+    state="${state:+$state; }the tree has uncommitted changes"
   fi
 
-  if [ "$commit" = "$head" ] && [ "$tree" = "clean" ] && [ "$current_tree" = "clean" ]; then
+  if [ -z "$state" ]; then
     state="valid for HEAD"
-  elif [ "$commit" = "$head" ] && [ "$tree" = "dirty" ] && [ "$current_tree" = "dirty" ]; then
-    state="ran on a dirty tree; commit matches HEAD, re-run after committing for a clean stamp"
-  elif [ "$commit" != "$head" ]; then
-    state="STALE (stamp is for ${commit:0:12} $tree; HEAD is ${head:0:12} $current_tree)"
   else
-    state="STALE (tree changed since the run: stamp $tree, now $current_tree)"
+    state="NOT VALID for ${head:0:12} ($state)"
+    valid=1
   fi
 
   printf 'last verify: %s\n' "${time:-unknown}"
   printf '  commit:   %s\n' "${commit:-unknown}"
-  printf '  scene:    %s\n' "${scene:-not run}"
-  printf '  editmode: %s\n' "${editmode:-not run}"
-  printf '  playmode: %s\n' "${playmode:-not run}"
+  suite_line scene
+  suite_line editmode
+  suite_line playmode
   printf '  state:    %s\n' "$state"
+  return "$valid"
 }
 
 run_scene() {
-  require_no_editor
+  require_unity
   echo "==> building the main scene"
   "$UNITY" -batchmode -quit -projectPath "$ROOT" \
     -executeMethod Unbounded.Editor.MainSceneBuilder.Build \
@@ -113,8 +155,7 @@ run_scene() {
     echo "    git checkout -- Assets/_Project/Scenes/Main.unity"
   fi
   echo "    ok (log: Logs/verify/scene.log)"
-  stamp_meta
-  stamp_set scene ok
+  stamp_result scene ok
 }
 
 run_tests() {
@@ -124,7 +165,7 @@ run_tests() {
   local key
   key="$(printf '%s' "$platform" | tr '[:upper:]' '[:lower:]')"
 
-  require_no_editor
+  require_unity
   rm -f "$xml"
   echo "==> $platform tests"
   "$UNITY" -batchmode -projectPath "$ROOT" -runTests \
@@ -133,8 +174,7 @@ run_tests() {
 
   if [ ! -f "$xml" ]; then
     echo "    no results written -- see Logs/verify/$platform.log" >&2
-    stamp_meta
-    stamp_set "$key" "FAILED (no results)"
+    stamp_result "$key" "FAILED (no results)"
     return 1
   fi
 
@@ -142,22 +182,20 @@ run_tests() {
   total="$(sed -n 's/.*<test-run[^>]* total="\([0-9]*\)".*/\1/p' "$xml" | head -n 1)"
   failed="$(sed -n 's/.*<test-run[^>]* failed="\([0-9]*\)".*/\1/p' "$xml" | head -n 1)"
 
-  if [ "$status" -ne 0 ] || [ "${failed:-1}" -ne 0 ]; then
+  if [ "$status" -ne 0 ] || [ "${failed:-1}" -ne 0 ] || [ "${total:-0}" -eq 0 ]; then
     echo "    FAILED: ${failed:-?} of ${total:-?} (log: Logs/verify/$platform.log)" >&2
-    stamp_meta
-    stamp_set "$key" "FAILED ${failed:-?}/${total:-?}"
+    stamp_result "$key" "FAILED ${failed:-?}/${total:-?}"
     return 1
   fi
 
   echo "    ok: ${total:-?} passed"
-  stamp_meta
-  stamp_set "$key" "${total:-?} passed"
+  stamp_result "$key" "${total:-?} passed"
 }
 
 run_capture() {
   local app="$ROOT/Builds/macOS/Unbounded.app/Contents/MacOS/Unbounded"
   local out="${CAPTURE_DIR:-$LOGS/capture}"
-  local seconds="${CAPTURE_SECONDS:-10}"
+  local seconds="${CAPTURE_SECONDS:-60}"
   local session=$((seconds / 60 + 2))
 
   if [ ! -x "$app" ]; then

@@ -79,6 +79,29 @@ namespace Unbounded.Tests.PlayMode
             body.linearVelocity = pose.rotation * Vector3.forward * speed;
         }
 
+        private static readonly Pose OpenPadPose = new Pose(new Vector3(0f, 200f, 0f), Quaternion.identity);
+
+        /// <summary>
+        /// Takes the car off the Track to a wide flat pad with asphalt grip, so
+        /// a handling test can turn for as long as it likes without a Barrier.
+        /// </summary>
+        private static Rigidbody PutOnAnOpenPad(CarController car)
+        {
+            Assert.That(car, Is.Not.Null, "The Main scene must contain a drivable car.");
+            DisablePlayerInput();
+            car.GetComponent<CarSurfaceAdapter>().enabled = false;
+            car.Surface = HandlingSurface.Road;
+
+            GameObject pad = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            pad.transform.position = OpenPadPose.position + Vector3.down * 0.5f;
+            pad.transform.localScale = new Vector3(1200f, 1f, 1200f);
+            pad.GetComponent<Collider>().sharedMaterial = car.GetComponent<Collider>().sharedMaterial;
+
+            Rigidbody body = car.GetComponent<Rigidbody>();
+            LaunchAt(body, OpenPadPose, 0f);
+            return body;
+        }
+
         private static TrackRoot FindTrack()
         {
             TrackRoot track = Object.FindAnyObjectByType<TrackRoot>();
@@ -409,13 +432,76 @@ namespace Unbounded.Tests.PlayMode
                 Assert.That(maxLateral, Is.LessThan(track.Shape.HalfWidth),
                     $"An opponent left the Road and reached {maxLateral:0.0}m from the Centreline.");
 
-                // The field's pace before this ticket averaged 23.1 m/s over the
-                // same three Laps. Keep within a few percent so catch-up and the
-                // Race balance do not change.
-                const float preChangeAverageSpeed = 23.1f;
+                // The slowest opponent averages this over the three Laps since the
+                // field brakes by distance. Keep within a few percent so the Race
+                // balance only changes on purpose.
+                const float tunedAverageSpeed = 27.4f;
                 Assert.That(averageSpeed,
-                    Is.EqualTo(preChangeAverageSpeed).Within(preChangeAverageSpeed * 0.03f),
-                    $"The field averaged {averageSpeed:0.0} m/s, away from the pre-change pace.");
+                    Is.EqualTo(tunedAverageSpeed).Within(tunedAverageSpeed * 0.03f),
+                    $"The field averaged {averageSpeed:0.0} m/s, away from its tuned pace.");
+            }
+            finally
+            {
+                Time.timeScale = previousTimeScale;
+            }
+        }
+
+        /// <summary>
+        /// Leaves the player's car standing on the Racing line, where a field
+        /// that only follows the line would drive into it, Lap after Lap.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator TheOpponentsGoRoundACarStoppedOnTheRacingLine()
+        {
+            float previousTimeScale = Time.timeScale;
+            Time.timeScale = 6f;
+
+            try
+            {
+                yield return LoadMainScene(keepOpponents: true);
+                DisablePlayerInput();
+
+                TrackRoot track = FindTrack();
+                RaceController race = Object.FindAnyObjectByType<RaceController>();
+                AiDriver[] field = Object.FindObjectsByType<AiDriver>();
+                var stopped = Object.FindAnyObjectByType<LapProgressTracker>().GetComponent<Rigidbody>();
+
+                const float at = 550f;
+                Vector3 spot = track.RacingLine.SamplePosition(at);
+                Teleport(stopped, spot + Vector3.up * 0.05f,
+                    Quaternion.LookRotation(track.RacingLine.SampleDirection(at), Vector3.up));
+
+                float startDeadline = Time.unscaledTime + 15f;
+                while (race.Race.Phase == RacePhase.Countdown && Time.unscaledTime < startDeadline)
+                {
+                    yield return null;
+                }
+
+                int lockedSteps = 0;
+                float maxLateral = 0f;
+                float raceSeconds = 0f;
+                while (raceSeconds < 120f && field.Any(o => o.LapsCompleted < 2))
+                {
+                    yield return new WaitForFixedUpdate();
+                    raceSeconds += Time.fixedDeltaTime;
+                    foreach (AiDriver opponent in field)
+                    {
+                        lockedSteps += opponent.Car.IsFrontLocked || opponent.Car.IsRearLocked ? 1 : 0;
+                        maxLateral = Mathf.Max(maxLateral,
+                            Mathf.Abs(track.Project(opponent.transform.position).LateralOffset));
+                    }
+                }
+
+                float shoved = Vector3.Distance(stopped.position, spot);
+                Assert.That(shoved, Is.LessThan(0.5f),
+                    $"The field shoved the stopped car {shoved:0.0}m instead of going round it.");
+                Assert.That(field.Min(o => o.LapsCompleted), Is.GreaterThanOrEqualTo(2),
+                    "An opponent was still held up by the stopped car.");
+                Assert.That(raceSeconds, Is.LessThan(100f),
+                    "Two Laps past one stopped car should cost next to nothing.");
+                Assert.That(maxLateral, Is.LessThan(track.Shape.HalfWidth),
+                    $"An opponent reached {maxLateral:0.0}m from the Centreline to get round.");
+                Assert.That(lockedSteps, Is.Zero, "An opponent locked an axle on the way round.");
             }
             finally
             {
@@ -1229,6 +1315,81 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator FullThrottleAndFullLockDoNotStartADrift()
+        {
+            yield return LoadMainScene();
+            CarController car = Object.FindAnyObjectByType<CarController>();
+            Rigidbody body = PutOnAnOpenPad(car);
+            string drifts = string.Empty;
+
+            try
+            {
+                Time.timeScale = 6f;
+                foreach (float speed in new[] { 0f, 6f, 11f, 16f, 22f, 30f, 45f })
+                {
+                    LaunchAt(body, OpenPadPose, speed);
+                    float peakSlip = 0f;
+                    bool drifted = false;
+
+                    for (int i = 0; i < 250; i++)
+                    {
+                        car.SetInput(new HandlingInput { Throttle = 1f, Steer = 1f });
+                        yield return new WaitForFixedUpdate();
+                        peakSlip = Mathf.Max(peakSlip, Mathf.Abs(car.SlipAngleDegrees));
+                        drifted |= car.IsDrifting;
+                    }
+
+                    TestContext.WriteLine($"From {speed} m/s: peak slip {peakSlip:0.0}, drift={drifted}.");
+                    drifts += drifted ? $"{speed} m/s: {peakSlip:0.0} degrees. " : string.Empty;
+                }
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+            }
+
+            Assert.That(drifts, Is.Empty, "Throttle may hold a slide but must never start one.");
+        }
+
+        [UnityTest]
+        public IEnumerator ASpunOrSidewaysCarComesToRestOnItsTyres()
+        {
+            yield return LoadMainScene();
+            CarController car = Object.FindAnyObjectByType<CarController>();
+            Rigidbody body = PutOnAnOpenPad(car);
+
+            car.SetInput(new HandlingInput { Steer = 1f });
+            yield return WaitFixedSteps(25);
+            Assert.That(body.linearVelocity.magnitude, Is.LessThan(0.01f), "A parked car must not creep.");
+            Assert.That(Mathf.Abs(body.angularVelocity.y), Is.LessThan(0.01f));
+
+            car.SetInput(default);
+            body.angularVelocity = Vector3.up * 5f;
+            yield return WaitFixedSteps(50);
+            Assert.That(Mathf.Abs(body.angularVelocity.y), Is.LessThan(0.02f),
+                "A stationary car given a spin must stop spinning.");
+
+            LaunchAt(body, OpenPadPose, 0f);
+            body.linearVelocity = Vector3.right * 10f;
+            yield return WaitFixedSteps(10);
+            float afterSlide = body.linearVelocity.magnitude;
+            Assert.That(afterSlide, Is.InRange(6.5f, 8.5f), "A sideways slide must scrub speed.");
+
+            yield return WaitFixedSteps(90);
+            float sideways = Vector3.Dot(body.linearVelocity, body.rotation * Vector3.right);
+            TestContext.WriteLine($"Sideways at 10 m/s: {afterSlide:0.0} m/s after 0.2 s, {sideways:0.000} sideways after 2 s.");
+            Assert.That(Mathf.Abs(sideways), Is.LessThan(0.1f), "The car kept sliding sideways.");
+        }
+
+        private static IEnumerator WaitFixedSteps(int steps)
+        {
+            for (int i = 0; i < steps; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+        }
+
+        [UnityTest]
         public IEnumerator HudShowsTheLapAndWarnsWhenTheCarTurnsAround()
         {
             yield return LoadMainScene(keepOpponents: true);
@@ -1394,8 +1555,10 @@ namespace Unbounded.Tests.PlayMode
 
             Assert.That(race.Race.Phase, Is.EqualTo(RacePhase.Countdown));
             Assert.That(race.Race.RaceTime, Is.Zero, "The clock must not run before the Countdown ends.");
-            Assert.That(countdown.gameObject.activeSelf, Is.True, "The Countdown must be on screen.");
-            Assert.That(countdown.text, Is.EqualTo("3"));
+            Assert.That(hud.StartLightsVisible, Is.True, "The start lights must be on screen during the Countdown.");
+            Assert.That(hud.StartLightsLit, Is.GreaterThanOrEqualTo(1));
+            Assert.That(hud.StartLightsGreen, Is.False, "The lights must be red before the start.");
+            Assert.That(countdown.gameObject.activeSelf, Is.False, "The Countdown itself is a light sequence, not text.");
             Assert.That(input.ControlsEnabled, Is.False, "Driving input must be ignored during the Countdown.");
 
             float countdownDeadline = Time.unscaledTime + 6f;
@@ -1407,6 +1570,8 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(race.Race.Phase, Is.EqualTo(RacePhase.Racing),
                 "The Countdown must end on its own.");
             Assert.That(input.ControlsEnabled, Is.True, "Driving input must reach the car once the Race is running.");
+            Assert.That(hud.StartLightsGreen, Is.True, "The release must be green.");
+            Assert.That(hud.StartLightsLit, Is.EqualTo(5), "Every light must be green for the start.");
             Assert.That(countdown.text, Is.EqualTo("GO!"), "The start should read as a go, not a silent cut.");
 
             float clockDeadline = Time.unscaledTime + 2f;
@@ -1426,6 +1591,8 @@ namespace Unbounded.Tests.PlayMode
 
             Assert.That(countdown.gameObject.activeSelf, Is.False,
                 "The Countdown display must clear once the Race is under way.");
+            Assert.That(hud.StartLightsVisible, Is.False,
+                "The start lights must clear once the Race is under way.");
         }
 
         [UnityTest]
@@ -1520,6 +1687,7 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(race.Race.Phase, Is.EqualTo(RacePhase.Finished));
             Assert.That(finishScreen.activeSelf, Is.True, "The finish screen must appear once the Race ends.");
             Assert.That(summary.text, Does.Contain("TIME"), "The finish screen must show the Race time.");
+            Assert.That(summary.text, Does.Contain("LAP 1"), "The finish screen must show every Lap time.");
 
             for (int place = 1; place <= RaceGrid.OpponentCount; place++)
             {
@@ -1834,6 +2002,8 @@ namespace Unbounded.Tests.PlayMode
 
             CarAudio audio = car.GetComponent<CarAudio>();
             Assert.That(audio, Is.Not.Null);
+            CarImpactFeedback impact = car.GetComponent<CarImpactFeedback>();
+            Assert.That(impact, Is.Not.Null, "The player car must feed collisions to the chase camera.");
 
             // Park on the road facing the right-hand Barrier, then drive into
             // it hard. A gentle touch has to stay silent; this one must not.
@@ -1854,6 +2024,125 @@ namespace Unbounded.Tests.PlayMode
                 "Hitting the Barrier at speed must register a heavy impact.");
             Assert.That(audio.ImpactSource.volume, Is.GreaterThan(0.5f),
                 "The impact one-shot must be able to reach the mix.");
+            Assert.That(impact.LastShake, Is.GreaterThan(0f),
+                "The same collision must shake the chase camera.");
+        }
+
+        [UnityTest]
+        public IEnumerator DriftingSmokesAndLeavesSkidMarks()
+        {
+            yield return LoadMainScene();
+
+            TrackRoot track = FindTrack();
+            CarController car = Object.FindAnyObjectByType<CarController>();
+            DriftEffects effects = car.GetComponent<DriftEffects>();
+            Assert.That(effects, Is.Not.Null, "The player car must carry drift effects.");
+            DisablePlayerInput();
+
+            Rigidbody body = car.GetComponent<Rigidbody>();
+            Pose pose = track.SamplePose(300f);
+            Teleport(body, pose.position + Vector3.up * 0.1f, pose.rotation);
+
+            // Feed the body a sideways component, as a handbrake pull would.
+            for (int i = 0; i < 24; i++)
+            {
+                body.linearVelocity = pose.rotation * new Vector3(9f, 0f, 18f);
+                yield return new WaitForFixedUpdate();
+            }
+
+            yield return null;
+
+            Assert.That(effects.IsSliding, Is.True, "A slid car must smoke and mark the Road.");
+            Assert.That(effects.MarksEmitting, Is.True, "Both rear tyres must leave a mark.");
+
+            for (int i = 0; i < 24; i++)
+            {
+                body.linearVelocity = pose.rotation * Vector3.forward * 18f;
+                yield return new WaitForFixedUpdate();
+            }
+
+            yield return null;
+
+            Assert.That(effects.IsSliding, Is.False, "The effects must stop once the tyres grip again.");
+            Assert.That(effects.MarksEmitting, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator ASlowFullLockTurnDoesNotSmokeButAHandbrakeSlideDoes()
+        {
+            yield return LoadMainScene();
+            CarController car = Object.FindAnyObjectByType<CarController>();
+            DriftEffects effects = car.GetComponent<DriftEffects>();
+            Rigidbody body = PutOnAnOpenPad(car);
+
+            float peakSlip = 0f;
+            for (int i = 0; i < 100; i++)
+            {
+                car.SetInput(new HandlingInput { Throttle = 1f, Steer = 1f });
+                yield return new WaitForFixedUpdate();
+                yield return null;
+                peakSlip = Mathf.Max(peakSlip, Mathf.Abs(car.SlipAngleDegrees));
+                Assert.That(effects.IsSliding, Is.False,
+                    $"Pulling away on full lock smoked at {car.SpeedMetresPerSecond:0.0} m/s, " +
+                    $"{car.SlipAngleDegrees:0.0} degrees, on gripping tyres.");
+            }
+
+            Assert.That(peakSlip, Is.GreaterThan(10f), "The turn must be tight enough to be worth testing.");
+
+            LaunchAt(body, OpenPadPose, 25f);
+            int changes = 0;
+            bool smoked = false;
+            for (int i = 0; i < 200; i++)
+            {
+                car.SetInput(new HandlingInput { Steer = i < 15 ? 0.5f : 0f, Throttle = 0.3f, Handbrake = i < 15 });
+                yield return new WaitForFixedUpdate();
+                yield return null;
+                changes += effects.IsSliding != smoked ? 1 : 0;
+                smoked = effects.IsSliding;
+                if (i == 14)
+                {
+                    Assert.That(smoked, Is.True, "A locked rear axle must smoke.");
+                }
+            }
+
+            Assert.That(changes, Is.EqualTo(2), "One slide must smoke once, without flicker.");
+        }
+
+        [UnityTest]
+        public IEnumerator SpeedometerShowsKilometresPerHour()
+        {
+            yield return LoadMainScene();
+
+            RaceController race = Object.FindAnyObjectByType<RaceController>();
+            RaceHud hud = Object.FindAnyObjectByType<RaceHud>();
+            CarController car = Object.FindAnyObjectByType<CarController>();
+            Assert.That(race, Is.Not.Null);
+            Assert.That(hud, Is.Not.Null);
+            Assert.That(car, Is.Not.Null);
+            DisablePlayerInput();
+
+            Text speed = hud.transform.Find("Speed Value").GetComponent<Text>();
+            Assert.That(speed, Is.Not.Null, "The HUD must carry a speed readout.");
+
+            float startDeadline = Time.unscaledTime + 6f;
+            while (race.Race.Phase == RacePhase.Countdown && Time.unscaledTime < startDeadline)
+            {
+                yield return null;
+            }
+
+            car.SetInput(new HandlingInput { Throttle = 1f });
+            for (int i = 0; i < 120; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            yield return null;
+
+            int shown = int.Parse(speed.text);
+            int expected = Mathf.RoundToInt(car.SpeedMetresPerSecond * 3.6f);
+            Assert.That(shown, Is.GreaterThan(20), "Driving must show a sensible speed.");
+            Assert.That(shown, Is.EqualTo(expected).Within(3),
+                "The speedometer must show the car's own speed in km/h.");
         }
 
         /// <summary>

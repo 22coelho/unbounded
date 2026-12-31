@@ -10,12 +10,14 @@ namespace Unbounded.Track
     /// </summary>
     public readonly struct LapUpdate
     {
-        public LapUpdate(bool checkpointPassed, int checkpointIndex, bool lapCompleted, bool lapRejected)
+        public LapUpdate(bool checkpointPassed, int checkpointIndex, bool lapCompleted, bool lapRejected,
+            float lineFraction = 0f)
         {
             CheckpointPassed = checkpointPassed;
             CheckpointIndex = checkpointIndex;
             LapCompleted = lapCompleted;
             LapRejected = lapRejected;
+            LineFraction = lineFraction;
         }
 
         /// <summary>A Checkpoint was passed in order.</summary>
@@ -30,20 +32,30 @@ namespace Unbounded.Track
         /// <summary>The line was crossed without a full Checkpoint set.</summary>
         public readonly bool LapRejected;
 
+        /// <summary>
+        /// How far through the sample's movement the line was crossed, from 0 to
+        /// 1, so two cars that cross within one physics step can be told apart.
+        /// Zero when the line was not crossed.
+        /// </summary>
+        public readonly float LineFraction;
+
         public static LapUpdate None => new LapUpdate(false, -1, false, false);
 
         internal LapUpdate Merge(LapUpdate other) => new LapUpdate(
             CheckpointPassed || other.CheckpointPassed,
             other.CheckpointPassed ? other.CheckpointIndex : CheckpointIndex,
             LapCompleted || other.LapCompleted,
-            LapRejected || other.LapRejected);
+            LapRejected || other.LapRejected,
+            Mathf.Max(LineFraction, other.LineFraction));
     }
 
     /// <summary>
     /// Validates a Lap from successive distances along the Track. A Lap counts
     /// only when every Checkpoint was crossed in order and the car then crosses
     /// the start/finish line moving forwards. Cutting a Checkpoint, reversing
-    /// over the line, or jumping across the infield cannot count a Lap.
+    /// over the line, or jumping across the infield cannot count a Lap. A car
+    /// that has backed over the line keeps its Laps but is counted as behind it,
+    /// and starts the Lap afresh when it crosses forwards again.
     /// </summary>
     public sealed class LapCounter
     {
@@ -88,6 +100,36 @@ namespace Unbounded.Track
         /// <summary>Laps completed since the counter was created.</summary>
         public int Lap { get; private set; }
 
+        /// <summary>
+        /// How many times the car has backed over the line without crossing it
+        /// forwards again. Zero for a car on the Lap it is credited with.
+        /// </summary>
+        public int LapsBehindLine { get; private set; }
+
+        /// <summary>
+        /// The Checkpoints that count towards a car's place. While it is behind
+        /// the line these are the ones it would have to back over again, rather
+        /// than the ones taken on the Lap it has not started.
+        /// </summary>
+        public int StandingCheckpoints
+        {
+            get
+            {
+                if (LapsBehindLine == 0)
+                {
+                    return _nextCheckpoint;
+                }
+
+                int passed = 0;
+                while (passed < _route.Count && _route.DistanceAt(passed) <= _previous)
+                {
+                    passed++;
+                }
+
+                return passed;
+            }
+        }
+
         public CheckpointRoute Route => _route;
 
         /// <summary>How many Checkpoints the current Lap has taken in order.</summary>
@@ -121,10 +163,28 @@ namespace Unbounded.Track
             float start = _previous;
             _previous = wrapped;
 
+            if (backward < forward)
+            {
+                // Distances only grow while backing up if the seam was crossed.
+                if (wrapped > start)
+                {
+                    BackOverLine(backward <= _maxAdvance);
+                }
+
+                return LapUpdate.None;
+            }
+
             // Equal forward and backward means half a Lap apart: ambiguous, so
             // it is not driving. Too large a jump is a cut, not a crossing.
             if (forward <= 0f || forward > _maxAdvance || forward >= backward)
             {
+                // A car put back in front of the line, by a reset for one, is no
+                // longer behind it, but that takes no gate.
+                if (forward < backward && wrapped < start && LapsBehindLine > 0)
+                {
+                    LapsBehindLine--;
+                }
+
                 return LapUpdate.None;
             }
 
@@ -156,11 +216,29 @@ namespace Unbounded.Track
             foreach (Crossing crossing in _crossings)
             {
                 update = update.Merge(crossing.Gate == _route.Count
-                    ? CrossLine()
+                    ? CrossLine(crossing.Delta / forward)
                     : PassCheckpoint(crossing.Gate));
             }
 
             return update;
+        }
+
+        /// <summary>
+        /// Notes that the car has left the Lap it was on backwards. Checkpoints
+        /// taken on that Lap no longer count, or crossing the line again could
+        /// complete it.
+        /// </summary>
+        private void BackOverLine(bool driven)
+        {
+            LapsBehindLine++;
+            if (!driven)
+            {
+                return;
+            }
+
+            _nextCheckpoint = 0;
+            _attemptValid = true;
+            _lastCheckpoint = NoCheckpoint;
         }
 
         private LapUpdate PassCheckpoint(int index)
@@ -187,7 +265,7 @@ namespace Unbounded.Track
             return new LapUpdate(true, index, false, false);
         }
 
-        private LapUpdate CrossLine()
+        private LapUpdate CrossLine(float fraction)
         {
             bool completed = _attemptValid && _nextCheckpoint == _route.Count;
 
@@ -198,10 +276,12 @@ namespace Unbounded.Track
             if (completed)
             {
                 Lap++;
-                return new LapUpdate(false, -1, true, false);
+                LapsBehindLine = 0;
+                return new LapUpdate(false, -1, true, false, fraction);
             }
 
-            return new LapUpdate(false, -1, false, true);
+            LapsBehindLine = Mathf.Max(0, LapsBehindLine - 1);
+            return new LapUpdate(false, -1, false, true, fraction);
         }
     }
 }

@@ -15,6 +15,12 @@ namespace Unbounded.Vehicle
         /// <summary>-1 (left) to 1 (right).</summary>
         public float Steer;
 
+        /// <summary>
+        /// How fast the wheels turn, as a multiple of the car's steering rate.
+        /// Zero, the unset value, means one.
+        /// </summary>
+        public float SteeringRateScale;
+
         /// <summary>Whether Nitro is being asked for. Ignored when the tank is empty or locked out.</summary>
         public bool Nitro;
 

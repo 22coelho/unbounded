@@ -4,9 +4,10 @@ using System.Collections.Generic;
 namespace Unbounded.Race
 {
     /// <summary>
-    /// Orders a Race field. Cars are ranked by Laps completed, then Checkpoints
-    /// passed on the current Lap, then distance along the Track. Cars with
-    /// identical progress keep their field order, so the result is stable from
+    /// Orders a Race field. Cars that have finished come first, in the order they
+    /// finished. The rest are ranked by Laps completed, then Checkpoints passed
+    /// on the current Lap, then distance along the Track. Cars with identical
+    /// progress keep their field order, so the result is stable from
     /// frame to frame instead of flickering between tied cars.
     /// </summary>
     public static class Standings

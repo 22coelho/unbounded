@@ -230,6 +230,12 @@ namespace Unbounded.Tests.EditMode
 
             public Vector3 SampleDirection(float distance) => Vector3.forward;
 
+            public void SampleRoad(float distance, out float left, out float right)
+            {
+                left = 6.5f;
+                right = 6.5f;
+            }
+
             public float Project(Vector3 position) => position.z;
         }
 

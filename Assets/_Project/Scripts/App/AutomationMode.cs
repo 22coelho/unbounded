@@ -21,6 +21,9 @@ namespace Unbounded.App
     /// -autopilot        drive the player's car with the AI racing line
     /// -fpsLog           log frame-time averages every ten seconds and at exit
     /// -sessionMinutes N quit after N minutes, so a soak run ends by itself
+    ///
+    /// Unattended runs are silenced: these play out on someone's desktop while
+    /// they work, and the synthesised engine and tyre noise is pure distraction.
     /// </summary>
     [DefaultExecutionOrder(-500)]
     public sealed class AutomationMode : MonoBehaviour
@@ -55,9 +58,11 @@ namespace Unbounded.App
         /// component it needs already exists and the Track has built its path.
         /// </summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void Install()
+        private static void Install() => Begin(Environment.GetCommandLineArgs());
+
+        /// <summary>Starts the run these flags ask for, or returns null when they ask for none.</summary>
+        public static AutomationMode Begin(string[] args)
         {
-            string[] args = Environment.GetCommandLineArgs();
             bool capture = HasFlag(args, CaptureFlag);
             bool autopilot = HasFlag(args, AutopilotFlag) || capture;
             bool logFrames = HasFlag(args, FrameLogFlag);
@@ -65,12 +70,13 @@ namespace Unbounded.App
 
             if (!autopilot && !logFrames && minutes <= 0f)
             {
-                return;
+                return null;
             }
 
             var host = new GameObject("Automation Mode");
             var mode = host.AddComponent<AutomationMode>();
             mode.Open(autopilot, logFrames, minutes, capture, args);
+            return mode;
         }
 
         private void Open(bool autopilot, bool logFrames, float minutes, bool capture, string[] args)
@@ -101,6 +107,9 @@ namespace Unbounded.App
             {
                 return;
             }
+
+            // The best Lap and the settings on disk belong to the player.
+            _race.SavesProgress = false;
 
             TrackRoot track = FindAnyObjectByType<TrackRoot>();
             PlayerInputReader input = FindAnyObjectByType<PlayerInputReader>();
@@ -173,6 +182,7 @@ namespace Unbounded.App
             if (_autopilot != null && _race != null && _race.Race != null)
             {
                 _autopilot.ControlsEnabled = racing;
+                _autopilot.Stopping = _race.Race.Phase == RacePhase.Finished;
 
                 if (_race.Race.Phase == RacePhase.Finished)
                 {
@@ -192,6 +202,13 @@ namespace Unbounded.App
                     Finish();
                 }
             }
+        }
+
+        private void LateUpdate()
+        {
+            // Keep the run silent. RaceController writes AudioListener.volume
+            // from the saved master volume, so re-assert zero after it.
+            AudioListener.volume = 0f;
         }
 
         private void RestartRace()

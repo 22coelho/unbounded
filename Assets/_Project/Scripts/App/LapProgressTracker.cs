@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using Unbounded.Core;
 using Unbounded.Track;
+using Unbounded.Vehicle;
 using UnityEngine;
 
 namespace Unbounded.App
@@ -26,6 +28,12 @@ namespace Unbounded.App
         /// <summary>A validated Lap was completed and the next one has begun.</summary>
         public event Action LapCompleted;
 
+        /// <summary>
+        /// The car was put somewhere else on the Track instead of driving there,
+        /// by a reset or a restart, so anything following it must not catch up.
+        /// </summary>
+        public event Action CarPlaced;
+
         /// <summary>Wires the tracker when the scene is built from the editor.</summary>
         public void Configure(TrackRoot track, Rigidbody body, int totalLaps = 3)
         {
@@ -34,6 +42,9 @@ namespace Unbounded.App
             _totalLaps = Mathf.Max(1, totalLaps);
             BuildCounter();
         }
+
+        /// <summary>The Track the car is measured against.</summary>
+        public TrackRoot Track => _track;
 
         public int CurrentLap
         {
@@ -51,8 +62,20 @@ namespace Unbounded.App
         /// <summary>Validated Laps completed this Race.</summary>
         public int LapsCompleted => _counter?.Lap ?? 0;
 
+        /// <summary>
+        /// When the last validated Lap ended, on the physics clock and
+        /// interpolated within the step that crossed the line.
+        /// </summary>
+        public double LapCompletedAt { get; private set; }
+
         /// <summary>Checkpoints taken in order on the current Lap.</summary>
         public int CheckpointsPassed => _counter?.CheckpointsPassed ?? 0;
+
+        /// <summary>Checkpoints that count towards the car's place, also behind the line.</summary>
+        public int StandingCheckpoints => _counter?.StandingCheckpoints ?? 0;
+
+        /// <summary>Times the car has backed over the line and not yet returned.</summary>
+        public int LapsBehindLine => _counter?.LapsBehindLine ?? 0;
 
         /// <summary>Metres along the current Lap at the last physics step.</summary>
         public float TrackDistance { get; private set; }
@@ -92,10 +115,11 @@ namespace Unbounded.App
             LapUpdate update = _counter.Advance(distance);
             if (update.LapCompleted)
             {
+                LapCompletedAt = Time.fixedTimeAsDouble - (1f - update.LineFraction) * Time.fixedDeltaTime;
                 LapCompleted?.Invoke();
             }
 
-            Progress = Mathf.Max(Progress, LapsCompleted * _track.Path.Length + distance);
+            Progress = Mathf.Max(Progress, (LapsCompleted - LapsBehindLine) * _track.Path.Length + distance);
 
             Vector3 trackForward = _track.transform.TransformDirection(
                 _track.Path.SampleDirection(distance));
@@ -103,18 +127,27 @@ namespace Unbounded.App
 
             _wrongWay.Step(
                 Vector3.Dot(carForward, trackForward),
-                _body.linearVelocity.magnitude,
+                Vector3.Dot(_body.linearVelocity, trackForward),
                 Time.fixedDeltaTime);
         }
 
         /// <summary>
         /// Returns the car to the last Checkpoint it passed, facing along the
-        /// Track and at rest.
+        /// Track and at rest. If other cars are in the way it goes beside or
+        /// behind the Checkpoint instead, and cars that arrive before it can
+        /// move pass through it.
         /// </summary>
         public void ResetCar()
         {
             BuildCounter();
-            PlaceOnTrack(ResetDistance);
+            if (_track == null || _track.Path == null || _body == null)
+            {
+                return;
+            }
+
+            List<CarController> others = OtherCars();
+            PlaceOnTrack(ResetSpot.Choose(_track, ResetDistance, others));
+            Ghost().Begin(others);
         }
 
         /// <summary>
@@ -132,25 +165,47 @@ namespace Unbounded.App
             _wrongWay.Reset();
             Progress = StartDistance;
             TrackDistance = StartDistance;
-            PlaceOnTrack(StartDistance);
-        }
 
-        private void PlaceOnTrack(float distance)
-        {
-            if (_track == null || _track.Path == null || _body == null)
+            if (_track.Path == null || _body == null)
             {
                 return;
             }
 
-            Pose pose = _track.SamplePose(distance);
+            // The whole field returns to the Grid, where every slot is free.
+            Ghost().End();
+            PlaceOnTrack(_track.SamplePose(StartDistance));
+        }
 
-            _body.position = pose.position + Vector3.up * 0.05f;
+        private List<CarController> OtherCars()
+        {
+            var others = new List<CarController>(FindObjectsByType<CarController>());
+            others.RemoveAll(car => car.gameObject == _body.gameObject);
+            return others;
+        }
+
+        private ResetGhost Ghost()
+        {
+            return _body.TryGetComponent(out ResetGhost ghost)
+                ? ghost
+                : _body.gameObject.AddComponent<ResetGhost>();
+        }
+
+        private void PlaceOnTrack(Pose pose)
+        {
+            Vector3 position = pose.position + Vector3.up * 0.05f;
+
+            // The Transform moves too: the body alone would leave the visible
+            // car, and the camera behind it, at the old place until the next
+            // physics step.
+            _body.transform.SetPositionAndRotation(position, pose.rotation);
+            _body.position = position;
             _body.rotation = pose.rotation;
             _body.linearVelocity = Vector3.zero;
             _body.angularVelocity = Vector3.zero;
             _body.WakeUp();
 
             _wrongWay.Reset();
+            CarPlaced?.Invoke();
         }
 
         private void BuildCounter()

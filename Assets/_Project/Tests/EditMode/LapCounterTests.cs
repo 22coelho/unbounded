@@ -46,6 +46,93 @@ namespace Unbounded.Tests.EditMode
             }
         }
 
+        private static void DriveBackward(LapCounter counter, float from, float to)
+        {
+            for (float distance = from - 1f; distance >= to - 0.001f; distance -= 1f)
+            {
+                counter.Advance(distance);
+            }
+        }
+
+        [Test]
+        public void ReversingOverTheLinePutsTheCarBehindItUntilItReturns()
+        {
+            LapCounter counter = CreateCounter(out _);
+            counter.Advance(5f);
+
+            for (int i = 0; i < 4; i++)
+            {
+                DriveBackward(counter, 5f, -10f);
+                Assert.That(counter.LapsBehindLine, Is.EqualTo(1));
+                Assert.That(counter.StandingCheckpoints, Is.EqualTo(CheckpointCount));
+
+                DriveForward(counter, -10f, 5f);
+                Assert.That(counter.LapsBehindLine, Is.Zero);
+                Assert.That(counter.StandingCheckpoints, Is.Zero);
+            }
+
+            Assert.That(counter.Lap, Is.Zero);
+            Assert.That(DriveForward(counter, 5f, LapLength).LapCompleted, Is.True,
+                "A Lap driven properly after the detour must still count.");
+        }
+
+        [Test]
+        public void CheckpointsDoNotSurviveReversingOverTheLine()
+        {
+            LapCounter counter = CreateCounter(out CheckpointRoute route);
+            counter.Advance(1f);
+            DriveForward(counter, 1f, route.DistanceAt(CheckpointCount - 1) + 5f);
+
+            DriveBackward(counter, route.DistanceAt(CheckpointCount - 1) + 5f, -10f);
+            DriveForward(counter, -10f, 10f);
+
+            Assert.That(counter.Lap, Is.Zero,
+                "Backing up to the line with every Checkpoint taken must not complete a Lap.");
+            Assert.That(counter.CheckpointsPassed, Is.Zero);
+        }
+
+        [Test]
+        public void EveryLapBackedOverHasToBeReturned()
+        {
+            LapCounter counter = CreateCounter(out _);
+            counter.Advance(5f);
+
+            DriveBackward(counter, 5f, -LapLength - 5f);
+
+            Assert.That(counter.LapsBehindLine, Is.EqualTo(2));
+            DriveForward(counter, -LapLength - 5f, -LapLength + 5f);
+            Assert.That(counter.LapsBehindLine, Is.EqualTo(1));
+            Assert.That(counter.Lap, Is.Zero);
+        }
+
+        [Test]
+        public void AResetToTheLineIsNoLongerBehindIt()
+        {
+            LapCounter counter = CreateCounter(out _);
+            counter.Advance(5f);
+            DriveBackward(counter, 5f, -100f);
+
+            LapUpdate update = counter.Advance(counter.ResetDistance);
+
+            Assert.That(counter.LapsBehindLine, Is.Zero);
+            Assert.That(update.LapCompleted, Is.False);
+            Assert.That(counter.Lap, Is.Zero);
+        }
+
+        [Test]
+        public void TheUpdateTellsHowFarThroughTheStepTheLineWasCrossed()
+        {
+            LapCounter counter = CreateCounter(out _);
+            counter.Advance(1f);
+            DriveForward(counter, 1f, 996f);
+
+            LapUpdate update = counter.Advance(12f);
+
+            Assert.That(update.LapCompleted, Is.True);
+            Assert.That(update.LineFraction, Is.EqualTo(0.25f).Within(0.001f),
+                "The line was four metres into a sixteen metre step.");
+        }
+
         [Test]
         public void EveryCheckpointInOrderMakesTheLineCountOneLap()
         {

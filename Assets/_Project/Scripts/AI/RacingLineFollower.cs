@@ -5,38 +5,67 @@ namespace Unbounded.AI
 {
     /// <summary>
     /// A racing-line follower. It projects itself onto the line, aims at a
-    /// lookahead point that grows with speed, and picks a target speed from the
-    /// curvature just ahead. It produces the same normalised input a human
+    /// lookahead point that grows with speed, and picks the fastest speed from
+    /// which it can still brake for every corner ahead. It produces the same normalised input a human
     /// does, so an opponent is driven by the shared handling model rather than
     /// a second physics path.
     ///
     /// The follower never pulls the handbrake: opponents do not drift
     /// deliberately, so every input it returns leaves <see cref="AiControls.Handbrake"/>
     /// false. Their braking stays inside the grip budget by braking for the
-    /// curvature ahead, not by a lock immunity.
+    /// corner by its distance, not by a lock immunity.
     /// </summary>
     public sealed class RacingLineFollower
     {
-        /// <summary>Catch-up never asks an opponent to go faster than this fraction of its top speed.</summary>
-        public const float CatchUpCeiling = 0.99f;
+        /// <summary>
+        /// The most pace catch-up can bring any opponent to. It sits above the
+        /// fastest car's own pace, so every opponent gains from it.
+        /// </summary>
+        public const float CatchUpCeiling = 1.04f;
 
         private const float ThrottleDeadband = 0.4f;
 
-        private readonly AiConfig _config;
+        /// <summary>Speed below which the driver waits with the pedals up instead of braking.</summary>
+        private const float CreepSpeed = 1f;
 
+        /// <summary>Brake demand per metre per second over the target speed.</summary>
+        private const float BrakeGain = 0.35f;
+
+        /// <summary>Metres per second over the target at which the driver gives up some turning to brake.</summary>
+        private const float StraightenError = 2f;
+
+        /// <summary>Grip use the driver eases the steering back to when it has to slow.</summary>
+        private const float StraightenGripUse = 0.8f;
+
+        /// <summary>The most steering added in one step while the driver is slowing hard.</summary>
+        private const float SlowingSteerStep = 0.01f;
+
+        /// <summary>Share of the budget the driver treats as always spent, for bumps and other cars.</summary>
+        private const float GripReserve = 0.1f;
+
+        /// <summary>Grip a full turn of the wheel would ask for, as a multiple of the budget.</summary>
+        private const float GripPerSteer = 8f;
+
+        private readonly AiConfig _config;
+        private readonly TrafficPlanner _traffic;
+
+        private float _lastSteer;
         private float _stuckSeconds;
         private float _reverseRemaining;
 
         public RacingLineFollower(AiConfig config)
         {
             _config = config;
+            _traffic = new TrafficPlanner(config);
         }
 
         /// <summary>Forgets any stall, for a restart or a car placed back on the Grid.</summary>
         public void Reset()
         {
+            _lastSteer = 0f;
             _stuckSeconds = 0f;
             _reverseRemaining = 0f;
+            _traffic.Reset();
         }
 
         /// <summary>
@@ -58,7 +87,17 @@ namespace Unbounded.AI
 
             float distance = line.Project(situation.Position);
             float lookahead = Mathf.Max(2f, _config.LookaheadBase + speed * _config.LookaheadPerSpeed);
-            float steer = SteerToward(line.SamplePosition(distance + lookahead), situation);
+            _traffic.Step(situation, line, distance, speed, dt);
+            float steer = SteerToward(AimPoint(line, distance + lookahead, _traffic.Offset), situation);
+
+            float lastSteer = _lastSteer;
+            _lastSteer = steer;
+
+            if (_reverseRemaining > 0f && _traffic.IsBlockedBehind)
+            {
+                // Backing into the car behind would only pass the jam along.
+                _reverseRemaining = 0f;
+            }
 
             if (_reverseRemaining > 0f)
             {
@@ -68,9 +107,14 @@ namespace Unbounded.AI
                 return new AiControls { Brake = 1f, Steer = -steer };
             }
 
-            float curvature = MaxCurvatureAhead(line, distance, speed * _config.BrakingSeconds);
             bool useNitro = WantsNitro(situation, line, distance);
-            float target = TargetSpeed(pace, curvature, useNitro);
+            float target = TargetSpeed(pace, CornerLimitedSpeed(line, distance, speed, pace), useNitro);
+            if (_traffic.SpeedLimit < target)
+            {
+                target = _traffic.SpeedLimit;
+                useNitro = false;
+            }
+
             float error = target - speed;
 
             if (error > ThrottleDeadband)
@@ -83,20 +127,29 @@ namespace Unbounded.AI
                 };
             }
 
+            if (target < ThrottleDeadband && speed < CreepSpeed)
+            {
+                // Held up by a stopped car. The brake would turn into reverse.
+                return new AiControls { Steer = steer };
+            }
+
             if (error < -ThrottleDeadband)
             {
-                // Brake only while the tyres are free to do it. Steering and
-                // slip both spend the same grip budget, so the driver lifts off
-                // as either grows: this is threshold braking before turn-in,
-                // not a lock immunity. A car already sliding still has to slow,
-                // but it does so by coasting or by straightening first.
-                float steerShare = Mathf.Abs(steer) / Mathf.Max(0.01f, _config.BrakeSteerLimit);
-                float slipShare = Mathf.Abs(situation.SlipAngleDegrees) /
-                                  Mathf.Max(0.01f, _config.BrakeSlipLimit);
-                float authority = 1f - Mathf.Clamp01(Mathf.Max(steerShare, slipShare));
-                authority *= authority;
+                if (error < -StraightenError)
+                {
+                    steer = SteerWhileSlowing(steer, lastSteer, situation.CorneringGripUse);
+                    _lastSteer = steer;
+                }
 
-                float brake = Mathf.Clamp01(-error * 0.25f) * authority;
+                // Turning and braking share one grip budget, so the driver brakes
+                // with what turning leaves on the same ellipse the tyres use.
+                // Winding on more lock is about to spend grip the car has not
+                // reported yet, so it counts too.
+                float addedLock = Mathf.Max(0f, Mathf.Abs(steer) - Mathf.Abs(lastSteer));
+                float gripUse = Mathf.Clamp01(
+                    GripReserve + situation.CorneringGripUse + addedLock * GripPerSteer);
+                float available = _config.BrakeGripShare * Mathf.Sqrt(1f - gripUse * gripUse);
+                float brake = Mathf.Min(Mathf.Clamp01(-error * BrakeGain), available);
                 if (brake < _config.BrakeMinimum)
                 {
                     return new AiControls { Steer = steer };
@@ -106,6 +159,23 @@ namespace Unbounded.AI
             }
 
             return new AiControls { Steer = steer, Throttle = 0.25f, Nitro = useNitro };
+        }
+
+        /// <summary>
+        /// Steering for a car that is well over its target speed. With the tyres
+        /// full of turning no brake would hold, so the driver eases the lock to
+        /// where some grip is free, as a driver straightens to slow down, and
+        /// then adds it back only as fast as the brakes can give it up.
+        /// </summary>
+        private static float SteerWhileSlowing(float wanted, float last, float gripUse)
+        {
+            if (gripUse <= StraightenGripUse)
+            {
+                return Mathf.MoveTowards(last, wanted, SlowingSteerStep);
+            }
+
+            float limit = Mathf.Abs(last) * StraightenGripUse / gripUse;
+            return Mathf.Clamp(wanted, -limit, limit);
         }
 
         /// <summary>
@@ -144,27 +214,56 @@ namespace Unbounded.AI
                 boost = _config.CatchUpBoost * Mathf.Clamp01(ramp);
             }
 
-            return Mathf.Min(_config.Pace + boost, CatchUpCeiling);
+            return Mathf.Max(_config.Pace, Mathf.Min(_config.Pace + boost, CatchUpCeiling));
         }
 
-        private float TargetSpeed(float pace, float curvature, bool useNitro)
+        private float TargetSpeed(float pace, float cornerSpeed, bool useNitro)
         {
             float ceiling = useNitro ? _config.NitroTopSpeed : _config.TopSpeed;
             float topSpeed = Mathf.Max(_config.MinCornerSpeed, ceiling * pace);
-            float cornerSpeed = CornerSpeed(curvature, pace);
             return Mathf.Clamp(Mathf.Min(topSpeed, cornerSpeed), _config.MinCornerSpeed, topSpeed);
         }
 
-        private float CornerSpeed(float curvature, float pace)
+        /// <summary>
+        /// The fastest the car may go now and still reach every corner in range
+        /// at that corner's own speed. Each probe ahead allows its corner speed
+        /// plus whatever the brakes can shed over the distance to it, so a tight
+        /// corner far away does not slow the car until it has to.
+        /// </summary>
+        private float CornerLimitedSpeed(IRacingLine line, float distance, float speed, float pace)
         {
+            float probe = Mathf.Max(1f, _config.CurvatureProbe);
+            float deceleration = Mathf.Max(1f, _config.BrakingDeceleration);
             float budget = _config.LateralAccelerationBudget * pace * pace;
+            float scan = _config.BrakingMargin + probe + speed * speed / (2f * deceleration);
+            float allowedSquared = float.MaxValue;
 
-            if (curvature <= 0.0001f)
+            // Probes overlap by half, so a short corner cannot fall between two.
+            float halfProbe = probe * 0.5f;
+            Vector3 before = line.SampleDirection(distance);
+            Vector3 middle = line.SampleDirection(distance + halfProbe);
+            for (float ahead = 0f; ahead <= scan; ahead += halfProbe)
             {
-                return float.MaxValue;
+                Vector3 after = line.SampleDirection(distance + ahead + probe);
+                float curvature = SignedCurvature(before, after, probe);
+                // Off the line towards the inside of a corner the turn is tighter.
+                curvature = Mathf.Abs(curvature) /
+                            Mathf.Clamp(1f - curvature * _traffic.Offset, 0.5f, 1f);
+                before = middle;
+                middle = after;
+
+                if (curvature <= 0.0001f)
+                {
+                    continue;
+                }
+
+                float brakingRoom = Mathf.Max(0f, ahead - _config.BrakingMargin);
+                allowedSquared = Mathf.Min(
+                    allowedSquared,
+                    budget / curvature + 2f * deceleration * brakingRoom);
             }
 
-            return Mathf.Sqrt(budget / curvature);
+            return Mathf.Sqrt(allowedSquared);
         }
 
         private float MaxCurvatureAhead(IRacingLine line, float distance, float scanDistance)
@@ -175,20 +274,30 @@ namespace Unbounded.AI
 
             for (float ahead = 0f; ahead <= scan; ahead += probe)
             {
-                worst = Mathf.Max(worst, Curvature(line, distance + ahead, probe));
+                worst = Mathf.Max(worst, Mathf.Abs(SignedCurvature(
+                    line.SampleDirection(distance + ahead),
+                    line.SampleDirection(distance + ahead + probe),
+                    probe)));
             }
 
             return worst;
         }
 
-        private static float Curvature(IRacingLine line, float distance, float probe)
+        private static Vector3 AimPoint(IRacingLine line, float distance, float offset)
         {
-            Vector3 before = line.SampleDirection(distance);
-            Vector3 after = line.SampleDirection(distance + probe);
+            Vector3 point = line.SamplePosition(distance);
+            return offset == 0f
+                ? point
+                : point + Vector3.Cross(Vector3.up, line.SampleDirection(distance)).normalized * offset;
+        }
+
+        /// <summary>Radians per metre over one probe; positive bends right.</summary>
+        private static float SignedCurvature(Vector3 before, Vector3 after, float probe)
+        {
             float angle = Mathf.Atan2(
                 Vector3.Dot(Vector3.Cross(before, after), Vector3.up),
                 Vector3.Dot(before, after));
-            return Mathf.Abs(angle) / probe;
+            return angle / probe;
         }
 
         private float SteerToward(Vector3 target, AiSituation situation)

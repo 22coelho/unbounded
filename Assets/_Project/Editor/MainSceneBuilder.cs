@@ -33,6 +33,8 @@ namespace Unbounded.Editor
         private const string MeshFolder = "Assets/_Project/Art/Meshes";
 
         private const float GroundSize = 700f;
+        private const float FlatCorridor = 48f;
+        private const float TerrainBlend = 90f;
         private static readonly Vector3 GroundCentre = new Vector3(-125f, 0f, 25f);
 
         /// <summary>The car's painted body is this long, against a 4 m collider.</summary>
@@ -62,7 +64,6 @@ namespace Unbounded.Editor
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             CreateLighting();
-            CreateGround(materials.Grass, frictionless);
             TrackRoot track = CreateTrack(
                 materials.Asphalt,
                 materials.Kerb,
@@ -70,7 +71,8 @@ namespace Unbounded.Editor
                 materials.StartLine,
                 materials.EdgeLine,
                 frictionless);
-            CreateEnvironment(track, palette);
+            CreateGround(track, materials.Grass, frictionless);
+            CreateEnvironment(track, palette, materials);
 
             GameObject car = CreatePlayerCar(
                 materials,
@@ -120,6 +122,11 @@ namespace Unbounded.Editor
             public Material Nitro;
             public Material PlayerPaint;
             public Material[] OpponentPaint;
+            public Material Smoke;
+            public Material Skid;
+            public Material BrakeBoard;
+            public Material CrowdSkin;
+            public Material[] CrowdShirts;
         }
 
         private static Materials CreateMaterials()
@@ -128,25 +135,32 @@ namespace Unbounded.Editor
             Texture2D grass = LoadSurface("Grass");
             Texture2D kerbStripes = ArtPalette.Stripes(
                 "Kerb", ArtPalette.Srgb(0xD9, 0x35, 0x28), ArtPalette.Srgb(0xF2, 0xEE, 0xE2), 8);
+            // The Barrier is viewed almost edge-on for its whole length. Drop the
+            // mips, so the bands survive the grazing angle, and keep the blocks
+            // short (one metre at the Barrier's UV scale) so a single block never
+            // fills the lens and reads as one flat colour.
             Texture2D barrierStripes = ArtPalette.Stripes(
-                "Barrier", ArtPalette.Srgb(0xC8, 0x33, 0x29), ArtPalette.Srgb(0xE8, 0xE3, 0xD6), 4);
+                "Barrier", ArtPalette.Srgb(0x9E, 0x11, 0x0B), ArtPalette.Srgb(0xFF, 0xF6, 0xE8), 8,
+                mipmaps: false);
             Texture2D startLineCheckers = ArtPalette.Checkers("StartLine", 16, 2);
+            Texture2D smokePuff = ArtPalette.SoftCircle("SmokePuff");
+            Texture2D brakeStripes = ArtPalette.Stripes(
+                "BrakeBoard", ArtPalette.Srgb(0xF4, 0xC5, 0x1C), ArtPalette.Srgb(0x16, 0x16, 0x18), 6);
 
             var materials = new Materials
             {
-                // road01 carries painted edge lines down its left and right
-                // columns. The Track's UVs run length along U, so those lines
-                // would stripe across the Road every 8 m; sampling the middle
-                // 90% of U drops them and lets the generated edge lines rule.
-                // The base colour also lifts the imported asphalt, which is a
-                // daylight texture and reads almost black under a 16 degree sun.
+                // The Track's UVs run length along U, so the whole texture
+                // repeats every 8 m. ArtPalette repaints the lines the import
+                // carried at its edges; the generated edge lines are the only
+                // ones on the Road. The base colour lifts the asphalt, which is
+                // a daylight texture and reads almost black under a 16 degree sun.
                 Asphalt = Lift(
                     ArtPalette.Lit("Asphalt", Color.white, 0.18f, map: asphalt,
-                        tiling: new Vector2(0.9f, 1f), offset: new Vector2(0.05f, 0f),
                         shaderName: ArtPalette.SimpleLitShader),
                     1.45f),
                 Kerb = ArtPalette.Lit("Kerb", Color.white, 0.22f, map: kerbStripes),
-                Barrier = ArtPalette.Lit("Barrier", Color.white, 0.2f, map: barrierStripes),
+                Barrier = ArtPalette.Lit("Barrier", Color.white, 0.2f, map: barrierStripes,
+                    shaderName: ArtPalette.SimpleLitShader),
                 StartLine = ArtPalette.Lit("StartLine", Color.white, 0.25f, map: startLineCheckers,
                     tiling: new Vector2(1f / (TrackShape.Default.HalfWidth * 2f), 1f / 1.5f)),
                 EdgeLine = ArtPalette.Lit("EdgeLine", ArtPalette.EdgeWhite, 0.3f),
@@ -162,8 +176,30 @@ namespace Unbounded.Editor
                 TrimDark = ArtPalette.Lit("CarTrimDark", ArtPalette.CarTrimDark, 0.93f, 0.35f),
                 Nitro = ArtPalette.Emissive("NitroFlame", ArtPalette.NitroFlame, 5f),
                 PlayerPaint = ArtPalette.Lit("CarPaintPlayer", ArtPalette.PlayerPaint, 0.72f, 0.2f),
-                OpponentPaint = new Material[ArtPalette.OpponentPaint.Length]
+                OpponentPaint = new Material[ArtPalette.OpponentPaint.Length],
+                Smoke = ArtPalette.Particle("TyreSmoke", Color.white, smokePuff),
+                Skid = ArtPalette.TransparentUnlit(
+                    "SkidMark", new Color(0.035f, 0.035f, 0.04f, 0.6f)),
+                BrakeBoard = ArtPalette.Lit("BrakeBoard", Color.white, 0.25f, map: brakeStripes),
+                CrowdSkin = ArtPalette.Lit("CrowdSkin", ArtPalette.Linear(0xD8, 0xAE, 0x8E), 0.15f),
+                CrowdShirts = new Material[6]
             };
+
+            Color[] shirtColours =
+            {
+                ArtPalette.Linear(0xE0, 0x43, 0x30),
+                ArtPalette.Linear(0xEF, 0xB1, 0x3B),
+                ArtPalette.Linear(0xEE, 0xE7, 0xD6),
+                ArtPalette.Linear(0x4E, 0x8A, 0xC8),
+                ArtPalette.Linear(0x6F, 0xBF, 0x5A),
+                ArtPalette.Linear(0x9B, 0x6C, 0xD0)
+            };
+
+            for (int i = 0; i < materials.CrowdShirts.Length; i++)
+            {
+                materials.CrowdShirts[i] = ArtPalette.Lit(
+                    "CrowdShirt" + (i + 1), shirtColours[i], 0.15f);
+            }
 
             for (int i = 0; i < materials.OpponentPaint.Length; i++)
             {
@@ -295,14 +331,16 @@ namespace Unbounded.Editor
         /// <summary>
         /// The grass the whole circuit sits on. It is a generated mesh, not a
         /// primitive, so the ground can carry the palette's tiling and an exact
-        /// collider without a scale trick.
+        /// collider without a scale trick. The circuit's corridor stays flat;
+        /// beyond the paddock the ground rolls, so the horizon has relief
+        /// instead of the flat billiard table the first builds shipped.
         /// </summary>
-        private static void CreateGround(Material material, PhysicsMaterial physicMaterial)
+        private static void CreateGround(TrackRoot track, Material material, PhysicsMaterial physicMaterial)
         {
             GameObject ground = new GameObject("Ground");
             ground.transform.position = GroundCentre;
 
-            Mesh mesh = CreateGroundMesh();
+            Mesh mesh = CreateGroundMesh(track);
             ground.AddComponent<MeshFilter>().sharedMesh = mesh;
             MeshRenderer renderer = ground.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
@@ -318,25 +356,94 @@ namespace Unbounded.Editor
                 StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccludeeStatic);
         }
 
-        private static Mesh CreateGroundMesh()
+        /// <summary>
+        /// The build-time height field. Everything within the flat corridor and
+        /// the paddock is zero, so the Road, Kerbs, Barriers, grid, and props
+        /// keep the exact heights they were authored with. The rolling starts
+        /// outside that, where only scattered trees and rocks live.
+        /// </summary>
+        private static float TerrainHeight(Vector3 worldPoint, TrackRoot track)
         {
+            TrackProjection projection = track.Project(worldPoint);
+            float lateral = Mathf.Abs(projection.LateralOffset);
+
+            if (lateral <= FlatCorridor)
+            {
+                return 0f;
+            }
+
+            // The paddock on the right of the opening straight is flat too:
+            // grandstands, garages, and tents sit there on the authored plane.
+            if (projection.Distance < 200f && projection.LateralOffset > 0f)
+            {
+                return 0f;
+            }
+
+            float blend = Mathf.SmoothStep(0f, 1f,
+                Mathf.InverseLerp(FlatCorridor, FlatCorridor + TerrainBlend, lateral));
+            float waves = Mathf.PerlinNoise(
+                (worldPoint.x + 431f) * 0.0075f, (worldPoint.z + 277f) * 0.0075f) * 2f - 1f;
+            float broad = Mathf.Sin(worldPoint.x * 0.011f) * Mathf.Cos(worldPoint.z * 0.009f);
+            return blend * (5f + waves * 3.2f + broad * 1.8f);
+        }
+
+        private static Mesh CreateGroundMesh(TrackRoot track)
+        {
+            const int resolution = 96;
             float half = GroundSize * 0.5f;
-            var vertices = new[]
+            float step = GroundSize / resolution;
+            int count = resolution + 1;
+
+            var heights = new float[count * count];
+            var vertices = new Vector3[count * count];
+            var normals = new Vector3[count * count];
+            var uvs = new Vector2[count * count];
+            var triangles = new int[resolution * resolution * 6];
+
+            for (int z = 0; z < count; z++)
             {
-                new Vector3(-half, 0f, -half),
-                new Vector3(-half, 0f, half),
-                new Vector3(half, 0f, half),
-                new Vector3(half, 0f, -half)
-            };
-            var normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
-            var uvs = new[]
+                for (int x = 0; x < count; x++)
+                {
+                    int index = z * count + x;
+                    var local = new Vector3(-half + x * step, 0f, -half + z * step);
+                    float height = TerrainHeight(GroundCentre + local, track);
+                    heights[index] = height;
+                    vertices[index] = new Vector3(local.x, height, local.z);
+                    uvs[index] = new Vector2((float)x / resolution, (float)z / resolution);
+                }
+            }
+
+            for (int z = 0; z < count; z++)
             {
-                new Vector2(0f, 0f),
-                new Vector2(0f, 1f),
-                new Vector2(1f, 1f),
-                new Vector2(1f, 0f)
-            };
-            var triangles = new[] { 0, 1, 2, 0, 2, 3 };
+                for (int x = 0; x < count; x++)
+                {
+                    int index = z * count + x;
+                    float left = heights[z * count + Mathf.Max(0, x - 1)];
+                    float right = heights[z * count + Mathf.Min(count - 1, x + 1)];
+                    float down = heights[Mathf.Max(0, z - 1) * count + x];
+                    float up = heights[Mathf.Min(count - 1, z + 1) * count + x];
+                    normals[index] = new Vector3(left - right, 2f * step, down - up).normalized;
+                }
+            }
+
+            int triangle = 0;
+            for (int z = 0; z < resolution; z++)
+            {
+                for (int x = 0; x < resolution; x++)
+                {
+                    int a = z * count + x;
+                    int b = (z + 1) * count + x;
+                    int c = (z + 1) * count + x + 1;
+                    int d = z * count + x + 1;
+
+                    triangles[triangle++] = a;
+                    triangles[triangle++] = b;
+                    triangles[triangle++] = c;
+                    triangles[triangle++] = a;
+                    triangles[triangle++] = c;
+                    triangles[triangle++] = d;
+                }
+            }
 
             return SaveMesh("Ground", vertices, normals, uvs, triangles);
         }
@@ -378,7 +485,7 @@ namespace Unbounded.Editor
         /// Everything sits outside the Barriers so the Race never drives
         /// through scenery.
         /// </summary>
-        private static void CreateEnvironment(TrackRoot track, KitPalette palette)
+        private static void CreateEnvironment(TrackRoot track, KitPalette palette, Materials materials)
         {
             var furniture = new GameObject("Circuit").transform;
             TrackShape shape = track.Shape;
@@ -472,7 +579,178 @@ namespace Unbounded.Editor
                     fence.rotation, 1f);
             }
 
+            AddSponsorBoards(track, furniture, palette);
+            AddTyreStacks(track, furniture, materials);
+            AddMarshalPosts(track, furniture, palette, materials);
+            AddBrakingBoards(track, furniture, materials);
+            AddCrowd(track, furniture, materials);
+
             ScatterNature(track, furniture, palette);
+        }
+
+        /// <summary>Sponsor boards down both sides, so the barriers read as a venue.</summary>
+        private static void AddSponsorBoards(TrackRoot track, Transform parent, KitPalette palette)
+        {
+            TrackShape shape = track.Shape;
+            float length = track.Path.Length;
+            int index = 0;
+
+            for (float distance = 90f; distance < length - 20f; distance += 145f)
+            {
+                int side = index % 2 == 0 ? 1 : -1;
+                Pose board = track.SamplePose(distance, side * (shape.BarrierOffset + 4.2f));
+                KitAssets.Spawn(KitAssets.Racing, "billboard", palette, parent, board.position,
+                    board.rotation * Quaternion.Euler(0f, side > 0 ? -90f : 90f, 0f), 0.95f);
+                index++;
+            }
+        }
+
+        /// <summary>Stacks of spare tyres at the corners, where a marshal would set them out.</summary>
+        private static void AddTyreStacks(TrackRoot track, Transform parent, Materials materials)
+        {
+            TrackShape shape = track.Shape;
+            float[] corners = { 200f, 465f, 740f, 992f };
+
+            for (int i = 0; i < corners.Length; i++)
+            {
+                int side = i % 2 == 0 ? -1 : 1;
+                Pose pose = track.SamplePose(corners[i], side * (shape.BarrierOffset + 1.5f));
+
+                for (int stack = 0; stack < 2; stack++)
+                {
+                    Vector3 basePosition = pose.position +
+                                           pose.rotation * Vector3.forward * (stack * 1.1f);
+                    for (int tyre = 0; tyre < 3; tyre++)
+                    {
+                        CreateCylinder(parent, "Tyre Stack", basePosition + Vector3.up * (0.12f + tyre * 0.23f),
+                            pose.rotation, 0.36f, 0.22f, materials.Tyre);
+                    }
+                }
+            }
+        }
+
+        /// <summary>A marshal hut and a checkered flag at each of the big corners.</summary>
+        private static void AddMarshalPosts(
+            TrackRoot track, Transform parent, KitPalette palette, Materials materials)
+        {
+            TrackShape shape = track.Shape;
+            float[] posts = { 205f, 470f, 745f, 998f };
+
+            for (int i = 0; i < posts.Length; i++)
+            {
+                int side = i % 2 == 0 ? 1 : -1;
+                Pose pose = track.SamplePose(posts[i], side * (shape.BarrierOffset + 5.2f));
+
+                CreateBox(parent, "Marshal Hut", pose.position + Vector3.up * 0.7f, pose.rotation,
+                    new Vector3(1.7f, 1.4f, 1.5f), materials.Trim);
+                CreateBox(parent, "Marshal Roof", pose.position + Vector3.up * 1.48f, pose.rotation,
+                    new Vector3(1.95f, 0.12f, 1.75f), materials.Kerb);
+
+                KitAssets.Spawn(KitAssets.Racing, "flagCheckers", palette, parent, pose.position,
+                    pose.rotation * Quaternion.Euler(0f, side > 0 ? 90f : -90f, 0f), 0.62f);
+            }
+        }
+
+        /// <summary>Yellow and black braking boards on the approach to each corner.</summary>
+        private static void AddBrakingBoards(TrackRoot track, Transform parent, Materials materials)
+        {
+            TrackShape shape = track.Shape;
+            float[] boards = { 145f, 410f, 685f, 940f };
+
+            for (int i = 0; i < boards.Length; i++)
+            {
+                int side = i % 2 == 0 ? 1 : -1;
+                Pose pose = track.SamplePose(boards[i], side * (shape.BarrierOffset + 1.7f));
+
+                CreateBox(parent, "Braking Post", pose.position + Vector3.up * 0.65f,
+                    pose.rotation, new Vector3(0.1f, 1.3f, 0.1f), materials.Trim);
+                CreateBox(parent, "Braking Board", pose.position + Vector3.up * 1.55f,
+                    pose.rotation, new Vector3(1.9f, 0.85f, 0.09f), materials.BrakeBoard);
+            }
+        }
+
+        /// <summary>
+        /// A home crowd in the opening-straight grandstands. The kit has no
+        /// spectator model, so each person is two small boxes: a coloured body
+        /// and a head. They are static-batched with the rest of the circuit, so
+        /// the cost is geometry, not draw calls.
+        /// </summary>
+        private static void AddCrowd(TrackRoot track, Transform parent, Materials materials)
+        {
+            var random = new System.Random(8123);
+
+            // The kit grandstand rises along its depth: its seating runs from
+            // lateral 13.5 m (low, at the track) to 19 m (high), then the back
+            // wall. The kit is spawned at 1.1x, so the probe's step heights are
+            // scaled with it. Each row sits on a tread, so the spectator has to
+            // climb with the step instead of standing inside the base.
+            float[] treads = { 2.7f, 3.75f, 5.05f, 5.7f, 6.95f };
+
+            for (int stand = 0; stand < 5; stand++)
+            {
+                float centre = 40f + stand * 12f;
+                for (int row = 0; row < treads.Length; row++)
+                {
+                    for (int seat = 0; seat < 10; seat++)
+                    {
+                        float distance = centre - 5.1f + seat * 1.12f;
+                        float lateral = 14.05f + row * 1.1f;
+                        Pose pose = track.SamplePose(distance, lateral);
+                        // The body box is centred on its transform, so lift it
+                        // by half its height to stand the spectator on the step.
+                        Vector3 torso = pose.position + Vector3.up * (treads[row] + 0.31f);
+                        Quaternion facing = pose.rotation * Quaternion.Euler(
+                            0f, -90f + ((float)random.NextDouble() - 0.5f) * 50f, 0f);
+
+                        CreateBox(parent, "Spectator", torso, facing,
+                            new Vector3(0.34f, 0.62f, 0.3f),
+                            materials.CrowdShirts[random.Next(materials.CrowdShirts.Length)]);
+                        CreateBox(parent, "Spectator Head", torso + Vector3.up * 0.43f,
+                            facing, new Vector3(0.23f, 0.23f, 0.23f), materials.CrowdSkin);
+                    }
+                }
+            }
+        }
+
+        private static GameObject CreateBox(
+            Transform parent, string name, Vector3 position, Quaternion rotation,
+            Vector3 scale, Material material)
+        {
+            GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            box.name = name;
+            Object.DestroyImmediate(box.GetComponent<Collider>());
+            PlacePrimitive(box, parent, position, rotation, scale, material);
+            return box;
+        }
+
+        private static GameObject CreateCylinder(
+            Transform parent, string name, Vector3 position, Quaternion rotation,
+            float radius, float height, Material material)
+        {
+            GameObject cylinder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cylinder.name = name;
+            Object.DestroyImmediate(cylinder.GetComponent<Collider>());
+            PlacePrimitive(cylinder, parent, position, rotation,
+                new Vector3(radius * 2f, height * 0.5f, radius * 2f), material);
+            return cylinder;
+        }
+
+        private static void PlacePrimitive(
+            GameObject instance, Transform parent, Vector3 position, Quaternion rotation,
+            Vector3 scale, Material material)
+        {
+            instance.transform.SetParent(parent, true);
+            instance.transform.position = position;
+            instance.transform.rotation = rotation;
+            instance.transform.localScale = scale;
+
+            var renderer = instance.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.On;
+            renderer.receiveShadows = true;
+
+            GameObjectUtility.SetStaticEditorFlags(instance,
+                StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccludeeStatic);
         }
 
         /// <summary>
@@ -491,7 +769,7 @@ namespace Unbounded.Editor
 
             int planted = 0;
             int attempts = 0;
-            while (planted < 190 && attempts < 4000)
+            while (planted < 340 && attempts < 7000)
             {
                 attempts++;
                 float distance = (float)random.NextDouble() * length;
@@ -509,12 +787,12 @@ namespace Unbounded.Editor
                 Quaternion rotation = Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f);
                 string tree = trees[random.Next(trees.Length)];
                 KitAssets.Spawn(KitAssets.Nature, tree, palette, parent,
-                    new Vector3(pose.position.x, 0f, pose.position.z), rotation, scale);
+                    GroundedPoint(track, pose.position.x, pose.position.z, 0.25f), rotation, scale);
                 planted++;
             }
 
             // A fuller belt far out, so the horizon reads as forest under the fog.
-            for (int i = 0; i < 80; i++)
+            for (int i = 0; i < 150; i++)
             {
                 float angle = (float)random.NextDouble() * Mathf.PI * 2f;
                 float radius = 230f + (float)random.NextDouble() * 90f;
@@ -529,11 +807,12 @@ namespace Unbounded.Editor
                 }
 
                 float scale = 8f + (float)random.NextDouble() * 5f;
-                KitAssets.Spawn(KitAssets.Nature, trees[random.Next(trees.Length)], palette, parent, point,
+                KitAssets.Spawn(KitAssets.Nature, trees[random.Next(trees.Length)], palette, parent,
+                    GroundedPoint(track, point.x, point.z, 0.4f),
                     Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), scale);
             }
 
-            for (int i = 0; i < 60; i++)
+            for (int i = 0; i < 95; i++)
             {
                 float distance = (float)random.NextDouble() * length;
                 int side = random.Next(2) == 0 ? -1 : 1;
@@ -546,11 +825,11 @@ namespace Unbounded.Editor
                 Pose pose = track.SamplePose(distance, lateral);
                 float scale = 3f + (float)random.NextDouble() * 5f;
                 KitAssets.Spawn(KitAssets.Nature, rocks[random.Next(rocks.Length)], palette, parent,
-                    new Vector3(pose.position.x, 0f, pose.position.z),
+                    GroundedPoint(track, pose.position.x, pose.position.z, 0.45f),
                     Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), scale);
             }
 
-            for (int i = 0; i < 50; i++)
+            for (int i = 0; i < 80; i++)
             {
                 float distance = (float)random.NextDouble() * length;
                 int side = random.Next(2) == 0 ? -1 : 1;
@@ -563,9 +842,15 @@ namespace Unbounded.Editor
                 Pose pose = track.SamplePose(distance, lateral);
                 KitAssets.Spawn(KitAssets.Nature,
                     random.Next(2) == 0 ? "plant_bushLarge" : "plant_bushDetailed", palette, parent,
-                    new Vector3(pose.position.x, 0f, pose.position.z),
+                    GroundedPoint(track, pose.position.x, pose.position.z, 0.2f),
                     Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), 3.5f);
             }
+        }
+
+        private static Vector3 GroundedPoint(TrackRoot track, float x, float z, float sink)
+        {
+            float y = TerrainHeight(new Vector3(x, 0f, z), track) - sink;
+            return new Vector3(x, y, z);
         }
 
         private static GameObject CreatePlayerCar(
@@ -586,6 +871,7 @@ namespace Unbounded.Editor
             car.tag = "Player";
             AddNitroEffect(car, materials.Nitro, isPlayer: true);
             AddCarAudio(car, isPlayer: true);
+            AddDriftEffects(car, materials);
 
             var lapProgress = car.AddComponent<LapProgressTracker>();
             lapProgress.Configure(track, car.GetComponent<Rigidbody>());
@@ -915,6 +1201,62 @@ namespace Unbounded.Editor
         /// filter that closes as they get further from the listener, so five
         /// engines around the Track stay a field rather than a wall of noise.
         /// </summary>
+        /// <summary>
+        /// The drift's visual feedback: a particle system at the rear axle and
+        /// two world-space trails under the rear tyres. Both are switched on by
+        /// the car's own slip and lock state, so the smoke cannot claim a drift
+        /// the handling model is not doing.
+        /// </summary>
+        private static void AddDriftEffects(GameObject car, Materials materials)
+        {
+            var smokeObject = new GameObject("Drift Smoke");
+            smokeObject.transform.SetParent(car.transform, false);
+            smokeObject.transform.localPosition = new Vector3(0f, 0.12f, -1.35f);
+
+            var smoke = smokeObject.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = smoke.main;
+            main.playOnAwake = false;
+            smoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var smokeRenderer = smokeObject.GetComponent<ParticleSystemRenderer>();
+            smokeRenderer.sharedMaterial = materials.Smoke;
+            smokeRenderer.renderMode = ParticleSystemRenderMode.Billboard;
+            smokeRenderer.sortMode = ParticleSystemSortMode.Distance;
+            smokeRenderer.maxParticleSize = 2f;
+
+            TrailRenderer left = CreateSkidMark(car.transform, "Skid L",
+                new Vector3(-0.82f, 0.04f, -1.35f), materials.Skid);
+            TrailRenderer right = CreateSkidMark(car.transform, "Skid R",
+                new Vector3(0.82f, 0.04f, -1.35f), materials.Skid);
+
+            var effects = car.AddComponent<DriftEffects>();
+            effects.Configure(car.GetComponent<CarController>(), smoke, left, right);
+            EditorUtility.SetDirty(effects);
+        }
+
+        private static TrailRenderer CreateSkidMark(
+            Transform parent,
+            string name,
+            Vector3 localPosition,
+            Material material)
+        {
+            var markObject = new GameObject(name);
+            markObject.transform.SetParent(parent, false);
+            markObject.transform.localPosition = localPosition;
+
+            var mark = markObject.AddComponent<TrailRenderer>();
+            mark.sharedMaterial = material;
+            mark.textureMode = LineTextureMode.Stretch;
+            // Lay the ribbon flat on the Road: the car's local Y is up, so
+            // TransformZ keeps the width across the car and the strip on the
+            // ground instead of turning it to face the camera.
+            mark.alignment = LineAlignment.TransformZ;
+            mark.numCapVertices = 2;
+            mark.shadowCastingMode = ShadowCastingMode.Off;
+            mark.receiveShadows = false;
+            return mark;
+        }
+
         private static void AddCarAudio(GameObject car, bool isPlayer)
         {
             AudioSource engine = CreateCarAudioSource(
@@ -1054,6 +1396,13 @@ namespace Unbounded.Editor
             var feedback = cameraObjectRoot.AddComponent<ChaseCameraFeedbackRig>();
             feedback.Configure(car);
             EditorUtility.SetDirty(feedback);
+
+            // The car reports its own collisions to the same rig, so a barrier
+            // hit shakes the lens without the Vehicle assembly knowing about
+            // Cinemachine.
+            var impact = car.gameObject.AddComponent<CarImpactFeedback>();
+            impact.Configure(feedback);
+            EditorUtility.SetDirty(impact);
         }
 
         private static RaceHud CreateHud(LapProgressTracker lapProgress, CarController car)
@@ -1111,8 +1460,42 @@ namespace Unbounded.Editor
             bestLap.text = "BEST --:--.--";
             bestLap.color = new Color(1f, 0.93f, 0.55f);
 
+            Text speedValue = CreateText(hudObject.transform, "Speed Value", font, 78, TextAnchor.LowerRight);
+            RectTransform speedValueRect = speedValue.rectTransform;
+            speedValueRect.anchorMin = new Vector2(1f, 0f);
+            speedValueRect.anchorMax = new Vector2(1f, 0f);
+            speedValueRect.pivot = new Vector2(1f, 0f);
+            speedValueRect.anchoredPosition = new Vector2(-36f, 26f);
+            speedValueRect.sizeDelta = new Vector2(360f, 92f);
+            speedValue.text = "0";
+            speedValue.fontStyle = FontStyle.Bold;
+            speedValue.color = new Color(0.96f, 0.97f, 1f);
+
+            Text speedUnit = CreateText(hudObject.transform, "Speed Unit", font, 24, TextAnchor.LowerRight);
+            RectTransform speedUnitRect = speedUnit.rectTransform;
+            speedUnitRect.anchorMin = new Vector2(1f, 0f);
+            speedUnitRect.anchorMax = new Vector2(1f, 0f);
+            speedUnitRect.pivot = new Vector2(1f, 0f);
+            speedUnitRect.anchoredPosition = new Vector2(-38f, 4f);
+            speedUnitRect.sizeDelta = new Vector2(360f, 28f);
+            speedUnit.text = "KM/H";
+            speedUnit.color = new Color(0.72f, 0.78f, 0.84f);
+
             CreateNitroMeter(hudObject.transform, font, out RectTransform nitroFill,
                 out Image nitroFillImage, out Text nitroLabel);
+
+            Image[] startLights = CreateStartLights(hudObject.transform);
+
+            Text hint = CreateText(hudObject.transform, "Control Hint", font, 28, TextAnchor.MiddleCenter);
+            RectTransform hintRect = hint.rectTransform;
+            hintRect.anchorMin = new Vector2(0.5f, 0f);
+            hintRect.anchorMax = new Vector2(0.5f, 0f);
+            hintRect.pivot = new Vector2(0.5f, 0f);
+            hintRect.anchoredPosition = new Vector2(0f, 106f);
+            hintRect.sizeDelta = new Vector2(1000f, 42f);
+            hint.text = "SPACE / B  HANDBRAKE    |    R / Y  RESET";
+            hint.color = new Color(0.92f, 0.95f, 1f, 0.9f);
+            hint.gameObject.SetActive(false);
 
             Text wrongWay = CreateText(hudObject.transform, "Wrong Way", font, 44, TextAnchor.MiddleCenter);
             RectTransform wrongWayRect = wrongWay.rectTransform;
@@ -1131,8 +1514,8 @@ namespace Unbounded.Editor
             countdownRect.anchorMin = new Vector2(0.5f, 0.5f);
             countdownRect.anchorMax = new Vector2(0.5f, 0.5f);
             countdownRect.pivot = new Vector2(0.5f, 0.5f);
-            countdownRect.anchoredPosition = new Vector2(0f, 130f);
-            countdownRect.sizeDelta = new Vector2(720f, 260f);
+            countdownRect.anchoredPosition = new Vector2(0f, 20f);
+            countdownRect.sizeDelta = new Vector2(720f, 240f);
             countdown.text = "3";
             countdown.fontStyle = FontStyle.Bold;
             countdown.color = new Color(1f, 0.93f, 0.55f);
@@ -1140,22 +1523,30 @@ namespace Unbounded.Editor
 
             GameObject finishScreen = CreatePanel(hudObject.transform, "Finish Screen", font,
                 "RACE COMPLETE", 86, out Text finishSummary);
-            finishSummary.text = "TIME   0:00.00\n\nPRESS R / Y TO RESTART";
+            finishSummary.text = "TIME   0:00.00\n\nPRESS R / Y TO RESTART    Q / SELECT TO QUIT";
+            // The finish card carries the total, every Lap, the standings, and
+            // the restart prompt, so it runs longer than the pause card.
+            finishSummary.fontSize = 28;
+            finishSummary.lineSpacing = 0.92f;
 
             GameObject pauseScreen = CreatePanel(hudObject.transform, "Pause Screen", font,
                 "PAUSED", 86, out Text pauseSummary);
             pauseSummary.text =
                 "  MASTER VOLUME   [########--]   80%\n" +
-                "> STEERING        [#####-----]   1.00x\n\n" +
+                "> STEERING        [#####-----]   1.00x\n" +
+                "  RESTART RACE\n\n" +
                 "BEST LAP   --:--.--\n\n" +
                 "UP / DOWN SELECT    LEFT / RIGHT ADJUST\n" +
-                "BACKSPACE / X CLEAR BEST LAP\n" +
+                "R / Y RESTART RACE    BACKSPACE / X CLEAR BEST LAP\n" +
                 "ESC / START RESUME    Q / SELECT QUIT";
 
             var hud = hudObject.AddComponent<RaceHud>();
             hud.Configure(lap, position, wrongWay);
             hud.ConfigureRace(countdown, timer, finishScreen, finishSummary, pauseScreen, pauseSummary);
             hud.ConfigureNitro(nitroFill, nitroFillImage, nitroLabel, car);
+            hud.ConfigureSpeed(speedValue, speedUnit, car);
+            hud.ConfigureStartLights(startLights);
+            hud.ConfigureHint(hint);
             hud.ConfigureBestLap(bestLap);
             hud.Bind(lapProgress);
             return hud;
@@ -1173,13 +1564,13 @@ namespace Unbounded.Editor
             out Image fillImage,
             out Text label)
         {
-            label = CreateText(parent, "Nitro Label", font, 26, TextAnchor.LowerLeft);
+            label = CreateText(parent, "Nitro Label", font, 30, TextAnchor.LowerLeft);
             RectTransform labelRect = label.rectTransform;
             labelRect.anchorMin = Vector2.zero;
             labelRect.anchorMax = Vector2.zero;
             labelRect.pivot = Vector2.zero;
-            labelRect.anchoredPosition = new Vector2(36f, 56f);
-            labelRect.sizeDelta = new Vector2(340f, 34f);
+            labelRect.anchoredPosition = new Vector2(36f, 64f);
+            labelRect.sizeDelta = new Vector2(440f, 38f);
             label.text = "NITRO";
             label.color = new Color(0.28f, 0.82f, 1f);
 
@@ -1190,7 +1581,7 @@ namespace Unbounded.Editor
             barRect.anchorMax = Vector2.zero;
             barRect.pivot = Vector2.zero;
             barRect.anchoredPosition = new Vector2(36f, 24f);
-            barRect.sizeDelta = new Vector2(340f, 26f);
+            barRect.sizeDelta = new Vector2(440f, 34f);
 
             var background = bar.AddComponent<Image>();
             background.color = new Color(0.02f, 0.03f, 0.05f, 0.8f);
@@ -1207,6 +1598,45 @@ namespace Unbounded.Editor
             fillImage = fillObject.AddComponent<Image>();
             fillImage.color = new Color(0.28f, 0.82f, 1f);
             fillImage.raycastTarget = false;
+        }
+
+        /// <summary>
+        /// Five start lights in a row above the road. They are plain Images, so
+        /// the generated HUD needs no sprites: the Race flow fills them red
+        /// during the Countdown and turns them green for the release.
+        /// </summary>
+        private static Image[] CreateStartLights(Transform parent)
+        {
+            var row = new GameObject("Start Lights", typeof(RectTransform));
+            row.transform.SetParent(parent, false);
+            var rowRect = row.GetComponent<RectTransform>();
+            rowRect.anchorMin = new Vector2(0.5f, 0.5f);
+            rowRect.anchorMax = new Vector2(0.5f, 0.5f);
+            rowRect.pivot = new Vector2(0.5f, 0.5f);
+            rowRect.anchoredPosition = new Vector2(0f, 170f);
+            rowRect.sizeDelta = new Vector2(412f, 64f);
+
+            var lights = new Image[5];
+            for (int i = 0; i < lights.Length; i++)
+            {
+                var lightObject = new GameObject("Light " + (i + 1), typeof(RectTransform));
+                lightObject.transform.SetParent(row.transform, false);
+
+                var rect = lightObject.GetComponent<RectTransform>();
+                rect.anchorMin = new Vector2(0.5f, 0.5f);
+                rect.anchorMax = new Vector2(0.5f, 0.5f);
+                rect.pivot = new Vector2(0.5f, 0.5f);
+                rect.anchoredPosition = new Vector2(-164f + i * 82f, 0f);
+                rect.sizeDelta = new Vector2(60f, 60f);
+
+                var image = lightObject.AddComponent<Image>();
+                image.color = new Color(0.07f, 0.07f, 0.08f, 0.72f);
+                image.raycastTarget = false;
+                lights[i] = image;
+                lightObject.SetActive(false);
+            }
+
+            return lights;
         }
 
         /// <summary>

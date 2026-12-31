@@ -22,7 +22,13 @@ namespace Unbounded.App
         [SerializeField] private float _gridDistance;
         [SerializeField] private float _gridLateral;
 
+        /// <summary>Cars further than this cannot matter within the driver's reaction time.</summary>
+        private const float NearbyRange = 130f;
+
+        private readonly FinishStop _finishStop = new FinishStop();
         private RacingLineFollower _driver;
+        private Rigidbody[] _otherCars;
+        private NearbyCar[] _nearbyCars;
         private LapCounter _lapCounter;
         private float _progress;
         private float _lastTrackDistance;
@@ -30,6 +36,9 @@ namespace Unbounded.App
 
         /// <summary>Whether driving input reaches the car; off during the Countdown and after the finish.</summary>
         public bool ControlsEnabled { get; set; }
+
+        /// <summary>Whether the car is brought to rest on the Road while the controls are off.</summary>
+        public bool Stopping { get; set; }
 
         /// <summary>The car this driver feeds.</summary>
         public CarController Car => _car;
@@ -40,8 +49,20 @@ namespace Unbounded.App
         /// <summary>Validated Laps completed this Race.</summary>
         public int LapsCompleted => _lapCounter?.Lap ?? 0;
 
+        /// <summary>
+        /// When the last validated Lap ended, on the physics clock and
+        /// interpolated within the step that crossed the line.
+        /// </summary>
+        public double LapCompletedAt { get; private set; }
+
         /// <summary>Checkpoints taken in order on the current Lap.</summary>
         public int CheckpointsPassed => _lapCounter?.CheckpointsPassed ?? 0;
+
+        /// <summary>Checkpoints that count towards the car's place, also behind the line.</summary>
+        public int StandingCheckpoints => _lapCounter?.StandingCheckpoints ?? 0;
+
+        /// <summary>Times the car has backed over the line and not yet returned.</summary>
+        public int LapsBehindLine => _lapCounter?.LapsBehindLine ?? 0;
 
         /// <summary>Metres along the current Lap at the last physics step.</summary>
         public float TrackDistance => _lastTrackDistance;
@@ -94,6 +115,7 @@ namespace Unbounded.App
 
             _car?.ResetNitro();
             _driver?.Reset();
+            _finishStop.Reset();
             ResetProgress();
         }
 
@@ -134,9 +156,13 @@ namespace Unbounded.App
 
             if (!ControlsEnabled)
             {
-                _car.SetInput(default);
+                _car.SetInput(Stopping
+                    ? _finishStop.Step(_track, _car, _body, Time.fixedDeltaTime)
+                    : default);
                 return;
             }
+
+            _finishStop.Reset();
 
             TrackProjection projection = _track.Project(_body.position);
             TrackProgress(projection.Distance);
@@ -146,8 +172,13 @@ namespace Unbounded.App
                 _lapCounter = new LapCounter(_track.Checkpoints);
             }
 
-            _lapCounter?.Advance(projection.Distance);
+            LapUpdate lap = _lapCounter?.Advance(projection.Distance) ?? LapUpdate.None;
+            if (lap.LapCompleted)
+            {
+                LapCompletedAt = Time.fixedTimeAsDouble - (1f - lap.LineFraction) * Time.fixedDeltaTime;
+            }
 
+            int nearbyCars = ReadNearbyCars();
             Vector3 localVelocity = transform.InverseTransformDirection(_body.linearVelocity);
             AiControls controls = _driver.Step(
                 new AiSituation
@@ -155,10 +186,12 @@ namespace Unbounded.App
                     Position = _body.position,
                     Forward = _body.rotation * Vector3.forward,
                     ForwardSpeed = localVelocity.z,
-                    SlipAngleDegrees = _car.SlipAngleDegrees,
+                    CorneringGripUse = _car.CorneringGripUse,
                     PlayerProgressAhead = _player != null ? _player.Progress - _progress : 0f,
                     NitroCharge = _car.NitroCharge,
-                    NitroLockedOut = _car.IsNitroLockedOut
+                    NitroLockedOut = _car.IsNitroLockedOut,
+                    NearbyCars = _nearbyCars,
+                    NearbyCarCount = nearbyCars
                 },
                 _track.RacingLine,
                 Time.fixedDeltaTime);
@@ -171,6 +204,49 @@ namespace Unbounded.App
                 Nitro = controls.Nitro,
                 Handbrake = controls.Handbrake
             });
+        }
+
+        /// <summary>
+        /// Fills the reused buffer with the cars around this one. The cars are
+        /// found once, because none joins a Race after it starts.
+        /// </summary>
+        private int ReadNearbyCars()
+        {
+            if (_otherCars == null)
+            {
+                CarController[] cars = FindObjectsByType<CarController>();
+                _otherCars = new Rigidbody[cars.Length];
+                _nearbyCars = new NearbyCar[cars.Length];
+                for (int i = 0; i < cars.Length; i++)
+                {
+                    _otherCars[i] = cars[i] == _car ? null : cars[i].GetComponent<Rigidbody>();
+                }
+            }
+
+            int count = 0;
+            Vector3 position = _body.position;
+            for (int i = 0; i < _otherCars.Length; i++)
+            {
+                Rigidbody other = _otherCars[i];
+                if (other == null)
+                {
+                    continue;
+                }
+
+                Vector3 otherPosition = other.position;
+                if ((otherPosition - position).sqrMagnitude > NearbyRange * NearbyRange)
+                {
+                    continue;
+                }
+
+                _nearbyCars[count++] = new NearbyCar
+                {
+                    Position = otherPosition,
+                    Velocity = other.linearVelocity
+                };
+            }
+
+            return count;
         }
 
         /// <summary>Accumulates arc length along the Track, unwrapping at the seam.</summary>
@@ -218,6 +294,10 @@ namespace Unbounded.App
             float length = _track.Path.Length;
             _lastTrackDistance = _track.Path.WrapDistance(_gridDistance);
             _progress = _lastTrackDistance > length * 0.5f ? _lastTrackDistance - length : _lastTrackDistance;
+
+            // The Grid slot is the first sample, so a car shoved off it before
+            // it has driven a step is still seen crossing the line.
+            _lapCounter?.Advance(_lastTrackDistance);
         }
     }
 }

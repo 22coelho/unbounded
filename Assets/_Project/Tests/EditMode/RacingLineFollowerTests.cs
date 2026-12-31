@@ -48,6 +48,12 @@ namespace Unbounded.Tests.EditMode
 
             public Vector3 SampleDirection(float distance) => Vector3.forward;
 
+            public void SampleRoad(float distance, out float left, out float right)
+            {
+                left = 6.5f;
+                right = 6.5f;
+            }
+
             public float Project(Vector3 position) => position.z;
         }
 
@@ -69,6 +75,12 @@ namespace Unbounded.Tests.EditMode
 
             public Vector3 SampleDirection(float distance) =>
                 distance <= BendAt ? Vector3.forward : AfterBend;
+
+            public void SampleRoad(float distance, out float left, out float right)
+            {
+                left = 6.5f;
+                right = 6.5f;
+            }
 
             public float Project(Vector3 position)
             {
@@ -99,7 +111,7 @@ namespace Unbounded.Tests.EditMode
                     Position = position,
                     Forward = rotation * Vector3.forward,
                     ForwardSpeed = motion.ForwardSpeed,
-                    SlipAngleDegrees = model.SlipAngleDegrees
+                    CorneringGripUse = model.CorneringGripUse
                 },
                 line,
                 Step);
@@ -185,6 +197,82 @@ namespace Unbounded.Tests.EditMode
             Assert.That(straight.Throttle, Is.GreaterThan(0.3f),
                 "The car should be on the throttle down a straight.");
             Assert.That(straight.Brake, Is.Zero);
+        }
+
+        [Test]
+        public void TheOpponentBrakesByTheDistanceToTheCornerAndNotOnSight()
+        {
+            var line = new KinkedLine();
+
+            // The kink is at 100 metres. At 35 m/s the brakes need about half of
+            // the road left here, so slowing already would only waste time.
+            AiControls early = new RacingLineFollower(AiConfig.Default)
+                .Step(At(line, 10f, 35f), line, Step);
+            Assert.That(early.Brake, Is.Zero, "The corner is still too far away to brake for.");
+            Assert.That(early.Throttle, Is.GreaterThan(0.3f),
+                "The car should keep accelerating until its braking point.");
+
+            AiControls late = new RacingLineFollower(AiConfig.Default)
+                .Step(At(line, 60f, 35f), line, Step);
+            Assert.That(late.Brake, Is.GreaterThan(0.2f),
+                "Past its braking point the car should be on the brakes.");
+        }
+
+        [Test]
+        public void TheOpponentBrakesOnlyWithTheGripTurningLeaves()
+        {
+            var line = new KinkedLine();
+            AiSituation situation = At(line, 60f, 45f);
+
+            situation.CorneringGripUse = 0.6f;
+            AiControls leaning = new RacingLineFollower(AiConfig.Default).Step(situation, line, Step);
+            Assert.That(leaning.Brake, Is.InRange(0.2f, 0.6f),
+                "Tyres that are partly turning can still brake, but not with everything.");
+
+            situation.CorneringGripUse = 1f;
+            AiControls full = new RacingLineFollower(AiConfig.Default).Step(situation, line, Step);
+            Assert.That(full.Brake, Is.Zero, "With the whole budget spent on turning, any brake would lock.");
+        }
+
+        [Test]
+        public void TheOpponentStraightensToBrakeWhenItArrivesTooFast()
+        {
+            var line = new KinkedLine();
+            var follower = new RacingLineFollower(AiConfig.Default);
+            AiSituation situation = At(line, 60f, 45f, lateral: 6f);
+
+            // On its line and off the brakes, the car winds on lock first.
+            AiSituation slow = situation;
+            slow.ForwardSpeed = 10f;
+            float before = Mathf.Abs(follower.Step(slow, line, Step).Steer);
+
+            situation.CorneringGripUse = 2f;
+            float after = Mathf.Abs(follower.Step(situation, line, Step).Steer);
+            Assert.That(before, Is.GreaterThan(0.1f));
+            Assert.That(after, Is.LessThan(before * 0.5f),
+                "Holding full lock on saturated tyres leaves nothing to brake with.");
+        }
+
+        [Test]
+        public void CatchUpHelpsEveryOpponentInTheFieldAndStaysBounded()
+        {
+            // The five paces MainSceneBuilder gives the field.
+            for (int slot = 0; slot < 5; slot++)
+            {
+                AiConfig config = AiConfig.Default;
+                config.Pace = 0.93f + slot * 0.015f;
+                var follower = new RacingLineFollower(config);
+
+                Assert.That(follower.EffectivePace(400f), Is.GreaterThan(config.Pace + 0.02f),
+                    $"Catch-up gave the {config.Pace:0.000} opponent almost nothing.");
+                Assert.That(follower.EffectivePace(100000f),
+                    Is.LessThanOrEqualTo(RacingLineFollower.CatchUpCeiling),
+                    "Catch-up must stay bounded however far ahead the player is.");
+                Assert.That(follower.EffectivePace(config.CatchUpGap), Is.EqualTo(config.Pace),
+                    "Catch-up must wait until the player is far ahead.");
+                Assert.That(follower.EffectivePace(-400f), Is.EqualTo(config.Pace),
+                    "An opponent that leads must never be slowed.");
+            }
         }
 
         [Test]

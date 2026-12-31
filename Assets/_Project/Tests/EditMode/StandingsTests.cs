@@ -125,6 +125,53 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
+        public void FinishedCarsAreOrderedByTheirFinishAheadOfTheRest()
+        {
+            var field = new[]
+            {
+                new RacerProgress(3, 0, 40f, 92.5),
+                Racer(2, 4, 990f),
+                new RacerProgress(3, 0, 5f, 90.0),
+                new RacerProgress(3, 3, 700f, 91.0),
+                Racer(3, 4, 990f)
+            };
+
+            Assert.That(Standings.Order(field), Is.EqualTo(new[] { 2, 3, 0, 4, 1 }),
+                "Where a car drives after its finish must not change its place.");
+            Assert.That(Standings.PositionOf(field, 0), Is.EqualTo(3));
+        }
+
+        [Test]
+        public void ACarBehindTheLineRanksByWhereItIsNotByTheLapItBanked()
+        {
+            var field = new[]
+            {
+                new RacerProgress(0, 4, 990f, null, 1),
+                Racer(0, 0, 2f),
+                new RacerProgress(1, 4, 950f, null, 1),
+                Racer(0, 4, 970f),
+                Racer(0, 3, 700f),
+                Racer(1, 0, 1f)
+            };
+
+            Assert.That(Standings.Order(field), Is.EqualTo(new[] { 5, 3, 2, 4, 1, 0 }),
+                "Backing over the line must cost the places on the road and nothing more.");
+        }
+
+        [Test]
+        public void ADeadHeatKeepsTheFieldOrder()
+        {
+            var field = new[]
+            {
+                new RacerProgress(3, 0, 5f, 90.0),
+                new RacerProgress(3, 2, 500f, 90.0)
+            };
+
+            Assert.That(Standings.Order(field), Is.EqualTo(new[] { 0, 1 }));
+            Assert.That(Standings.PositionOf(field, 1), Is.EqualTo(2));
+        }
+
+        [Test]
         public void ProgressRejectsNegativeCounts()
         {
             Assert.That(() => Racer(-1, 0, 0f),

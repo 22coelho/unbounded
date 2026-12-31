@@ -1,0 +1,507 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using Unbounded.AI;
+using Unbounded.App;
+using Unbounded.Core;
+using Unbounded.Race;
+using Unbounded.UI;
+using Unbounded.Vehicle;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+
+namespace Unbounded.Tests.PlayMode
+{
+    /// <summary>
+    /// Steps the Input System once per frame, before the game reads it, because
+    /// batch mode has no native input pump.
+    /// </summary>
+    [DefaultExecutionOrder(-1000)]
+    public sealed class TestInputPump : MonoBehaviour
+    {
+        public static readonly Queue<System.Action> Pending = new Queue<System.Action>();
+
+        private void Update()
+        {
+            while (Pending.Count > 0)
+            {
+                Pending.Dequeue()();
+            }
+
+            InputSystem.Update();
+        }
+    }
+
+    /// <summary>Presses real keys and sticks through the pause and finish screens.</summary>
+    public sealed class RaceMenuTests
+    {
+        private const string VolumeKey = "settings.masterVolume";
+        private const string SteeringKey = "settings.steeringSensitivity";
+        private const string BestLapKey = "race.bestLapTime";
+        private static readonly string[] SavedKeys = { VolumeKey, SteeringKey, BestLapKey };
+
+        private readonly Dictionary<string, float> _savedPrefs = new Dictionary<string, float>();
+        private InputSettings.BackgroundBehavior _background;
+        private InputSettings.EditorInputBehaviorInPlayMode _editorInput;
+        private Keyboard _keyboard;
+        private Gamepad _gamepad;
+        private RaceController _race;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _savedPrefs.Clear();
+            foreach (string key in SavedKeys)
+            {
+                if (PlayerPrefs.HasKey(key))
+                {
+                    _savedPrefs[key] = PlayerPrefs.GetFloat(key);
+                }
+            }
+
+            PlayerPrefs.SetFloat(VolumeKey, 0.5f);
+            PlayerPrefs.SetFloat(SteeringKey, 1f);
+            PlayerPrefs.SetFloat(BestLapKey, 30f);
+
+            _background = InputSystem.settings.backgroundBehavior;
+            _editorInput = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode =
+                InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+
+            TestInputPump.Pending.Clear();
+            _keyboard = InputSystem.AddDevice<Keyboard>();
+            _gamepad = InputSystem.AddDevice<Gamepad>();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (_race != null)
+            {
+                _race.SetPaused(false);
+            }
+
+            Time.timeScale = 1f;
+            TestInputPump.Pending.Clear();
+            InputSystem.RemoveDevice(_keyboard);
+            InputSystem.RemoveDevice(_gamepad);
+            InputSystem.settings.backgroundBehavior = _background;
+            InputSystem.settings.editorInputBehaviorInPlayMode = _editorInput;
+
+            foreach (string key in SavedKeys)
+            {
+                if (_savedPrefs.TryGetValue(key, out float value))
+                {
+                    PlayerPrefs.SetFloat(key, value);
+                }
+                else
+                {
+                    PlayerPrefs.DeleteKey(key);
+                }
+            }
+
+            PlayerPrefs.Save();
+        }
+
+        [UnityTest]
+        public IEnumerator PausingWithThrottleAndSteeringHeldKeepsTheRace()
+        {
+            yield return LoadRacing();
+            yield return Hold(Key.W, Key.D);
+            yield return Hold(Key.W, Key.D, Key.Escape);
+            yield return Hold(Key.W, Key.D);
+
+            // Longer than the hold repeat, so a held key cannot sneak in late.
+            yield return new WaitForSecondsRealtime(0.6f);
+            AssertPausedAndUntouched();
+        }
+
+        [UnityTest]
+        public IEnumerator PausingWithSteeringHeldKeepsTheSettings()
+        {
+            yield return LoadRacing();
+            yield return Hold(Key.D);
+            yield return Hold(Key.D, Key.Escape);
+            yield return Hold(Key.D);
+            yield return new WaitForSecondsRealtime(0.6f);
+            AssertPausedAndUntouched();
+        }
+
+        [UnityTest]
+        public IEnumerator PausingWithTheStickHeldKeepsTheRace()
+        {
+            yield return LoadRacing();
+            var held = new GamepadState { leftStick = new Vector2(0.7f, 0.7f) };
+            yield return Pad(held);
+            yield return Pad(held.WithButton(GamepadButton.Start));
+            yield return Pad(held);
+            yield return new WaitForSecondsRealtime(0.6f);
+            AssertPausedAndUntouched();
+
+            yield return Pad(new GamepadState());
+            yield return Pad(new GamepadState { leftStick = Vector2.right });
+            Assert.That(Volume, Is.EqualTo(0.55f).Within(0.001f), "A fresh stick push must adjust the volume.");
+        }
+
+        [UnityTest]
+        public IEnumerator PausingAgainOpensOnTheFirstRow()
+        {
+            yield return LoadRacing();
+            yield return Tap(Key.Escape);
+            yield return Tap(Key.UpArrow);
+            yield return Tap(Key.Escape);
+            Assert.That(_race.IsPaused, Is.False);
+
+            yield return Hold(Key.D);
+            yield return Hold(Key.D, Key.Escape);
+            yield return Hold(Key.D);
+            AssertPausedAndUntouched();
+
+            yield return Hold();
+            yield return Tap(Key.D);
+            Assert.That(_race.IsPaused, Is.True, "The menu must not reopen on the restart row.");
+            Assert.That(Volume, Is.EqualTo(0.55f).Within(0.001f), "The menu must reopen on the volume row.");
+        }
+
+        [UnityTest]
+        public IEnumerator ButtonsHeldOrPressedWhileTheMenuOpensDoNothing()
+        {
+            yield return LoadRacing();
+            yield return Hold(Key.R);
+            yield return Hold(Key.R, Key.Backspace, Key.Escape);
+            yield return Hold(Key.R, Key.Backspace);
+            AssertPausedAndUntouched();
+            Assert.That(PlayerPrefs.GetFloat(BestLapKey, 0f), Is.EqualTo(30f),
+                "Opening the menu must not clear the best Lap.");
+
+            yield return Hold(Key.R, Key.Backspace, Key.UpArrow);
+            Assert.That(_race.IsPaused, Is.True, "A held reset button must not restart the Race.");
+
+            yield return Hold();
+            yield return Tap(Key.R);
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown), "A fresh press must restart the Race.");
+        }
+
+        [UnityTest]
+        public IEnumerator ReleasingThenPressingUsesTheMenu()
+        {
+            yield return LoadRacing();
+            yield return Hold(Key.W, Key.D);
+            yield return Hold(Key.W, Key.D, Key.Escape);
+
+            // Each axis is released on its own: steering is free while the
+            // throttle is still held.
+            yield return Hold(Key.W);
+            yield return Hold(Key.W, Key.D);
+            Assert.That(Volume, Is.EqualTo(0.55f).Within(0.001f), "A fresh press must adjust the volume.");
+            yield return new WaitForSecondsRealtime(0.8f);
+            Assert.That(Volume, Is.GreaterThan(0.6f), "Holding a fresh press must repeat.");
+
+            yield return Hold();
+            yield return Tap(Key.S);
+            yield return Tap(Key.D);
+            Assert.That(PlayerPrefs.GetFloat(SteeringKey), Is.EqualTo(1.05f).Within(0.001f),
+                "Down must reach the steering row.");
+
+            yield return Tap(Key.S);
+            Assert.That(_race.IsPaused, Is.True);
+            yield return Tap(Key.D);
+            Assert.That(_race.IsPaused, Is.False);
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown),
+                "Pressing right on the restart row must restart the Race.");
+        }
+
+        [UnityTest]
+        public IEnumerator QuitLeavesFromTheFinishScreenOnly()
+        {
+            yield return LoadRacing(keepOpponents: true);
+            int quits = 0;
+            _race.ExitGame = () => quits++;
+
+            yield return Tap(Key.Q);
+            yield return Pad(new GamepadState().WithButton(GamepadButton.Select));
+            yield return Pad(new GamepadState());
+            Assert.That(quits, Is.Zero, "Quit must do nothing while racing.");
+
+            for (int lap = 0; lap < _race.Race.TotalLaps; lap++)
+            {
+                _race.Race.CompleteLap();
+            }
+
+            yield return Frames();
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Finished));
+
+            // A different value on disk shows that quitting writes the settings.
+            PlayerPrefs.SetFloat(VolumeKey, 0.9f);
+            yield return Tap(Key.Q);
+            Assert.That(quits, Is.EqualTo(1), "Q must quit from the finish screen, once.");
+            Assert.That(Volume, Is.EqualTo(0.5f).Within(0.001f), "Quitting must save the settings.");
+
+            yield return Pad(new GamepadState().WithButton(GamepadButton.Select));
+            Assert.That(quits, Is.EqualTo(2), "Select must quit from the finish screen.");
+
+            yield return Tap(Key.R);
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown), "R must still restart.");
+        }
+
+        [UnityTest]
+        public IEnumerator QuitStillLeavesFromThePauseMenu()
+        {
+            yield return LoadRacing();
+            int quits = 0;
+            _race.ExitGame = () => quits++;
+
+            yield return Tap(Key.Escape);
+            yield return Tap(Key.Q);
+            Assert.That(quits, Is.EqualTo(1));
+        }
+
+        [UnityTest]
+        public IEnumerator TheLongestFinishTextFitsItsPanel()
+        {
+            yield return LoadRacing();
+            RaceHud hud = Object.FindAnyObjectByType<RaceHud>();
+            Text summary = hud.transform.Find("Finish Screen/Summary").GetComponent<Text>();
+            var standings = new List<string> { "You" };
+            for (int i = 1; i <= RaceGrid.OpponentCount; i++)
+            {
+                standings.Add("Opponent " + i);
+            }
+
+            hud.ShowFinish(3599.99f, 1199.99f, true, new[] { 1200f, 1200f, 1199.99f }, true, standings);
+
+            Assert.That(summary.text, Does.Contain("NEW BEST LAP!"));
+            Assert.That(summary.text, Does.Contain("PRESS R / Y TO RESTART"));
+            Assert.That(summary.text, Does.Contain("Q / SELECT TO QUIT"), "The finish screen must show how to quit.");
+            Assert.That(summary.preferredHeight, Is.LessThanOrEqualTo(summary.rectTransform.rect.height));
+            Assert.That(summary.preferredWidth, Is.LessThanOrEqualTo(summary.rectTransform.rect.width));
+        }
+
+        [UnityTest]
+        public IEnumerator ResetRestartsFromEveryPauseRow([Values(0, 1, 2)] int row)
+        {
+            yield return LoadRacing();
+            yield return Tap(Key.Escape);
+            for (int i = 0; i < row; i++)
+            {
+                yield return Tap(Key.DownArrow);
+            }
+
+            AssertPausedAndUntouched();
+            yield return Tap(Key.R);
+            Assert.That(_race.IsPaused, Is.False);
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown), "R must restart from row " + row + ".");
+        }
+
+        [UnityTest]
+        public IEnumerator TheGamepadResetButtonRestartsFromTheFirstRow()
+        {
+            yield return LoadRacing();
+            var held = new GamepadState().WithButton(GamepadButton.Y);
+            yield return Pad(held);
+            yield return Pad(new GamepadState().WithButton(GamepadButton.Y).WithButton(GamepadButton.Start));
+            yield return Pad(held);
+            AssertPausedAndUntouched();
+
+            yield return Pad(new GamepadState());
+            yield return Pad(held);
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown), "A fresh Y press must restart.");
+        }
+
+        [UnityTest]
+        public IEnumerator EveryTimeOnScreenIsRoundedTheSameWay()
+        {
+            yield return LoadRacing();
+            RaceHud hud = Object.FindAnyObjectByType<RaceHud>();
+            Text timer = hud.transform.Find("Race Timer").GetComponent<Text>();
+            Text best = hud.transform.Find("Best Lap").GetComponent<Text>();
+            Text finish = hud.transform.Find("Finish Screen/Summary").GetComponent<Text>();
+            Text pause = hud.transform.Find("Pause Screen/Summary").GetComponent<Text>();
+
+            var cases = new (float seconds, string shown)[]
+            {
+                (59.994f, "0:59.99"), (59.996f, "0:59.99"), (60f, "1:00.00"),
+                (119.998f, "1:59.99"), (75.236f, "1:15.23")
+            };
+
+            foreach ((float seconds, string shown) in cases)
+            {
+                hud.SetRaceTime(seconds);
+                hud.SetBestLap(seconds, true);
+                hud.HideFinish();
+                hud.ShowFinish(seconds, seconds, true, new[] { seconds }, false, null);
+                hud.ShowPauseMenu(GameSettings.Default, 0, true, seconds);
+                hud.SetPaused(false);
+
+                Assert.That(timer.text, Does.EndWith(shown), "timer");
+                Assert.That(finish.text, Does.StartWith("TIME   " + shown + "\n"), "finish time");
+                Assert.That(finish.text, Does.Contain("BEST LAP   " + shown + "\n"), "finish best Lap");
+                Assert.That(finish.text, Does.Contain("LAP 1   " + shown + "   BEST\n"), "finish Lap");
+                Assert.That(best.text, Is.EqualTo("BEST " + shown), "best Lap");
+                Assert.That(pause.text, Does.Contain("BEST LAP   " + shown + "\n"), "pause best Lap");
+            }
+
+            // Two thousandths apart but shown a hundredth apart: only one is the best.
+            hud.HideFinish();
+            hud.ShowFinish(125f, 62.349f, true, new[] { 62.351f, 62.349f }, false, null);
+            Assert.That(finish.text, Does.Contain("LAP 1   1:02.35\n"));
+            Assert.That(finish.text, Does.Contain("LAP 2   1:02.34   BEST"));
+            hud.HideFinish();
+        }
+
+        [UnityTest]
+        public IEnumerator TheSteeringSettingReachesTheKeyboardOnly()
+        {
+            yield return LoadRacing(keepOpponents: true);
+            PlayerInputReader reader = Object.FindAnyObjectByType<PlayerInputReader>();
+            CarController car = reader.Car;
+
+            foreach (float setting in new[] { 0.5f, 1f, 2f })
+            {
+                reader.SteeringSensitivity = setting;
+                yield return Hold(Key.D);
+                Assert.That(car.CurrentInput.Steer, Is.EqualTo(1f), "A held key must be full lock.");
+                Assert.That(car.CurrentInput.SteeringRateScale, Is.EqualTo(setting));
+
+                yield return Hold();
+                Assert.That(car.CurrentInput.Steer, Is.Zero);
+                Assert.That(car.CurrentInput.SteeringRateScale, Is.EqualTo(setting),
+                    "A released key must centre at the same rate.");
+
+                yield return Pad(new GamepadState { leftStick = new Vector2(0.6f, 0f) });
+                Assert.That(car.CurrentInput.Steer, Is.InRange(0.2f, 0.9f));
+                Assert.That(car.CurrentInput.SteeringRateScale, Is.EqualTo(1f), "The stick keeps its rate.");
+                yield return Pad(new GamepadState());
+                Assert.That(car.CurrentInput.SteeringRateScale, Is.EqualTo(1f));
+
+                foreach (AiDriver driver in Object.FindObjectsByType<AiDriver>())
+                {
+                    Assert.That(driver.Car.CurrentInput.SteeringRateScale, Is.Zero, "The AI never sees the setting.");
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AutomatedRunsLeaveThePlayersSavesAlone(
+            [Values("-autopilot", "-captureClip")] string flag)
+        {
+            yield return LoadRacing();
+            bool background = Application.runInBackground;
+            string clip = Path.Combine(Application.temporaryCachePath, "automation-test");
+            AutomationMode run = AutomationMode.Begin(new[] { flag, "-capturePath", clip });
+            try
+            {
+                yield return Frames();
+
+                // A Lap that beats the stored 30 seconds, by the event the car raises.
+                RaiseLapCompleted();
+                Assert.That(_race.Race.LastLapTime, Is.GreaterThan(0f).And.LessThan(30f));
+                Assert.That(PlayerPrefs.GetFloat(BestLapKey), Is.EqualTo(30f),
+                    "An automated Lap must not replace the player's best Lap.");
+
+                // Different values on disk show any write of the run's own settings.
+                PlayerPrefs.SetFloat(VolumeKey, 0.9f);
+                PlayerPrefs.SetFloat(SteeringKey, 1.4f);
+                _race.SetPaused(true);
+                _race.SetPaused(false);
+                _race.SendMessage("OnApplicationQuit");
+                Assert.That(Volume, Is.EqualTo(0.9f), "An automated run must not save the volume.");
+                Assert.That(PlayerPrefs.GetFloat(SteeringKey), Is.EqualTo(1.4f),
+                    "An automated run must not save the steering.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(run.gameObject);
+                Application.runInBackground = background;
+                if (Directory.Exists(clip))
+                {
+                    Directory.Delete(clip, true);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator APlayersFasterLapIsSaved()
+        {
+            yield return LoadRacing();
+            yield return Frames();
+            RaiseLapCompleted();
+            Assert.That(PlayerPrefs.GetFloat(BestLapKey), Is.EqualTo(_race.Race.LastLapTime));
+        }
+
+        private void RaiseLapCompleted() => _race.SendMessage("OnLapCompleted");
+
+        private static float Volume => PlayerPrefs.GetFloat(VolumeKey);
+
+        private void AssertPausedAndUntouched()
+        {
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Racing), "Pausing must not restart the Race.");
+            Assert.That(_race.IsPaused, Is.True, "The pause menu must stay open.");
+            Assert.That(Volume, Is.EqualTo(0.5f).Within(0.001f), "Pausing must not change the volume.");
+            Assert.That(PlayerPrefs.GetFloat(SteeringKey), Is.EqualTo(1f).Within(0.001f),
+                "Pausing must not change the steering.");
+        }
+
+        private IEnumerator LoadRacing(bool keepOpponents = false)
+        {
+            Time.timeScale = 1f;
+            SceneManager.LoadScene("Main");
+            yield return null;
+            yield return null;
+
+            new GameObject("Test Input Pump").AddComponent<TestInputPump>();
+            _race = Object.FindAnyObjectByType<RaceController>();
+            Assert.That(_race, Is.Not.Null);
+
+            if (!keepOpponents)
+            {
+                foreach (AiDriver driver in Object.FindObjectsByType<AiDriver>())
+                {
+                    Object.Destroy(driver.gameObject);
+                }
+            }
+
+            float deadline = Time.unscaledTime + 8f;
+            while (_race.Race.Phase == RacePhase.Countdown && Time.unscaledTime < deadline)
+            {
+                yield return null;
+            }
+
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Racing));
+        }
+
+        /// <summary>Holds exactly these keys, releasing any others.</summary>
+        private IEnumerator Hold(params Key[] keys)
+        {
+            TestInputPump.Pending.Enqueue(
+                () => InputSystem.QueueStateEvent(_keyboard, new KeyboardState(keys)));
+            yield return Frames();
+        }
+
+        private IEnumerator Tap(Key key)
+        {
+            yield return Hold(key);
+            yield return Hold();
+        }
+
+        private IEnumerator Pad(GamepadState state)
+        {
+            TestInputPump.Pending.Enqueue(() => InputSystem.QueueStateEvent(_gamepad, state));
+            yield return Frames();
+        }
+
+        private static IEnumerator Frames()
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                yield return null;
+            }
+        }
+    }
+}

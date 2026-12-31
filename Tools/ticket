@@ -32,17 +32,6 @@ def read_ticket(path):
     return text, (status.group(1).strip() if status else "unknown")
 
 
-def git(*args):
-    try:
-        return subprocess.check_output(
-            ["git", "-C", str(ROOT), *args],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        ).strip()
-    except subprocess.CalledProcessError:
-        return ""
-
-
 def parse_ref(ref):
     """Return ("path", path) or ("ref", feature, target)."""
     ref = ref.strip()
@@ -100,6 +89,15 @@ def read_stamp():
     return data
 
 
+def verify_state():
+    """The verdict of ./verify.sh status, so both tools apply one rule."""
+    result = subprocess.run(
+        [str(ROOT / "verify.sh"), "status"], capture_output=True, text=True
+    )
+    match = re.search(r"^  state:\s*(.+)$", result.stdout, re.MULTILINE)
+    return match.group(1) if match else "unknown (./verify.sh status failed)"
+
+
 def report(path):
     text, status = read_ticket(path)
     checked = len(CHECKED_RE.findall(text))
@@ -110,25 +108,12 @@ def report(path):
     print(f"  checklist: {checked} done, {open_items} open")
 
     stamp = read_stamp()
-    head = git("rev-parse", "HEAD")
-    dirty = bool(git("status", "--porcelain", "--untracked-files=no"))
     if not stamp:
         print("  verify:    no stamp (run ./verify.sh)")
     else:
-        commit_ok = stamp.get("commit") == head
-        stamp_clean = stamp.get("tree") == "clean"
-        now_clean = not dirty
-        if commit_ok and stamp_clean and now_clean:
-            state = "valid for HEAD"
-        elif commit_ok and not stamp_clean and not now_clean:
-            state = "ran on a dirty tree; commit matches HEAD"
-        elif not commit_ok:
-            state = "STALE (commit differs from HEAD)"
-        else:
-            state = "STALE (tree changed since the run)"
         print(
             "  verify:    "
-            f"{state} -- commit {stamp.get('commit', '?')[:12]}, "
+            f"{verify_state()} -- commit {stamp.get('commit', '?')[:12]}, "
             f"editmode {stamp.get('editmode', 'not run')}, "
             f"playmode {stamp.get('playmode', 'not run')}"
         )
