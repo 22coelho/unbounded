@@ -67,6 +67,7 @@ new icon only needs to replace that file.
 `Assets/_Project/Scenes/Main.unity` from `MainSceneBuilder`, then runs the
 EditMode and PlayMode suites, shows the status, and exits 0 only if that status
 is valid. Results and logs land in `Logs/verify/`, which is ignored by git.
+These runs are silent: `Editor/SilentBatchRuns` mutes every batch-mode editor.
 
 ```sh
 ./verify.sh            # scene build + both suites + status
