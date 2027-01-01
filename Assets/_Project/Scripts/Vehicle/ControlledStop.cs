@@ -76,7 +76,7 @@ namespace Unbounded.Vehicle
             float frontSpent = config.FrontCorneringStiffness * (frontTravel - wheels) / config.FrontLateralGrip;
             float rearSpent = config.RearCorneringStiffness * rearTravel / config.RearLateralGrip;
 
-            float speed01 = Clamp(speed / config.MaxSpeed, 0f, 1f);
+            float speed01 = Clamp(speed / config.GripFadeSpeed, 0f, 1f);
             float grip = (1f + (config.HighSpeedGrip - 1f) * speed01) * surface.LateralGripMultiplier;
             float front = config.FrontLongitudinalGrip * Remaining(frontSpent) /
                           MathF.Max(1f, config.BrakeForce * config.BrakeBias);

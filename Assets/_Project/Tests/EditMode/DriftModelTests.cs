@@ -4,8 +4,13 @@ using Unbounded.Vehicle;
 
 namespace Unbounded.Tests.EditMode
 {
+    [TestFixtureSource(typeof(EveryCar))]
     public sealed class DriftModelTests
     {
+        private readonly HandlingConfig _handling;
+
+        public DriftModelTests(string car) => _handling = EveryCar.Handling(car);
+
         private const float Mass = 1200f;
         private const float Step = 1f / 50f;
 
@@ -16,8 +21,8 @@ namespace Unbounded.Tests.EditMode
             var steer = new HandlingInput { Steer = 0.52f };
             var handbrake = new HandlingInput { Steer = 0.52f, Handbrake = true };
 
-            var cornering = new ArcadeHandlingModel(HandlingConfig.Default);
-            var drifting = new ArcadeHandlingModel(HandlingConfig.Default);
+            var cornering = new ArcadeHandlingModel(_handling);
+            var drifting = new ArcadeHandlingModel(_handling);
 
             HandlingForces gripped = StepFrozen(cornering, motion, steer, 0.3f);
             HandlingForces locked = StepFrozen(drifting, motion, handbrake, 0.3f);
@@ -34,8 +39,8 @@ namespace Unbounded.Tests.EditMode
         public void HandbrakeBelowWalkingPaceIsIgnored()
         {
             var motion = new VehicleMotion { ForwardSpeed = 5f };
-            var held = new ArcadeHandlingModel(HandlingConfig.Default);
-            var free = new ArcadeHandlingModel(HandlingConfig.Default);
+            var held = new ArcadeHandlingModel(_handling);
+            var free = new ArcadeHandlingModel(_handling);
 
             HandlingForces withHandbrake = StepFrozen(held, motion, new HandlingInput { Handbrake = true }, 0.3f);
             HandlingForces without = StepFrozen(free, motion, default, 0.3f);
@@ -48,7 +53,7 @@ namespace Unbounded.Tests.EditMode
         [Test]
         public void ThrottleDoesNotLockTheRearInAStraightLine()
         {
-            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var model = new ArcadeHandlingModel(_handling);
             var motion = new VehicleMotion { ForwardSpeed = 20f, LateralSpeed = 0.5f };
 
             HandlingForces forces = StepFrozen(model, motion, new HandlingInput { Throttle = 1f }, 0.3f);
@@ -66,8 +71,8 @@ namespace Unbounded.Tests.EditMode
             var steer = new HandlingInput { Steer = 0.52f };
             var trailBrake = new HandlingInput { Steer = 0.52f, Brake = 1f };
 
-            var coasting = new ArcadeHandlingModel(HandlingConfig.Default);
-            var braking = new ArcadeHandlingModel(HandlingConfig.Default);
+            var coasting = new ArcadeHandlingModel(_handling);
+            var braking = new ArcadeHandlingModel(_handling);
 
             HandlingForces coast = StepFrozen(coasting, motion, steer, 0.3f);
             HandlingForces braked = StepFrozen(braking, motion, trailBrake, 0.3f);
@@ -84,9 +89,9 @@ namespace Unbounded.Tests.EditMode
         [Test]
         public void BrakeBiasSplitsTheBrakeForceBetweenTheAxles()
         {
-            HandlingConfig frontBiased = HandlingConfig.Default;
+            HandlingConfig frontBiased = _handling;
             frontBiased.BrakeBias = 1f;
-            HandlingConfig rearBiased = HandlingConfig.Default;
+            HandlingConfig rearBiased = _handling;
             rearBiased.BrakeBias = 0f;
 
             var motion = new VehicleMotion { ForwardSpeed = 30f };
@@ -106,7 +111,7 @@ namespace Unbounded.Tests.EditMode
         [Test]
         public void ATrailBrakeTapStartsADriftAndGripRecovers()
         {
-            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var model = new ArcadeHandlingModel(_handling);
             var motion = new VehicleMotion { ForwardSpeed = 28f };
             var cornering = new HandlingInput { Steer = 0.55f, Throttle = 0.55f };
             var tap = new HandlingInput { Steer = 0.55f, Brake = 1f };
@@ -134,10 +139,10 @@ namespace Unbounded.Tests.EditMode
             }
 
             Assert.That(locked, Is.True, "A tap while the rear is turning must lock it.");
-            Assert.That(peakSlip, Is.GreaterThan(HandlingConfig.Default.DriftSlipAngle),
+            Assert.That(peakSlip, Is.GreaterThan(_handling.DriftSlipAngle),
                 "The tap must start a drift, not merely slow the car.");
             Assert.That(MathF.Abs(model.SlipAngleDegrees),
-                Is.LessThan(HandlingConfig.Default.DriftSlipAngle),
+                Is.LessThan(_handling.DriftSlipAngle),
                 "Releasing the brake and easing off must let the rear grip again.");
             Assert.That(model.IsDrifting, Is.False);
         }
@@ -145,7 +150,7 @@ namespace Unbounded.Tests.EditMode
         [Test]
         public void BrakeToReverseKeepsItsThresholdAndCap()
         {
-            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var model = new ArcadeHandlingModel(_handling);
             var motion = new VehicleMotion { ForwardSpeed = 0.4f };
 
             for (int i = 0; i < 300; i++)
@@ -158,14 +163,14 @@ namespace Unbounded.Tests.EditMode
             Assert.That(motion.ForwardSpeed, Is.LessThan(-1f),
                 "Holding brake below BrakeToReverseSpeed must still reverse the car.");
             Assert.That(motion.ForwardSpeed,
-                Is.GreaterThanOrEqualTo(-HandlingConfig.Default.MaxReverseSpeed - 0.01f),
+                Is.GreaterThanOrEqualTo(-_handling.MaxReverseSpeed - 0.01f),
                 "Reverse must stay capped by MaxReverseSpeed.");
         }
 
         [Test]
         public void HardBrakeInAStraightLineDoesNotLockTheRear()
         {
-            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var model = new ArcadeHandlingModel(_handling);
             var motion = new VehicleMotion { ForwardSpeed = 60f };
 
             HandlingForces forces = StepFrozen(model, motion, new HandlingInput { Brake = 1f }, 0.4f);
@@ -178,7 +183,7 @@ namespace Unbounded.Tests.EditMode
         [Test]
         public void ALockedFrontUndersteersInsteadOfSpinning()
         {
-            HandlingConfig config = HandlingConfig.Default;
+            HandlingConfig config = _handling;
             config.BrakeBias = 0.75f;
 
             var model = new ArcadeHandlingModel(config);
@@ -198,7 +203,7 @@ namespace Unbounded.Tests.EditMode
         [Test]
         public void AHandbrakeDriftRecoversWhenTheHandbrakeIsReleased()
         {
-            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var model = new ArcadeHandlingModel(_handling);
             var motion = new VehicleMotion { ForwardSpeed = 30f };
             var drifting = new HandlingInput { Steer = 1f, Throttle = 0.6f, Handbrake = true };
             var recovering = new HandlingInput { Steer = 0.3f, Throttle = 0.3f };
@@ -221,10 +226,10 @@ namespace Unbounded.Tests.EditMode
                 peakSlip = MathF.Max(peakSlip, MathF.Abs(model.SlipAngleDegrees));
             }
 
-            Assert.That(peakSlip, Is.LessThan(HandlingConfig.Default.MaxSlipAngle + 20f),
+            Assert.That(peakSlip, Is.LessThan(_handling.MaxSlipAngle + 20f),
                 "The slip clamp must keep a held handbrake from spinning the car.");
             Assert.That(peakSpeed, Is.GreaterThan(10f));
-            Assert.That(MathF.Abs(model.SlipAngleDegrees), Is.LessThan(HandlingConfig.Default.DriftSlipAngle),
+            Assert.That(MathF.Abs(model.SlipAngleDegrees), Is.LessThan(_handling.DriftSlipAngle),
                 "Releasing the handbrake must return the car below the drift threshold.");
             Assert.That(float.IsNaN(motion.YawRate), Is.False);
         }
@@ -232,21 +237,21 @@ namespace Unbounded.Tests.EditMode
         [Test]
         public void DriftingIsAnObservableNotAState()
         {
-            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var model = new ArcadeHandlingModel(_handling);
             var motion = new VehicleMotion { ForwardSpeed = 30f, LateralSpeed = 8f };
 
             model.Step(motion, default, Step);
 
             Assert.That(MathF.Abs(model.SlipAngleDegrees),
-                Is.GreaterThan(HandlingConfig.Default.DriftSlipAngle));
+                Is.GreaterThan(_handling.DriftSlipAngle));
             Assert.That(model.IsDrifting, Is.True);
         }
 
         [Test]
         public void ThrottleHoldsADriftThatTheHandbrakeStarted()
         {
-            var throttleDrift = new ArcadeHandlingModel(HandlingConfig.Default);
-            var coastDrift = new ArcadeHandlingModel(HandlingConfig.Default);
+            var throttleDrift = new ArcadeHandlingModel(_handling);
+            var coastDrift = new ArcadeHandlingModel(_handling);
             var turnIn = new HandlingInput { Throttle = 0.4f, Steer = 0.4f };
             var provoke = new HandlingInput { Steer = 0.4f, Handbrake = true };
 
@@ -293,7 +298,7 @@ namespace Unbounded.Tests.EditMode
         [TestCase(2f)]
         public void ThrottleNeverStartsADrift(float steeringRateScale)
         {
-            HandlingConfig config = HandlingConfig.Default;
+            HandlingConfig config = _handling;
             config.SteeringRate *= steeringRateScale;
             string drifts = string.Empty;
             foreach (float speed in new[] { 0f, 3f, 6f, 8f, 11f, 13f, 16f, 19f, 22f, 30f, 45f })
@@ -332,7 +337,7 @@ namespace Unbounded.Tests.EditMode
         [TestCase(30f, 1f)]
         public void AGrippedFullLockTurnDoesNotSlideTheRear(float speed, float throttle)
         {
-            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var model = new ArcadeHandlingModel(_handling);
             var motion = new VehicleMotion { ForwardSpeed = speed };
 
             for (int i = 0; i < 200; i++)
@@ -347,7 +352,7 @@ namespace Unbounded.Tests.EditMode
         [Test]
         public void ReversingOnFullLockDoesNotSlideTheRear()
         {
-            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var model = new ArcadeHandlingModel(_handling);
             var motion = new VehicleMotion();
 
             for (int i = 0; i < 200; i++)
@@ -361,7 +366,7 @@ namespace Unbounded.Tests.EditMode
         [TestCase(false)]
         public void ASlideIsReportedOnceFromTheLockUntilTheRearGrips(bool handbrake)
         {
-            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var model = new ArcadeHandlingModel(_handling);
             var motion = new VehicleMotion { ForwardSpeed = 28f };
             var provoke = new HandlingInput { Steer = 0.55f, Handbrake = handbrake, Brake = handbrake ? 0f : 1f };
             int changes = 0;

@@ -18,8 +18,13 @@ namespace Unbounded.Tests.EditMode
     /// the work the lateral forces do against the car's sideways velocity, so a
     /// drift pays the speed it should pay in a fast corner.
     /// </summary>
+    [TestFixtureSource(typeof(EveryCar))]
     public sealed class DriftPaceTests
     {
+        private readonly HandlingConfig _handling;
+
+        public DriftPaceTests(string car) => _handling = EveryCar.Handling(car);
+
         private const float Mass = 1200f;
         private const float Step = 1f / 50f;
 
@@ -51,9 +56,9 @@ namespace Unbounded.Tests.EditMode
 
             Assert.That(grip.Completed, Is.True, "The gripping run never reached the hairpin exit.");
             Assert.That(drift.Completed, Is.True, "The drifting run never reached the hairpin exit.");
-            Assert.That(grip.PeakSlip, Is.LessThan(HandlingConfig.Default.DriftSlipAngle),
+            Assert.That(grip.PeakSlip, Is.LessThan(_handling.DriftSlipAngle),
                 "The gripping run should not be a drift.");
-            Assert.That(drift.PeakSlip, Is.GreaterThan(HandlingConfig.Default.DriftSlipAngle),
+            Assert.That(drift.PeakSlip, Is.GreaterThan(_handling.DriftSlipAngle),
                 "The handbrake run must actually drift.");
             Assert.That(drift.MaxLateralOffset, Is.LessThan(TrackShape.Default.HalfWidth),
                 "The drifting run left the Road.");
@@ -80,7 +85,7 @@ namespace Unbounded.Tests.EditMode
             AssertSweeperIsSlower(430f, 470f, 545f, 32f, 10f, "Other sweeper");
         }
 
-        private static void AssertSweeperIsSlower(
+        private void AssertSweeperIsSlower(
             float start,
             float entry,
             float exit,
@@ -94,9 +99,9 @@ namespace Unbounded.Tests.EditMode
 
             Assert.That(grip.Completed, Is.True, "The gripping run never reached the " + name + " exit.");
             Assert.That(drift.Completed, Is.True, "The drifting run never reached the " + name + " exit.");
-            Assert.That(grip.PeakSlip, Is.LessThan(HandlingConfig.Default.DriftSlipAngle),
+            Assert.That(grip.PeakSlip, Is.LessThan(_handling.DriftSlipAngle),
                 "The gripping run should not be a drift.");
-            Assert.That(drift.PeakSlip, Is.GreaterThan(HandlingConfig.Default.DriftSlipAngle),
+            Assert.That(drift.PeakSlip, Is.GreaterThan(_handling.DriftSlipAngle),
                 "The handbrake run must actually drift.");
             Assert.That(drift.MaxLateralOffset, Is.LessThan(TrackShape.Default.HalfWidth),
                 "The drifting run left the Road.");
@@ -117,7 +122,7 @@ namespace Unbounded.Tests.EditMode
         /// then holds a slide; the grip run uses the same steering and speed
         /// controller with no handbrake at all.
         /// </summary>
-        private static Run Drive(
+        private Run Drive(
             TrackPath path,
             float start,
             float entry,
@@ -133,7 +138,7 @@ namespace Unbounded.Tests.EditMode
             float lateralSpeed = 0f;
             float yawRate = 0f;
 
-            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var model = new ArcadeHandlingModel(_handling);
             var run = new Run();
             float time = 0f;
             float timeIn = -1f;

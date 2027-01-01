@@ -3,6 +3,7 @@ using Unbounded.Core;
 using Unbounded.Race;
 using Unbounded.Track;
 using Unbounded.UI;
+using Unbounded.Vehicle;
 using UnityEngine;
 
 namespace Unbounded.App
@@ -71,6 +72,7 @@ namespace Unbounded.App
 
         // The car the Race is driven in; the car screen may show another.
         private CarChoice _car;
+        private int _drivenBody = -1;
         private bool _skipMainMenu;
 
         /// <summary>The Race being run.</summary>
@@ -525,6 +527,14 @@ namespace Unbounded.App
             _car = choice;
             _look?.Show(choice);
             _hud?.SetPlayerColor(choice.Color);
+
+            // New handling comes with a full Nitro tank, so going back to the
+            // same car must not set it again.
+            if (choice.Body != _drivenBody && _input != null && _input.Car != null)
+            {
+                _drivenBody = choice.Body;
+                _input.Car.Config = CarStats.For(choice).ToHandling();
+            }
         }
 
         /// <summary>

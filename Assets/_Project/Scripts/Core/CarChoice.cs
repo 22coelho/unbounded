@@ -5,9 +5,9 @@ using UnityEngine;
 namespace Unbounded.Core
 {
     /// <summary>
-    /// The car the player drives: which body, in which colour. Only the look
-    /// differs, so a best Lap counts for every choice. A value that does not
-    /// exist falls back to the first one, so a corrupt save still shows a car.
+    /// The car the player drives: which body, in which colour. The body decides
+    /// how it drives; the colour is only a look. A value that does not exist falls
+    /// back to the first one, so a corrupt save still shows a car.
     /// </summary>
     public readonly struct CarChoice : IEquatable<CarChoice>
     {

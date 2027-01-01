@@ -80,7 +80,12 @@ namespace Unbounded.Vehicle
         /// <summary>Speed below which slip is not called a drift.</summary>
         public float DriftMinSpeed;
 
+        /// <summary>Share of the lateral grip that remains at <see cref="GripFadeSpeed"/>.</summary>
         public float HighSpeedGrip;
+
+        /// <summary>Speed at which grip stops falling. Apart from the top speed, so a fast car keeps its grip.</summary>
+        public float GripFadeSpeed;
+
         public float GripEngageSpeed;
         public float MaxYawAcceleration;
         public float BrakeToReverseSpeed;
@@ -129,6 +134,7 @@ namespace Unbounded.Vehicle
             DriftMinSpeed = 10f,
 
             HighSpeedGrip = 0.65f,
+            GripFadeSpeed = 60f,
             GripEngageSpeed = 0.5f,
             MaxYawAcceleration = 30f,
             BrakeToReverseSpeed = 0.5f,

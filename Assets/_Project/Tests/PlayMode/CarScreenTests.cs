@@ -84,8 +84,14 @@ namespace Unbounded.Tests.PlayMode
         public IEnumerator BackLeavesThePausedRaceAsItWas([Values("escape", "B", "start")] string back)
         {
             yield return LoadRacing();
+            yield return Hold(Key.W, Key.LeftShift);
             yield return new WaitForSeconds(1.5f);
+            yield return Hold();
             yield return Tap(Key.Escape);
+
+            CarController player = _look.GetComponent<CarController>();
+            float nitro = player.NitroCharge;
+            Assert.That(nitro, Is.LessThan(0.9f), "The test needs a tank that is not full.");
 
             Transform view = Camera.main.transform;
             Vector3 viewedFrom = view.position;
@@ -126,6 +132,7 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(Vector3.Distance(view.position, viewedFrom), Is.LessThan(0.01f));
             Assert.That(Quaternion.Angle(view.rotation, viewed), Is.LessThan(0.1f));
             Assert.That(Camera.main.GetComponent<CinemachineBrain>().IgnoreTimeScale, Is.False);
+            Assert.That(player.NitroCharge, Is.EqualTo(nitro), "Looking at cars must not fill the tank.");
 
             yield return Tap(Key.Escape);
             Assert.That(_race.IsPaused, Is.False);
@@ -300,6 +307,14 @@ namespace Unbounded.Tests.PlayMode
                 .Where(car => car.gameObject != _look.gameObject)
                 .Select(car => car.GetComponentInChildren<WheelVisuals>().name.ToUpperInvariant()).ToArray();
             Assert.That(field, Is.EquivalentTo(names.Skip(1)));
+
+            foreach (CarController car in Object.FindObjectsByType<CarController>())
+            {
+                string body = car.gameObject == _look.gameObject
+                    ? "BODY " + _look.Choice.BodyName
+                    : car.GetComponentInChildren<WheelVisuals>().name.ToUpperInvariant();
+                AssertDrivesLike(new CarChoice(System.Array.IndexOf(names, body), 0), car);
+            }
         }
 
         [UnityTest]
@@ -362,10 +377,19 @@ namespace Unbounded.Tests.PlayMode
         private void AssertShown(CarChoice choice)
         {
             Assert.That(_look.Choice, Is.EqualTo(choice));
+            AssertDrivesLike(choice, _look.GetComponent<CarController>());
             MapDot dot = GameObject.FindGameObjectWithTag("Player") != null
                 ? Object.FindAnyObjectByType<TrackMap>().transform.Find("Player").GetComponent<MapDot>()
                 : null;
             Assert.That(Same(dot.color, choice.Color), Is.True, "The dot on the map must have the car's colour.");
+        }
+
+        private static void AssertDrivesLike(CarChoice choice, CarController car)
+        {
+            HandlingConfig expected = CarStats.For(choice).ToHandling();
+            Assert.That(car.Config.MaxSpeed, Is.EqualTo(expected.MaxSpeed).Within(0.01f), choice.BodyName);
+            Assert.That(car.Config.EngineForce, Is.EqualTo(expected.EngineForce).Within(1f), choice.BodyName);
+            Assert.That(car.Config.NitroDuration, Is.EqualTo(expected.NitroDuration).Within(0.01f), choice.BodyName);
         }
 
         private static bool Same(Color a, Color b) =>

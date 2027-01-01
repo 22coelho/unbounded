@@ -9,15 +9,20 @@ namespace Unbounded.Tests.EditMode
     /// speed, but a tyre still resists being dragged sideways, so a spin or a
     /// sideways slide has to end, and it has to end without shaking the car.
     /// </summary>
+    [TestFixtureSource(typeof(EveryCar))]
     public sealed class LowSpeedGripTests
     {
+        private readonly HandlingConfig _handling;
+
+        public LowSpeedGripTests(string car) => _handling = EveryCar.Handling(car);
+
         private const float Mass = 1200f;
         private const float Step = 1f / 50f;
 
         [Test]
         public void AStationaryCarGivenASpinStopsSpinning()
         {
-            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var model = new ArcadeHandlingModel(_handling);
             var motion = new VehicleMotion { YawRate = 5f };
 
             Run(model, ref motion, default, 0.1f);
@@ -31,7 +36,7 @@ namespace Unbounded.Tests.EditMode
         [Test]
         public void ACarSlidingSidewaysSlowsAtTheGripLimit()
         {
-            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var model = new ArcadeHandlingModel(_handling);
             var motion = new VehicleMotion { LateralSpeed = 10f };
 
             Run(model, ref motion, default, 0.2f);
@@ -49,7 +54,7 @@ namespace Unbounded.Tests.EditMode
         [TestCase(-1f)]
         public void ACarAtRestStaysStill(float steer)
         {
-            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var model = new ArcadeHandlingModel(_handling);
             var motion = new VehicleMotion();
 
             Run(model, ref motion, new HandlingInput { Steer = steer }, 2f);
@@ -63,7 +68,7 @@ namespace Unbounded.Tests.EditMode
         {
             foreach (float steer in new[] { 0f, 1f })
             {
-                var model = new ArcadeHandlingModel(HandlingConfig.Default);
+                var model = new ArcadeHandlingModel(_handling);
                 var motion = new VehicleMotion { ForwardSpeed = 0.02f, LateralSpeed = 0.3f, YawRate = 0.2f };
                 int reversals = CountYawReversals(model, ref motion, new HandlingInput { Steer = steer }, 2f);
 
@@ -80,7 +85,7 @@ namespace Unbounded.Tests.EditMode
         [TestCase(0f, 1f)]
         public void PullingAwayAndReversingOnFullLockDoNotShake(float throttle, float brake)
         {
-            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var model = new ArcadeHandlingModel(_handling);
             var motion = new VehicleMotion();
             int reversals = CountYawReversals(
                 model, ref motion, new HandlingInput { Throttle = throttle, Brake = brake, Steer = 1f }, 2f);
@@ -93,7 +98,7 @@ namespace Unbounded.Tests.EditMode
         [Test]
         public void ForcesAreContinuousThroughTheEngageSpeedAndThroughZero()
         {
-            float engage = HandlingConfig.Default.GripEngageSpeed;
+            float engage = _handling.GripEngageSpeed;
             foreach (float speed in new[] { engage, -engage, 0f })
             {
                 foreach (float lateral in new[] { 0f, 0.3f, 1f, 8f })
@@ -118,9 +123,9 @@ namespace Unbounded.Tests.EditMode
             }
         }
 
-        private static HandlingForces ForcesAt(float forward, float lateral, float yawRate, float steer)
+        private HandlingForces ForcesAt(float forward, float lateral, float yawRate, float steer)
         {
-            var model = new ArcadeHandlingModel(HandlingConfig.Default);
+            var model = new ArcadeHandlingModel(_handling);
             var input = new HandlingInput { Steer = steer };
             for (int i = 0; i < 10; i++)
             {

@@ -1053,13 +1053,12 @@ namespace Unbounded.Editor
                 float distance = RaceGrid.DistanceFor(slot);
                 float lateral = RaceGrid.LateralFor(slot);
 
-                // Each opponent drives its own body, and none the player's first one.
                 GameObject car = CreateCar(
                     "Opponent " + (slot + 1),
                     track.SamplePose(distance, lateral),
                     materials,
                     materials.OpponentPaint[slot],
-                    new[] { CarModels.All[slot + 1] },
+                    new[] { CarModels.All[RaceGrid.CarFor(slot).Body] },
                     physicMaterial,
                     track,
                     out CarController controller);
@@ -1068,11 +1067,10 @@ namespace Unbounded.Editor
                 AddGrassEffects(car, track, materials);
                 AddCarAudio(car, isPlayer: false);
 
-                AiConfig config = AiConfig.Default;
-                config.Pace = RaceGrid.PaceFor(slot);
+                controller.Config = CarStats.For(RaceGrid.CarFor(slot)).ToHandling();
 
                 var driver = car.AddComponent<AiDriver>();
-                driver.Configure(track, controller, car.GetComponent<Rigidbody>(), player, config, distance, lateral);
+                driver.Configure(track, controller, car.GetComponent<Rigidbody>(), player, RaceGrid.DriverFor(slot), distance, lateral);
                 EditorUtility.SetDirty(driver);
 
                 opponents[slot] = driver;
@@ -1110,7 +1108,7 @@ namespace Unbounded.Editor
             collider.sharedMaterial = physicMaterial;
 
             controller = car.AddComponent<CarController>();
-            controller.Config = HandlingConfig.Default;
+            controller.Config = CarStats.For(CarChoice.Default).ToHandling();
 
             var surface = car.AddComponent<CarSurfaceAdapter>();
             surface.Configure(track);

@@ -173,7 +173,7 @@ namespace Unbounded.Tests.EditMode
             var model = new ArcadeHandlingModel(HandlingConfig.Default);
             var motion = new VehicleMotion { ForwardSpeed = 30f, LateralSpeed = 30f };
             HandlingConfig config = HandlingConfig.Default;
-            float grip = 1f + (config.HighSpeedGrip - 1f) * (30f / config.MaxSpeed);
+            float grip = 1f + (config.HighSpeedGrip - 1f) * (30f / config.GripFadeSpeed);
 
             HandlingForces forces = model.Step(motion, default, Step);
 

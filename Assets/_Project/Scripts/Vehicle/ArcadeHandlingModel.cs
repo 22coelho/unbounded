@@ -132,7 +132,7 @@ namespace Unbounded.Vehicle
             float speed = MathF.Abs(forwardSpeed);
             _lastSpeed = MathF.Sqrt(
                 forwardSpeed * forwardSpeed + motion.LateralSpeed * motion.LateralSpeed);
-            float speed01 = Clamp01(speed / _config.MaxSpeed);
+            float speed01 = Clamp01(speed / _config.GripFadeSpeed);
             float grip = Lerp(1f, _config.HighSpeedGrip, speed01) * surface.LateralGripMultiplier;
 
             // The slip angle is measured, not commanded: it is what the body is
