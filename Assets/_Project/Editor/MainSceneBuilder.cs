@@ -1830,7 +1830,7 @@ namespace Unbounded.Editor
         private static CarScreen CreateCarScreen(CarPreviewCamera preview)
         {
             var screen = new GameObject("Car Screen").AddComponent<CarScreen>();
-            var side = new SideMenu(screen.transform, "Car Menu", 520f);
+            var side = new SideMenu(screen.transform, "Car Menu", 730f);
             side.Title("CHOOSE YOUR CAR", 48);
 
             string[] names = { "CAR", "COLOUR", "RACE" };
@@ -1844,10 +1844,19 @@ namespace Unbounded.Editor
             }
 
             Image swatch = side.Swatch(484f, 210f);
-            side.Hint(366f).text = "UP / DOWN SELECT\nLEFT / RIGHT CHANGE\nENTER / A CONFIRM    ESC / B BACK";
+
+            var bars = new RectTransform[CarStats.Count];
+            for (int i = 0; i < bars.Length; i++)
+            {
+                float y = 342f + i * 38f;
+                side.Line(CarStats.Names[i], 26, 32f, y, 230f).text = CarStats.Names[i];
+                bars[i] = side.Bar(CarStats.Names[i] + " Bar", 270f, y + 19f, 258f);
+            }
+
+            side.Hint(594f).text = "UP / DOWN SELECT\nLEFT / RIGHT CHANGE\nENTER / A CONFIRM    ESC / B BACK";
 
             var menu = side.Canvas.AddComponent<CarScreenPanel>();
-            menu.Configure(side.Panel, labels, values, swatch);
+            menu.Configure(side.Panel, labels, values, swatch, bars);
             side.Canvas.SetActive(false);
 
             screen.Configure(menu, preview);
@@ -1944,6 +1953,26 @@ namespace Unbounded.Editor
                 swatch.raycastTarget = false;
                 Place(swatch.rectTransform, x, y, 40f, 32f);
                 return swatch;
+            }
+
+            /// <summary>A bar whose returned fill is as long as its anchors say.</summary>
+            public RectTransform Bar(string name, float x, float y, float width)
+            {
+                var track = new GameObject(name, typeof(RectTransform)).AddComponent<Image>();
+                track.transform.SetParent(Panel, false);
+                track.color = new Color(1f, 1f, 1f, 0.14f);
+                track.raycastTarget = false;
+                Place(track.rectTransform, x, y, width, 14f);
+
+                var fill = new GameObject("Fill", typeof(RectTransform)).AddComponent<Image>();
+                fill.transform.SetParent(track.transform, false);
+                fill.color = new Color(0.28f, 0.82f, 1f);
+                fill.raycastTarget = false;
+                fill.rectTransform.anchorMin = Vector2.zero;
+                fill.rectTransform.anchorMax = Vector2.one;
+                fill.rectTransform.offsetMin = Vector2.zero;
+                fill.rectTransform.offsetMax = Vector2.zero;
+                return fill.rectTransform;
             }
 
             private static void Place(RectTransform rect, float x, float y, float width, float height)

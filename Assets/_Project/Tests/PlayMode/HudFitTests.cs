@@ -5,6 +5,7 @@ using Unbounded.App;
 using Unbounded.Core;
 using Unbounded.Race;
 using Unbounded.UI;
+using Unbounded.Vehicle;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -113,6 +114,11 @@ namespace Unbounded.Tests.PlayMode
                     }
 
                     AssertTheMenuAndTheCarFit(menu, look.Choice.BodyName + " in view " + view + " at " + size);
+                    if (view < CarScreenPanel.Rows)
+                    {
+                        AssertNoLineCoversAnother(menu, look.Choice.BodyName + " on row " + view + " at " + size);
+                        AssertTheBarsShow(menu, look.Choice);
+                    }
                 }
             }
         }
@@ -183,6 +189,25 @@ namespace Unbounded.Tests.PlayMode
             Rect car = CarBox(menu.transform);
             AssertInside(car, screenBox, where);
             Assert.That(car.Overlaps(panel), Is.False, where + ": " + car + " is behind the panel " + panel);
+        }
+
+        /// <summary>Each bar stands beside its name, inside the panel, and as long as the car is good at it.</summary>
+        private static void AssertTheBarsShow(SideMenuPanel menu, CarChoice car)
+        {
+            Rect panel = BoxOf(menu.transform, (RectTransform)menu.transform.Find("Panel"));
+            for (int i = 0; i < CarStats.Count; i++)
+            {
+                string stat = CarStats.Names[i];
+                var bar = (RectTransform)menu.transform.Find("Panel/" + stat + " Bar");
+                Rect box = BoxOf(menu.transform, bar);
+                Rect name = DrawnBox(menu.transform, menu.transform.Find("Panel/" + stat).GetComponent<Text>());
+                Rect fill = BoxOf(menu.transform, (RectTransform)bar.Find("Fill"));
+                AssertInside(box, panel, stat + " bar");
+                Assert.That(name.xMax, Is.LessThan(box.xMin), stat + " runs into its bar.");
+                Assert.That(box.center.y, Is.InRange(name.yMin, name.yMax), stat + " is not beside its bar.");
+                Assert.That(fill.width / box.width,
+                    Is.EqualTo(CarStats.For(car).Bar(i)).Within(0.01f), car.BodyName + " " + stat);
+            }
         }
 
         private static void AssertNoLineCoversAnother(SideMenuPanel menu, string where)
