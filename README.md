@@ -136,7 +136,6 @@ frames.
 | Menu select | D-pad or left stick up/down | Up / Down or W / S |
 | Menu adjust | D-pad or left stick left/right | Left / Right or A / D |
 | Confirm a menu row | A / Cross | Enter |
-| Change car from the finish screen | X / Square | C |
 | Leave the car screen without changing, or the settings page | B / Circle or Start | Escape |
 | Main menu from the finish screen | Start | Escape |
 | Clear best lap and its splits in the pause menu | X / Square | Backspace |
@@ -155,24 +154,29 @@ and clearing the best lap. MAIN MENU in the pause menu, or Escape on the finish
 screen, leads back and gives up that race. The menu stops at its ends and only
 Enter, A, or the Quit button ends the game, so the driving keys never do.
 
-**Changing car.** YOUR CAR on the main screen, CHANGE CAR in the pause menu, or C
-on the finish screen opens the car screen: six cars (Velarca, Kamuro, Kronwald, Neuner, Stallard, and
-Picco) in eight colours, shown on the real car while the race waits. The opponents
-drive the last five. RACE saves the choice and starts a new race in
-it, or DONE saves it and returns to the main screen; going back leaves the race and the car as they were. Each car drives in its own way, so each keeps its
-own best lap. The colour changes nothing but the look.
+**Changing car.** YOUR CAR on the main screen opens the car screen: six cars
+(Velarca, Kamuro, Kronwald, Neuner, Stallard, and Picco) in eight colours, shown
+on the real car. DONE saves the choice; going back leaves the car as it was. A
+race is run in the car it started in, so the pause menu and the finish screen
+offer no other: MAIN MENU leads to the choice. The opponents drive the last five.
+Each car drives in its own way, so each keeps its own best lap. The colour
+changes nothing but the look.
 
 **The six cars.** The car screen shows a bar for each stat. The numbers are
 multiples of the reference car, `HandlingConfig.Default`:
 
 | Car | Acceleration | Top speed | Handling | Nitro power | Nitro refill | Nitro tank |
 | --- | --- | --- | --- | --- | --- | --- |
-| Velarca | 1.00 | 1.10 | 1.03 | 0.88 | 0.83 | 1.05 |
-| Kamuro | 0.93 | 0.91 | 1.00 | 1.19 | 1.25 | 1.00 |
-| Kronwald | 0.91 | 1.03 | 1.01 | 1.00 | 1.00 | 1.40 |
-| Neuner | 1.11 | 0.98 | 1.04 | 0.81 | 0.95 | 0.88 |
-| Stallard | 1.16 | 0.99 | 0.98 | 1.05 | 0.77 | 0.72 |
-| Picco | 1.08 | 0.87 | 1.05 | 0.94 | 1.19 | 1.00 |
+| Velarca | 0.95 | 1.25 | 1.02 | 0.80 | 0.60 | 1.10 |
+| Kamuro | 0.88 | 0.84 | 0.95 | 1.75 | 1.80 | 1.25 |
+| Kronwald | 0.91 | 1.12 | 1.00 | 0.80 | 0.80 | 2.00 |
+| Neuner | 1.15 | 0.92 | 1.10 | 0.50 | 0.70 | 0.60 |
+| Stallard | 1.20 | 1.02 | 0.98 | 1.25 | 0.60 | 0.60 |
+| Picco | 1.04 | 0.77 | 1.14 | 0.95 | 1.50 | 1.00 |
+
+Flat out without nitro the Velarca reaches about 207 km/h and the Picco 128. The
+straights are short, so a Race is closer than that: driven alike, the six finish
+three laps within about a second of each other.
 
 They live in `Vehicle/CarStats`, which turns them into a `HandlingConfig`. Each
 bar runs from the worst of the six to the best, because a few per cent decides a
