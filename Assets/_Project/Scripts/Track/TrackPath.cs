@@ -13,10 +13,16 @@ namespace Unbounded.Track
     {
         private const float MinimumKnot = 0.0001f;
 
+        /// <summary>Segments measured together when a projection decides what is too far away.</summary>
+        private const int StretchSegments = 32;
+
         private readonly Vector3[] _points;
         private readonly float[] _cumulative;
         private readonly float[] _segmentLengths;
         private readonly Vector3[] _directions;
+
+        /// <summary>The box round each stretch of segments, in order.</summary>
+        private readonly Bounds[] _stretches;
 
         private TrackPath(Vector3[] points)
         {
@@ -39,6 +45,18 @@ namespace Unbounded.Track
             if (_cumulative[count] <= MinimumKnot)
             {
                 throw new ArgumentException("A track path needs a non-zero length.", nameof(points));
+            }
+
+            _stretches = new Bounds[(count + StretchSegments - 1) / StretchSegments];
+            for (int i = 0; i < count; i++)
+            {
+                int stretch = i / StretchSegments;
+                if (i % StretchSegments == 0)
+                {
+                    _stretches[stretch] = new Bounds(points[i], Vector3.zero);
+                }
+
+                _stretches[stretch].Encapsulate(points[(i + 1) % count]);
             }
         }
 
@@ -113,6 +131,10 @@ namespace Unbounded.Track
         public Vector3 SampleRight(float distance) =>
             Vector3.Cross(Vector3.up, SampleDirection(distance)).normalized;
 
+        /// <summary>
+        /// The closest point on the path. Every car asks this several times a
+        /// physics step, so whole stretches that cannot hold it are passed over.
+        /// </summary>
         public TrackProjection Project(Vector3 position)
         {
             int count = _points.Length;
@@ -121,28 +143,47 @@ namespace Unbounded.Track
             float bestLateral = 0f;
             Vector3 bestPoint = _points[0];
 
-            for (int i = 0; i < count; i++)
+            // No further than the nearest start of a stretch, and a little over it
+            // so that the point itself still counts as closer.
+            float reach = float.MaxValue;
+            for (int i = 0; i < count; i += StretchSegments)
             {
-                Vector3 start = _points[i];
-                Vector3 end = _points[(i + 1) % count];
-                Vector3 delta = end - start;
-                float lengthSquared = delta.sqrMagnitude;
-                float t = lengthSquared > MinimumKnot
-                    ? Mathf.Clamp01(Vector3.Dot(position - start, delta) / lengthSquared)
-                    : 0f;
+                reach = Mathf.Min(reach, (position - _points[i]).sqrMagnitude);
+            }
 
-                Vector3 point = start + delta * t;
-                float sqrDistance = (position - point).sqrMagnitude;
-                if (sqrDistance >= bestSqrDistance)
+            reach = reach * 1.001f + 0.01f;
+
+            for (int stretch = 0; stretch < _stretches.Length; stretch++)
+            {
+                if (SqrDistanceTo(_stretches[stretch], position) > Mathf.Min(reach, bestSqrDistance * 1.001f + 0.01f))
                 {
                     continue;
                 }
 
-                bestSqrDistance = sqrDistance;
-                bestPoint = point;
-                bestDistance = _cumulative[i] + _segmentLengths[i] * t;
-                Vector3 right = Vector3.Cross(Vector3.up, _directions[i]).normalized;
-                bestLateral = Vector3.Dot(position - point, right);
+                int last = Mathf.Min(count, (stretch + 1) * StretchSegments);
+                for (int i = stretch * StretchSegments; i < last; i++)
+                {
+                    Vector3 start = _points[i];
+                    Vector3 end = _points[(i + 1) % count];
+                    Vector3 delta = end - start;
+                    float lengthSquared = delta.sqrMagnitude;
+                    float t = lengthSquared > MinimumKnot
+                        ? Mathf.Clamp01(Vector3.Dot(position - start, delta) / lengthSquared)
+                        : 0f;
+
+                    Vector3 point = start + delta * t;
+                    float sqrDistance = (position - point).sqrMagnitude;
+                    if (sqrDistance >= bestSqrDistance)
+                    {
+                        continue;
+                    }
+
+                    bestSqrDistance = sqrDistance;
+                    bestPoint = point;
+                    bestDistance = _cumulative[i] + _segmentLengths[i] * t;
+                    Vector3 right = Vector3.Cross(Vector3.up, _directions[i]).normalized;
+                    bestLateral = Vector3.Dot(position - point, right);
+                }
             }
 
             // The seam is both 0 and Length; the contract says [0, Length).
@@ -152,6 +193,17 @@ namespace Unbounded.Track
             }
 
             return new TrackProjection(bestDistance, bestLateral, bestPoint);
+        }
+
+        /// <summary>Measured by hand: Bounds.SqrDistance calls into the engine.</summary>
+        private static float SqrDistanceTo(Bounds box, Vector3 position)
+        {
+            Vector3 from = position - box.center;
+            Vector3 half = box.extents;
+            float x = Mathf.Max(0f, Mathf.Abs(from.x) - half.x);
+            float y = Mathf.Max(0f, Mathf.Abs(from.y) - half.y);
+            float z = Mathf.Max(0f, Mathf.Abs(from.z) - half.z);
+            return x * x + y * y + z * z;
         }
 
         private int FindSegment(float distance, out float t)
