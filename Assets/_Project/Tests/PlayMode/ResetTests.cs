@@ -68,9 +68,11 @@ namespace Unbounded.Tests.PlayMode
         {
             yield return LoadPastTheFirstCheckpoint();
             HoldTheField();
+            float edge = _track.Shape.HalfWidth - 1.5f;
             for (int i = 0; i < _rivals.Length; i++)
             {
-                Place(_rivals[i], _checkpoint - 14f - i % 2 * 5f, -5f + i * 2.5f, 30f);
+                float lateral = Mathf.Lerp(-edge, edge, i / (_rivals.Length - 1f));
+                Place(_rivals[i], _checkpoint - 14f - i % 2 * 5f, lateral, 30f);
             }
 
             yield return new WaitForFixedUpdate();
@@ -104,10 +106,7 @@ namespace Unbounded.Tests.PlayMode
         {
             yield return LoadPastTheFirstCheckpoint();
             HoldTheField();
-            for (int i = 0; i < 3; i++)
-            {
-                Place(_rivals[i], _checkpoint, -3.4f + i * 3.4f, 0f);
-            }
+            BlockEveryLane(_checkpoint);
 
             yield return new WaitForFixedUpdate();
             _tracker.ResetCar();
@@ -140,10 +139,7 @@ namespace Unbounded.Tests.PlayMode
 
             HoldTheField();
             Place(_body, 40f, 0f, 0f);
-            for (int i = 0; i < _rivals.Length; i++)
-            {
-                Place(_rivals[i], 0f, -5f + i * 2.5f, 0f);
-            }
+            BlockEveryLane(0f);
 
             yield return new WaitForFixedUpdate();
             yield return new WaitForFixedUpdate();
@@ -336,6 +332,16 @@ namespace Unbounded.Tests.PlayMode
             {
                 rival.GetComponent<AiDriver>().enabled = false;
                 rival.GetComponent<CarController>().SetInput(default);
+            }
+        }
+
+        /// <summary>Spreads the field across the Road, so no reset fits beside it.</summary>
+        private void BlockEveryLane(float distance)
+        {
+            float edge = _track.Shape.HalfWidth - 1.1f;
+            for (int i = 0; i < _rivals.Length; i++)
+            {
+                Place(_rivals[i], distance, Mathf.Lerp(-edge, edge, i / (_rivals.Length - 1f)), 0f);
             }
         }
 

@@ -209,7 +209,7 @@ namespace Unbounded.Tests.PlayMode
             float graze = _audio.LastImpactVolume;
             float grazeSpeed = _audio.LastImpactSpeed;
 
-            Place(_body, 60f, 5f, 90f, Vector3.forward * 30f);
+            Place(_body, 60f, _track.Shape.BarrierOffset - 5.7f, 90f, Vector3.forward * 30f);
             yield return Steps(12);
             float headOn = _audio.LastImpactVolume;
 

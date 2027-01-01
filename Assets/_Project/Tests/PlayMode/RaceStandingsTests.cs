@@ -456,13 +456,12 @@ namespace Unbounded.Tests.PlayMode
             Time.captureDeltaTime = 0.02f;
             yield return StartRace();
             PickUpTheWholeField();
-            Carry(_body, 200f);
-            Carry(BodyOf(0), 190f);
+            Rigidbody rival = BodyOf(0);
+            float gate = _track.Checkpoints.DistanceAt(0);
+            yield return CarryAll((_body, gate - 48f), (rival, gate - 58f));
             yield return DriveTogether(1.4f);
 
             // The player waits past the first Checkpoint while the rival follows it slowly.
-            Rigidbody rival = BodyOf(0);
-            float gate = _track.Checkpoints.DistanceAt(0);
             Assert.That(_player.CheckpointsPassed, Is.EqualTo(1));
             Carry(rival, gate - 15f);
             for (float t = 0f; t < 6f; t += Time.fixedDeltaTime)
