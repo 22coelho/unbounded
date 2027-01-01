@@ -30,7 +30,7 @@ namespace Unbounded.App
 
         // What each slot's car adds to its driver's pace. It holds the quickest car
         // back and pushes the slow ones, which still need longer for a Race.
-        private static readonly float[] CarPaces = { 0.055f, -0.038f, 0.045f, 0.040f, 0.160f };
+        private static readonly float[] CarPaces = { 0.075f, -0.023f, 0.060f, 0.070f, 0.160f };
 
         // The most pace at which each slot's car still holds the Road on grip. The
         // slower the car, the more its tyres have left in a fast bend.
@@ -61,7 +61,7 @@ namespace Unbounded.App
 
         // How many opponents start in front of each one. The quickest are at the
         // front, so the player has to catch them and no slow car holds them up.
-        private static readonly int[] StartPlaces = { 2, 0, 1, 3, 4 };
+        private static readonly int[] StartPlaces = { 3, 0, 1, 2, 4 };
 
         /// <summary>Distance along the Track for an opponent slot, numbered from zero.</summary>
         public static float DistanceFor(int slot) =>

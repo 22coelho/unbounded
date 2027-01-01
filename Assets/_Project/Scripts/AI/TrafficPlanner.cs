@@ -163,8 +163,8 @@ namespace Unbounded.AI
         private const float SingleFileSeconds = 3f;
 
         /// <summary>How far ahead the driver sees the Road beside the Racing line run out, and the room it needs there.</summary>
-        private const float SqueezeSeconds = 1.5f;
-        private const float SqueezeWidth = 2.6f;
+        private const float SqueezeSeconds = 2f;
+        private const float SqueezeWidth = 2.1f;
         private const float SqueezeRoom = 0.5f;
 
         /// <summary>Seconds kept to the car in front in line, on top of the usual distance.</summary>
