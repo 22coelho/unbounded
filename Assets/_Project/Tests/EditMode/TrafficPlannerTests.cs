@@ -211,6 +211,23 @@ namespace Unbounded.Tests.EditMode
                 "Stopping side by side with a stopped car would leave both there for good.");
         }
 
+        /// <summary>
+        /// At the same distance the faster driver needs more room to slow. Without
+        /// it, a car that corners well runs into the back of one that brakes early.
+        /// </summary>
+        [Test]
+        public void AFasterOpponentLeavesRoomToSlowBehindACar()
+        {
+            Assert.That(LimitBehind(27f), Is.LessThan(LimitBehind(23f) - 0.3f));
+
+            float LimitBehind(float speed)
+            {
+                var planner = new TrafficPlanner(AiConfig.Default);
+                planner.Step(Among(100f, speed, Car(110f, 0f, 22f)), new StraightRoad(2f), 100f, speed, Step);
+                return planner.SpeedLimit;
+            }
+        }
+
         [Test]
         public void ACarThatWasJustResetIsDrivenThroughNotWaitedFor()
         {

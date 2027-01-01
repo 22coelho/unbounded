@@ -91,6 +91,13 @@ namespace Unbounded.AI
         /// </summary>
         private const float MaxPlannedShiftRate = 2.1f;
 
+        /// <summary>
+        /// Seconds of closing in allowed for before the brakes bite. The cars corner
+        /// at different speeds, so the one in front may brake where the driver would
+        /// not, while its own tyres still turn and have little grip left to slow with.
+        /// </summary>
+        private const float ClosingSeconds = 0.4f;
+
         /// <summary>Metres of detour worth taking for each metre of braking distance the driver is short of.</summary>
         private const float LateCost = 0.5f;
 
@@ -603,6 +610,9 @@ namespace Unbounded.AI
         private static float RoomBehind(CarOnLine car) =>
             car.Gap - CarLength - Mathf.Lerp(StoppedStandoff, MovingStandoff, car.Speed / CruisingSpeed);
 
+        private static float ClosingRoom(CarOnLine car, float speed) =>
+            ClosingSeconds * Mathf.Max(0f, speed - car.Speed);
+
         private void LimitSpeedBehind(
             CarOnLine car, float ownOffset, float target, bool clear, float speed, float shiftRate)
         {
@@ -628,7 +638,7 @@ namespace Unbounded.AI
                 ? Mathf.Lerp(CreepOutSpeed, SteerOutSpeed, (car.Gap - CornerToCorner) / StoppedStandoff)
                 : apart < OverlapWidth ? 0f : SteerOutSpeed;
 
-            float room = RoomBehind(car);
+            float room = RoomBehind(car) - (car.IsSlow ? 0f : ClosingRoom(car, speed));
             if (room < 0f)
             {
                 SpeedLimit = Mathf.Min(SpeedLimit, Mathf.Max(slowest, car.Speed + room * DropBackRate));
@@ -674,7 +684,7 @@ namespace Unbounded.AI
 
                 if (singleFile)
                 {
-                    limit = SingleFileLimit(ownOffset);
+                    limit = SingleFileLimit(speed, ownOffset);
                 }
             }
 
@@ -683,7 +693,7 @@ namespace Unbounded.AI
         }
 
         /// <summary>The speed that keeps the driver behind, or drops it behind, every car in front.</summary>
-        private float SingleFileLimit(float ownOffset)
+        private float SingleFileLimit(float speed, float ownOffset)
         {
             float limit = float.PositiveInfinity;
             for (int i = 0; i < _count; i++)
@@ -694,7 +704,7 @@ namespace Unbounded.AI
                     continue;
                 }
 
-                float room = RoomBehind(car) - SingleFileHeadway * car.Speed;
+                float room = RoomBehind(car) - SingleFileHeadway * car.Speed - ClosingRoom(car, speed);
                 limit = Mathf.Min(limit, room < 0f
                     ? car.Speed + Mathf.Max(-FallInSpeed, room * DropBackRate)
                     : Mathf.Sqrt(car.Speed * car.Speed + 2f * SlowCarDeceleration * room));

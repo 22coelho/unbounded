@@ -31,7 +31,7 @@ namespace Unbounded.App
 
         // What each slot's car needs on top of its driver's pace to take as long
         // over a Race as equal cars would, so no car wins or loses for its driver.
-        private static readonly float[] CarPaces = { 0.023f, -0.006f, -0.007f, -0.014f, -0.018f };
+        private static readonly float[] CarPaces = { 0.028f, -0.002f, -0.002f, -0.010f, -0.030f };
 
         /// <summary>The car in an opponent slot: each its own, and none the player's first one.</summary>
         public static CarChoice CarFor(int slot) => new CarChoice(slot + 1, 0);
