@@ -9,8 +9,8 @@ namespace Unbounded.Tests.PlayMode
     internal sealed class BestLapBackup
     {
         // The first car's; each of the others has its number behind them.
-        public const string TimeKey = "race.bestLapTime";
-        public const string SplitsKey = "race.bestLapSplits";
+        public const string TimeKey = "race.bestLapTime.v2";
+        public const string SplitsKey = "race.bestLapSplits.v2";
 
         private readonly Dictionary<string, float> _times;
         private readonly Dictionary<string, string> _splits;

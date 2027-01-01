@@ -182,6 +182,35 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(PlayerPrefs.GetFloat(BestLapBackup.TimeKey), Is.EqualTo(Fast));
         }
 
+        [Test]
+        public void TimesFromBeforeTheCarsDriftedAreHiddenAndKept()
+        {
+            const string old = "race.bestLapTime";
+            bool had = PlayerPrefs.HasKey(old);
+            float before = PlayerPrefs.GetFloat(old);
+            try
+            {
+                PlayerSettingsStore.ClearBestLap();
+                PlayerPrefs.SetFloat(old, Fast);
+                Assert.That(PlayerSettingsStore.LoadBestLap(), Is.Zero);
+
+                PlayerSettingsStore.SaveBestLap(Slow);
+                PlayerSettingsStore.ClearBestLap();
+                Assert.That(PlayerPrefs.GetFloat(old), Is.EqualTo(Fast));
+            }
+            finally
+            {
+                if (had)
+                {
+                    PlayerPrefs.SetFloat(old, before);
+                }
+                else
+                {
+                    PlayerPrefs.DeleteKey(old);
+                }
+            }
+        }
+
         [UnityTest]
         public IEnumerator AnAutomatedRunSavesNoSplits()
         {
