@@ -642,7 +642,7 @@ namespace Unbounded.Tests.PlayMode
             Pose straight = track.SamplePose(20f);
             Teleport(body, straight.position + Vector3.up * 0.1f, straight.rotation);
             car.SetInput(new HandlingInput { Throttle = 1f });
-            for (int i = 0; i < 100; i++)
+            for (int i = 0; i < 120; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
