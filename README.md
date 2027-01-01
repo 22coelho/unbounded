@@ -394,6 +394,11 @@ and blades. The effects are drawn once, too small to see, as the main screen ope
 so the first burst and the first drift do not stall the picture. The effect
 clears itself on a reset or a restart instead of drawing a line across the map.
 
+`App/BrakeLights` lights the tail lamps of every car, the player's and the
+opponents', for as long as its driver holds the brake or the handbrake. That
+includes reversing, which is the same control. The lamps stay on for a tenth of a
+second after the release, so an opponent feathering the brake does not flicker.
+
 ## The cars
 
 The six bodies are our own, each modelled by a script in `Tools/cars`. To change
