@@ -159,8 +159,26 @@ Enter, A, or the Quit button ends the game, so the driving keys never do.
 on the finish screen opens the car screen: six cars (Velarca, Kamuro, Kronwald, Neuner, Stallard, and
 Picco) in eight colours, shown on the real car while the race waits. The opponents
 drive the last five. RACE saves the choice and starts a new race in
-it, or DONE saves it and returns to the main screen; going back leaves the race and the car as they were. The cars differ in looks
-only and share one handling model, so a best lap counts for all of them.
+it, or DONE saves it and returns to the main screen; going back leaves the race and the car as they were. Each car drives in its own way, so each keeps its
+own best lap. The colour changes nothing but the look.
+
+**The six cars.** The car screen shows a bar for each stat. The numbers are
+multiples of the reference car, `HandlingConfig.Default`:
+
+| Car | Acceleration | Top speed | Handling | Nitro power | Nitro refill | Nitro tank |
+| --- | --- | --- | --- | --- | --- | --- |
+| Velarca | 1.00 | 1.10 | 1.03 | 0.88 | 0.83 | 1.05 |
+| Kamuro | 0.93 | 0.91 | 1.00 | 1.19 | 1.25 | 1.00 |
+| Kronwald | 0.91 | 1.03 | 1.01 | 1.00 | 1.00 | 1.40 |
+| Neuner | 1.11 | 0.98 | 1.04 | 0.81 | 0.95 | 0.88 |
+| Stallard | 1.16 | 0.99 | 0.98 | 1.05 | 0.77 | 0.72 |
+| Picco | 1.08 | 0.87 | 1.05 | 0.94 | 1.19 | 1.00 |
+
+They live in `Vehicle/CarStats`, which turns them into a `HandlingConfig`. Each
+bar runs from the worst of the six to the best, because a few per cent decides a
+race. The opponents drive with their cars' stats too, and `App/RaceGrid` adjusts
+each driver's pace so that no opponent wins or loses because of its car.
+`CarStatsTests` measures every stat, and the drift tests run in every car.
 
 ## The handling model
 
@@ -173,7 +191,7 @@ points, and physics integration. That split is what makes the behaviour
 testable in EditMode without a scene.
 
 **Longitudinal.** Throttle produces `EngineForce` at the rear axle, tapering to
-zero as the car approaches `MaxSpeed` (60 m/s), so acceleration is strongest off
+zero as the car approaches `MaxSpeed` (60 m/s in the reference car), so acceleration is strongest off
 the line. `BrakeForce` is split front/rear by `BrakeBias` (0.40 to the front);
 the handbrake is a separate rear-only brake, ignored below 10 m/s. An axle can
 never put down more longitudinal force than its grip, so a locked wheel slides
@@ -189,7 +207,7 @@ sideways speed over road speed, and near a standstill that road speed is held at
 a floor derived from the tyre's own stiffness. The same tyres therefore also stop
 a car that slides sideways or spins on the spot, without shaking it, and their
 force fades to nothing as the car comes to rest. Grip falls linearly
-from full at a standstill to `HighSpeedGrip` (0.65) at top speed, so the car is
+from full at a standstill to `HighSpeedGrip` (0.65) at `GripFadeSpeed` (60 m/s), so the car is
 planted in slow corners and progressively looser when fast. Because the rear
 force acts behind the centre of mass, counter-steer changes the front slip and
 therefore the yaw the car actually produces.
@@ -237,7 +255,7 @@ always full lock, so on the keyboard the setting scales how fast the wheels turn
 instead: full lock takes 0.27 s at 0.50x, 0.13 s at 1.00x, and 0.07 s at 2.00x.
 Full lock stays full lock, and the car's grip never changes with the setting.
 
-**Nitro.** The tank holds 2.5 seconds of boost, recharges in 8 seconds after a
+**Nitro.** In the reference car the tank holds 2.5 seconds of boost, recharges in 8 seconds after a
 0.8-second delay, and locks out when emptied until it is back to 25%. While
 boosting, `NitroForce` is added with authority tapering toward `NitroTopSpeed`
 (80 m/s), so the burst raises the ceiling instead of being swallowed by drag.
@@ -344,7 +362,8 @@ lap, position, race, current-lap and best-lap times, a km/h speedometer, a Nitro
 meter, a map of the Track with every car on it, and the time gap to the car
 ahead and the car behind. At each Checkpoint and at the line it shows for three
 seconds how far the lap is ahead of the best one (green) or behind it (red). A
-best lap saved before splits existed shows none until it is beaten. Every time
+best lap saved before splits existed shows none until it is beaten, and one saved
+before the cars differed belongs to the Velarca. Every time
 is rounded down to the hundredth, so the finish screen always matches the race
 clock. On screens wider than 16:9 the HUD scales with the height, so every line
 still fits. The Countdown is five start lights that fill red and turn green, a
