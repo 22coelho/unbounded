@@ -129,6 +129,9 @@ namespace Unbounded.Editor
 
             /// <summary>What covers each part of a car except its paint, by the name its model uses.</summary>
             public Dictionary<string, Material> Car;
+
+            /// <summary>A tail lamp while the car brakes.</summary>
+            public Material TailLampLit;
             public Material Nitro;
             public Material PlayerPaint;
             public Material[] OpponentPaint;
@@ -236,11 +239,12 @@ namespace Unbounded.Editor
                 ["tyre"] = materials.Tyre,
                 ["rim"] = ArtPalette.Lit("CarRim", ArtPalette.CarRim, 0.7f, 0.75f),
                 ["lamp"] = ArtPalette.Lit("CarLamp", ArtPalette.CarLamp, 0.9f),
-                ["tail"] = ArtPalette.Lit("CarTailLamp", ArtPalette.CarTailLamp, 0.85f),
+                ["tail"] = ArtPalette.Lamp("CarTailLamp", ArtPalette.CarTailLamp, 0.85f, 0f),
                 ["amber"] = ArtPalette.Lit("CarAmberLamp", ArtPalette.CarAmberLamp, 0.85f),
                 ["badge"] = ArtPalette.Lit("CarBadge", ArtPalette.CarBadge, 0.85f, 0.8f),
                 ["stripe"] = ArtPalette.Lit("CarStripe", ArtPalette.CarStripe, 0.72f, 0.1f)
             };
+            materials.TailLampLit = ArtPalette.Lamp("CarTailLampLit", ArtPalette.CarTailLamp, 0.85f, 6f);
 
             return materials;
         }
@@ -1124,6 +1128,10 @@ namespace Unbounded.Editor
                 AddWheelVisuals(root, bodies[i].Name, visual.transform);
                 root.SetActive(i == 0);
             }
+
+            var brakeLights = car.AddComponent<BrakeLights>();
+            brakeLights.Configure(controller, materials.Car["tail"], materials.TailLampLit);
+            EditorUtility.SetDirty(brakeLights);
 
             return car;
         }

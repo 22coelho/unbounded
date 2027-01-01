@@ -171,6 +171,20 @@ namespace Unbounded.Editor
             return material;
         }
 
+        /// <summary>
+        /// A lamp that gives off its own colour; a glow of zero is switched off.
+        /// Both states use the emissive shader, so the first time a lamp lights
+        /// up there is nothing new to build and the picture does not stall.
+        /// </summary>
+        public static Material Lamp(string name, Color color, float smoothness, float glow)
+        {
+            Material material = Lit(name, color, smoothness);
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", color * glow);
+            material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            return material;
+        }
+
         /// <summary>An alpha-clipped material, for the Kit's checkered flags and mesh fencing.</summary>
         public static Material Cutout(string name, Color tint, Texture2D map)
         {

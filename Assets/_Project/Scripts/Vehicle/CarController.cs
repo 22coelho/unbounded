@@ -35,6 +35,9 @@ namespace Unbounded.Vehicle
 
         public HandlingInput CurrentInput => _input;
 
+        /// <summary>Whether the driver is holding the brake or the handbrake, at any speed.</summary>
+        public bool IsBraking => _input.Brake > 0.001f || _input.Handbrake;
+
         public HandlingForces LastForces { get; private set; }
 
         public float NitroCharge => _model?.NitroCharge ?? 0f;
