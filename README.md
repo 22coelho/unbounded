@@ -136,7 +136,6 @@ frames.
 | Menu select | D-pad or left stick up/down | Up / Down or W / S |
 | Menu adjust | D-pad or left stick left/right | Left / Right or A / D |
 | Confirm a menu row | A / Cross | Enter |
-| Change car from the finish screen | X / Square | C |
 | Leave the car screen without changing, or the settings page | B / Circle or Start | Escape |
 | Main menu from the finish screen | Start | Escape |
 | Clear best lap and its splits in the pause menu | X / Square | Backspace |
@@ -155,29 +154,32 @@ and clearing the best lap. MAIN MENU in the pause menu, or Escape on the finish
 screen, leads back and gives up that race. The menu stops at its ends and only
 Enter, A, or the Quit button ends the game, so the driving keys never do.
 
-**Changing car.** YOUR CAR on the main screen, CHANGE CAR in the pause menu, or C
-on the finish screen opens the car screen: six cars (Velarca, Kamuro, Kronwald, Neuner, Stallard, and
-Picco) in eight colours, shown on the real car while the race waits. The opponents
-drive the last five. RACE saves the choice and starts a new race in
-it, or DONE saves it and returns to the main screen; going back leaves the race and the car as they were. Each car drives in its own way, so each keeps its
-own best lap. The colour changes nothing but the look.
+**Changing car.** YOUR CAR on the main screen opens the car screen: six cars
+(Velarca, Kamuro, Kronwald, Neuner, Stallard, and Picco) in eight colours, shown
+on the real car. DONE saves the choice, and going back leaves the car as it was.
+The car cannot be changed during a race, nor from the pause menu or the finish
+screen: go back to the main screen first. The opponents drive the last five. Each
+car drives in its own way, so each keeps its own best lap. The colour changes
+nothing but the look.
 
 **The six cars.** The car screen shows a bar for each stat. The numbers are
 multiples of the reference car, `HandlingConfig.Default`:
 
-| Car | Acceleration | Top speed | Handling | Nitro power | Nitro refill | Nitro tank |
-| --- | --- | --- | --- | --- | --- | --- |
-| Velarca | 1.00 | 1.10 | 1.03 | 0.88 | 0.83 | 1.05 |
-| Kamuro | 0.93 | 0.91 | 1.00 | 1.19 | 1.25 | 1.00 |
-| Kronwald | 0.91 | 1.03 | 1.01 | 1.00 | 1.00 | 1.40 |
-| Neuner | 1.11 | 0.98 | 1.04 | 0.81 | 0.95 | 0.88 |
-| Stallard | 1.16 | 0.99 | 0.98 | 1.05 | 0.77 | 0.72 |
-| Picco | 1.08 | 0.87 | 1.05 | 0.94 | 1.19 | 1.00 |
+| Car | Acceleration | Top speed | Handling | Nitro power | Nitro refill | Nitro tank | Without nitro |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Velarca | 0.95 | 1.28 | 0.98 | 1.20 | 0.70 | 0.95 | 212 km/h |
+| Kamuro | 0.92 | 0.84 | 0.97 | 1.45 | 1.70 | 1.10 | 139 km/h |
+| Kronwald | 0.90 | 1.00 | 1.01 | 0.95 | 0.95 | 1.75 | 166 km/h |
+| Neuner | 1.15 | 0.95 | 1.06 | 0.70 | 0.85 | 0.90 | 158 km/h |
+| Stallard | 1.35 | 1.00 | 0.94 | 1.20 | 0.65 | 0.55 | 166 km/h |
+| Picco | 1.18 | 0.78 | 1.09 | 1.05 | 1.35 | 1.10 | 129 km/h |
 
 They live in `Vehicle/CarStats`, which turns them into a `HandlingConfig`. Each
-bar runs from the worst of the six to the best, because a few per cent decides a
-race. The opponents drive with their cars' stats too, and `App/RaceGrid` adjusts
-each driver's pace so that no opponent wins or loses because of its car.
+bar runs from the worst of the six to the best. Nitro power is the push at
+108 km/h, and the speed nitro can reach follows the top speed. Handling has the
+smallest gaps, because a few per cent of grip already decides a race. The
+opponents drive with their cars' stats too, and `App/RaceGrid` adjusts each
+driver's pace so that no opponent wins or loses because of its car.
 `CarStatsTests` measures every stat, and the drift tests run in every car.
 
 ## The handling model
