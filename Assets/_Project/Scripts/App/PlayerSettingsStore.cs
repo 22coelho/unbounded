@@ -21,12 +21,12 @@ namespace Unbounded.App
 
         // The first car's keys, which were the only ones while all cars drove the
         // same. The others add their number, as it is saved in the body key. Times from
-        // before the cars drifted cannot be compared, so they stay where they were,
-        // without the version, and are not shown.
-        private const string BestLapKey = "race.bestLapTime.v2";
+        // before the cars drifted, or from the shorter Track, cannot be compared, so they
+        // stay where they were, under no version or the second, and are not shown.
+        private const string BestLapKey = "race.bestLapTime.v3";
 
         // The Lap time the Checkpoint times belong to, then the times themselves.
-        private const string BestLapSplitsKey = "race.bestLapSplits.v2";
+        private const string BestLapSplitsKey = "race.bestLapSplits.v3";
 
         /// <summary>Loads the saved settings, or the defaults on a first run.</summary>
         public static GameSettings LoadSettings()

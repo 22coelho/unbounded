@@ -183,9 +183,9 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [Test]
-        public void TimesFromBeforeTheCarsDriftedAreHiddenAndKept()
+        public void TimesFromBeforeTheCarsDriftedOrTheLongerTrackAreHiddenAndKept(
+            [Values("race.bestLapTime", "race.bestLapTime.v2")] string old)
         {
-            const string old = "race.bestLapTime";
             bool had = PlayerPrefs.HasKey(old);
             float before = PlayerPrefs.GetFloat(old);
             try
