@@ -609,7 +609,7 @@ namespace Unbounded.Editor
             {
                 Pose fence = track.SamplePose(150f + i * 10f, shape.BarrierOffset + 1.4f);
                 KitAssets.Spawn(KitAssets.Racing, "fenceStraight", palette, furniture, fence.position,
-                    fence.rotation, 1f);
+                    fence.rotation * Quaternion.Euler(0f, 90f, 0f), 1f);
             }
 
             AddSponsorBoards(track, furniture, palette, materials);
