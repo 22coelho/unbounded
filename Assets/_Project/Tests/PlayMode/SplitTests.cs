@@ -19,6 +19,7 @@ namespace Unbounded.Tests.PlayMode
     /// </summary>
     public sealed class SplitTests
     {
+        private const string BodyKey = "car.body";
         private const float Stride = 20f;
 
         /// <summary>A best Lap that no carried Lap can beat, and one that every carried Lap beats.</summary>
@@ -46,6 +47,7 @@ namespace Unbounded.Tests.PlayMode
         public void RestoreTheBestLap()
         {
             _saved.Restore();
+            PlayerPrefs.DeleteKey(BodyKey);
             Time.timeScale = 1f;
         }
 
@@ -134,19 +136,25 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator ANewBestLapIsSavedWithItsCheckpoints()
+        public IEnumerator ANewBestLapIsSavedWithItsCheckpoints([Values(0, 3)] int body)
         {
-            PlayerSettingsStore.SaveBestLap(Slow, SlowSplits);
+            var car = new CarChoice(body, 0);
+            var other = new CarChoice(body + 1, 0);
+            PlayerPrefs.SetInt(BodyKey, body);
+            PlayerSettingsStore.SaveBestLap(Slow, SlowSplits, car);
+            PlayerSettingsStore.SaveBestLap(Slow, SlowSplits, other);
             yield return StartRace();
             yield return CarryTo(_track.Path.Length + 3f);
 
-            Assert.That(PlayerSettingsStore.LoadBestLap(), Is.EqualTo(_race.Race.LastLapTime));
-            Assert.That(PlayerSettingsStore.LoadBestLapSplits(), Is.EqualTo(_race.Race.LastLapSplits.ToArray()));
+            Assert.That(PlayerSettingsStore.LoadBestLap(car), Is.EqualTo(_race.Race.LastLapTime));
+            Assert.That(PlayerSettingsStore.LoadBestLapSplits(car), Is.EqualTo(_race.Race.LastLapSplits.ToArray()));
             Assert.That(_race.Race.LastLapSplits.Count, Is.EqualTo(_track.Checkpoints.Count));
 
             _race.SendMessage("ClearBestLap");
-            Assert.That(PlayerPrefs.HasKey(BestLapBackup.TimeKey), Is.False);
-            Assert.That(PlayerPrefs.HasKey(BestLapBackup.SplitsKey), Is.False, "Clearing takes the splits too.");
+            Assert.That(PlayerSettingsStore.LoadBestLap(car), Is.Zero);
+            Assert.That(PlayerSettingsStore.LoadBestLapSplits(car), Is.Empty, "Clearing takes the splits too.");
+            Assert.That(PlayerSettingsStore.LoadBestLap(other), Is.EqualTo(Slow), "Another car keeps its own.");
+            Assert.That(PlayerSettingsStore.LoadBestLapSplits(other), Is.EqualTo(SlowSplits));
             Assert.That(Split.gameObject.activeSelf, Is.False);
             yield return CarryTo(_track.Path.Length + Gate(0) + 3f);
             Assert.That(Split.gameObject.activeSelf, Is.False, "There is nothing left to compare with.");

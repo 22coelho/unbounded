@@ -9,7 +9,7 @@ namespace Unbounded.App
 {
     /// <summary>
     /// Reads and writes the small persistent slice of the game: the two
-    /// settings, the player's car, and the best Lap with its Checkpoint times. PlayerPrefs is deliberate here —
+    /// settings, the player's car, and each car's best Lap with its Checkpoint times. PlayerPrefs is deliberate here —
     /// there is no profile data worth inventing a file format for.
     /// </summary>
     public static class PlayerSettingsStore
@@ -18,6 +18,9 @@ namespace Unbounded.App
         private const string SteeringSensitivityKey = "settings.steeringSensitivity";
         private const string CarBodyKey = "car.body";
         private const string CarPaintKey = "car.paint";
+
+        // The first car's keys, which were the only ones while all cars drove the
+        // same. The others add their number, as it is saved in the body key.
         private const string BestLapKey = "race.bestLapTime";
 
         // The Lap time the Checkpoint times belong to, then the times themselves.
@@ -56,17 +59,17 @@ namespace Unbounded.App
             PlayerPrefs.Save();
         }
 
-        /// <summary>The saved best Lap in seconds, or zero when none is stored.</summary>
-        public static float LoadBestLap() => PlayerPrefs.GetFloat(BestLapKey, 0f);
+        /// <summary>A car's saved best Lap in seconds, or zero when none is stored. The colour does not matter.</summary>
+        public static float LoadBestLap(CarChoice car = default) => PlayerPrefs.GetFloat(KeyFor(BestLapKey, car), 0f);
 
         /// <summary>
         /// The Checkpoint times of the saved best Lap, or none. Times that were
         /// saved with another Lap are ignored: an older version of the game
         /// replaces the best Lap without touching them.
         /// </summary>
-        public static float[] LoadBestLapSplits()
+        public static float[] LoadBestLapSplits(CarChoice car = default)
         {
-            string[] saved = PlayerPrefs.GetString(BestLapSplitsKey, string.Empty).Split(';');
+            string[] saved = PlayerPrefs.GetString(KeyFor(BestLapSplitsKey, car), string.Empty).Split(';');
             var times = new float[saved.Length];
             for (int i = 0; i < saved.Length; i++)
             {
@@ -76,31 +79,34 @@ namespace Unbounded.App
                 }
             }
 
-            return times[0] == LoadBestLap() ? times.Skip(1).ToArray() : Array.Empty<float>();
+            return times[0] == LoadBestLap(car) ? times.Skip(1).ToArray() : Array.Empty<float>();
         }
 
-        public static void SaveBestLap(float seconds, IReadOnlyList<float> splits = null)
+        public static void SaveBestLap(float seconds, IReadOnlyList<float> splits = null,
+            CarChoice car = default)
         {
-            PlayerPrefs.SetFloat(BestLapKey, seconds);
+            PlayerPrefs.SetFloat(KeyFor(BestLapKey, car), seconds);
             if (splits != null && splits.Count > 0)
             {
-                PlayerPrefs.SetString(BestLapSplitsKey, string.Join(";",
+                PlayerPrefs.SetString(KeyFor(BestLapSplitsKey, car), string.Join(";",
                     splits.Prepend(seconds).Select(time => time.ToString("R", CultureInfo.InvariantCulture))));
             }
             else
             {
-                PlayerPrefs.DeleteKey(BestLapSplitsKey);
+                PlayerPrefs.DeleteKey(KeyFor(BestLapSplitsKey, car));
             }
 
             PlayerPrefs.Save();
         }
 
-        /// <summary>Removes the stored best Lap, for a deliberate reset.</summary>
-        public static void ClearBestLap()
+        /// <summary>Removes a car's stored best Lap, for a deliberate reset.</summary>
+        public static void ClearBestLap(CarChoice car = default)
         {
-            PlayerPrefs.DeleteKey(BestLapKey);
-            PlayerPrefs.DeleteKey(BestLapSplitsKey);
+            PlayerPrefs.DeleteKey(KeyFor(BestLapKey, car));
+            PlayerPrefs.DeleteKey(KeyFor(BestLapSplitsKey, car));
             PlayerPrefs.Save();
         }
+
+        private static string KeyFor(string key, CarChoice car) => car.Body == 0 ? key : key + "." + car.Body;
     }
 }

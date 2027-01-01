@@ -244,6 +244,33 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator EachCarHasItsOwnBestLap()
+        {
+            var other = new CarChoice(1, 0);
+            PlayerSettingsStore.SaveBestLap(61.5f);
+            PlayerSettingsStore.SaveBestLap(72.25f, null, other);
+            yield return Open();
+            Assert.That(Line("Best Lap"), Does.Contain(RaceClock.Format(61.5f)));
+
+            yield return Tap(Key.DownArrow);
+            yield return Tap(Key.Enter);
+            yield return Tap(Key.RightArrow);
+            yield return Tap(Key.DownArrow);
+            yield return Tap(Key.DownArrow);
+            yield return Tap(Key.Enter);
+            Assert.That(_look.Choice, Is.EqualTo(other));
+            Assert.That(Line("Best Lap"), Does.Contain(RaceClock.Format(72.25f)));
+
+            yield return Tap(Key.DownArrow);
+            yield return Tap(Key.Enter);
+            yield return Tap(Key.DownArrow);
+            yield return Tap(Key.DownArrow);
+            yield return Tap(Key.Enter);
+            Assert.That(PlayerSettingsStore.LoadBestLap(other), Is.Zero);
+            Assert.That(PlayerSettingsStore.LoadBestLap(), Is.EqualTo(61.5f), "Only this car's may be cleared.");
+        }
+
+        [UnityTest]
         public IEnumerator OnlyConfirmOnQuitOrTheQuitKeyEndsTheGame()
         {
             yield return Open();

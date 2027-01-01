@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Unbounded.Core;
 using Unbounded.Race;
 using Unbounded.Track;
@@ -66,7 +67,11 @@ namespace Unbounded.App
         private int _playerPosition = 1;
 
         private GameSettings _settings = GameSettings.Default;
-        private BestLapRecord _bestLap = new BestLapRecord();
+
+        // One for each car, because each drives differently.
+        private readonly BestLapRecord[] _records =
+            CarChoice.Bodies.Select(_ => new BestLapRecord()).ToArray();
+
         private readonly MenuCursor _pauseMenu =
             new MenuCursor(RaceHud.PauseRows, row => row >= RaceHud.ChangeCarRow);
 
@@ -74,6 +79,9 @@ namespace Unbounded.App
         private CarChoice _car;
         private int _drivenBody = -1;
         private bool _skipMainMenu;
+
+        /// <summary>The best Lap in the car the Race is driven in.</summary>
+        private BestLapRecord BestLap => _records[_car.Body];
 
         /// <summary>The Race being run.</summary>
         public RaceState Race => _race;
@@ -202,8 +210,12 @@ namespace Unbounded.App
         {
             AudioListener.pause = false;
             _settings = PlayerSettingsStore.LoadSettings();
-            _bestLap = new BestLapRecord(
-                PlayerSettingsStore.LoadBestLap(), PlayerSettingsStore.LoadBestLapSplits());
+            for (int body = 0; body < _records.Length; body++)
+            {
+                var car = new CarChoice(body, 0);
+                _records[body] = new BestLapRecord(
+                    PlayerSettingsStore.LoadBestLap(car), PlayerSettingsStore.LoadBestLapSplits(car));
+            }
 
             if (_lapProgress == null)
             {
@@ -464,7 +476,7 @@ namespace Unbounded.App
         }
 
         private void ShowMainScreen() =>
-            _mainScreen.Show(_car, _settings, _bestLap.HasTime, _bestLap.Time);
+            _mainScreen.Show(_car, _settings, BestLap.HasTime, BestLap.Time);
 
         /// <summary>
         /// Opens the car screen over the pause or finish screen. Nothing moves
@@ -550,19 +562,19 @@ namespace Unbounded.App
 
             int lapsBefore = _race.LapsCompleted;
             _race.CompleteLap(crossedAt - _steppedAt);
-            if (_race.LapsCompleted > lapsBefore && _bestLap.Splits.Count > 0)
+            if (_race.LapsCompleted > lapsBefore && BestLap.Splits.Count > 0)
             {
-                ShowSplit(_race.LastLapTime, _bestLap.Time);
+                ShowSplit(_race.LastLapTime, BestLap.Time);
             }
 
             // The player's Lap event is the only one that reaches here, so a
             // faster Lap replaces the stored record and is written out at once.
-            if (_race.LastLapTime > 0f && _bestLap.TryRecord(_race.LastLapTime, _race.LastLapSplits))
+            if (_race.LastLapTime > 0f && BestLap.TryRecord(_race.LastLapTime, _race.LastLapSplits))
             {
                 _bestLapImprovedThisRace = true;
                 if (SavesProgress)
                 {
-                    PlayerSettingsStore.SaveBestLap(_bestLap.Time, _bestLap.Splits);
+                    PlayerSettingsStore.SaveBestLap(BestLap.Time, BestLap.Splits, _car);
                 }
             }
         }
@@ -571,9 +583,9 @@ namespace Unbounded.App
         private void OnCheckpointPassed(int checkpoint, double passedAt)
         {
             if (_race != null && _race.PassCheckpoint(checkpoint, passedAt - _steppedAt) &&
-                checkpoint < _bestLap.Splits.Count)
+                checkpoint < BestLap.Splits.Count)
             {
-                ShowSplit(_race.Splits[checkpoint], _bestLap.Splits[checkpoint]);
+                ShowSplit(_race.Splits[checkpoint], BestLap.Splits[checkpoint]);
             }
         }
 
@@ -1022,12 +1034,12 @@ namespace Unbounded.App
 
             _hud.SetRaceTime(_race.RaceTime);
             _hud.SetLapTime(_race.CurrentLapTime);
-            _hud.SetBestLap(_bestLap.Time, _bestLap.HasTime);
+            _hud.SetBestLap(BestLap.Time, BestLap.HasTime);
             _hud.SetPaused(_paused);
 
             if (_paused)
             {
-                _hud.ShowPauseMenu(_settings, _pauseMenu.Row, _bestLap.HasTime, _bestLap.Time);
+                _hud.ShowPauseMenu(_settings, _pauseMenu.Row, BestLap.HasTime, BestLap.Time);
             }
 
             RefreshStandings();
@@ -1037,7 +1049,7 @@ namespace Unbounded.App
             if (_race.Phase == RacePhase.Finished)
             {
                 RefreshResults();
-                _hud.ShowFinish(_race.RaceTime, _bestLap.Time, _bestLap.HasTime,
+                _hud.ShowFinish(_race.RaceTime, BestLap.Time, BestLap.HasTime,
                     _race.LapTimes, _bestLapImprovedThisRace, _results);
             }
             else
@@ -1130,17 +1142,17 @@ namespace Unbounded.App
             }
         }
 
-        /// <summary>Drops the stored best Lap, but only when the player asks for it.</summary>
+        /// <summary>Drops this car's stored best Lap, but only when the player asks for it.</summary>
         private void ClearBestLap()
         {
-            if (!_bestLap.Clear())
+            if (!BestLap.Clear())
             {
                 return;
             }
 
             if (SavesProgress)
             {
-                PlayerSettingsStore.ClearBestLap();
+                PlayerSettingsStore.ClearBestLap(_car);
             }
 
             _hud?.HideSplit();
