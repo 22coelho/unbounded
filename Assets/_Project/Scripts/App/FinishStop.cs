@@ -13,7 +13,7 @@ namespace Unbounded.App
     public sealed class FinishStop
     {
         /// <summary>How close to the edge of the Road the car may settle, in metres.</summary>
-        private const float EdgeMargin = 2f;
+        private const float EdgeMargin = 2.2f;
 
         private const float MinLookahead = 8f;
         private const float LookaheadSeconds = 0.45f;
