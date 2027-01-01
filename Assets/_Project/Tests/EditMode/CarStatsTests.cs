@@ -73,6 +73,25 @@ namespace Unbounded.Tests.EditMode
             Assert.That(better.Max(), Is.GreaterThan(2), "It needs something it is bad at.");
         }
 
+        /// <summary>The player must feel which car they chose, so the field may not drift back together.</summary>
+        [Test]
+        public void TheCarsAreFarApart()
+        {
+            CarStats[] cars = Enumerable.Range(0, CarChoice.Bodies.Count)
+                .Select(body => CarStats.For(new CarChoice(body, 0))).ToArray();
+            float[] tops = cars.Select(car => Launch(car.ToHandling()).Top * 3.6f).ToArray();
+            Assert.That(tops.Max() - tops.Min(), Is.GreaterThan(75f), "Top speeds, in km/h.");
+
+            // Best over worst. Grip decides every corner, so it needs the
+            // least; more acceleration than this and the throttle starts a slide.
+            float[] apart = { 1.3f, 1.5f, 1.15f, 2f, 2f, 2f };
+            for (int stat = 0; stat < CarStats.Count; stat++)
+            {
+                float[] values = cars.Select(car => car.Get(stat)).ToArray();
+                Assert.That(values.Max() / values.Min(), Is.GreaterThan(apart[stat]), CarStats.Names[stat]);
+            }
+        }
+
         [Test]
         public void TheBestCarFillsABarAndTheWorstStillShowsSome([Range(0, CarStats.Count - 1)] int stat)
         {

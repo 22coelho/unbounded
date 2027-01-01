@@ -23,12 +23,12 @@ namespace Unbounded.Vehicle
         // first two stats: change those, and CarStatsTests says what is off.
         private static readonly CarStats[] Cars =
         {
-            new CarStats(1.00f, 1.10f, 1.03f, 0.88f, 0.83f, 1.05f, engine: 8595f, drag: 0.231f), // VELARCA
-            new CarStats(0.93f, 0.91f, 1.00f, 1.19f, 1.25f, 1.00f, engine: 8892f, drag: 0.496f), // KAMURO
-            new CarStats(0.91f, 1.03f, 1.01f, 1.00f, 1.00f, 1.40f, engine: 8114f, drag: 0.248f), // KRONWALD
-            new CarStats(1.11f, 0.98f, 1.04f, 0.81f, 0.95f, 0.88f, engine: 10036f, drag: 0.520f), // NEUNER
-            new CarStats(1.16f, 0.99f, 0.98f, 1.05f, 0.77f, 0.72f, engine: 10397f, drag: 0.544f), // STALLARD
-            new CarStats(1.08f, 0.87f, 1.05f, 0.94f, 1.19f, 1.00f, engine: 10570f, drag: 0.812f) // PICCO
+            new CarStats(0.95f, 1.25f, 1.02f, 0.80f, 0.60f, 1.10f, engine: 7811f, drag: 0.076f), // VELARCA
+            new CarStats(0.88f, 0.84f, 0.95f, 1.75f, 1.80f, 1.25f, engine: 8970f, drag: 0.652f), // KAMURO
+            new CarStats(0.91f, 1.12f, 1.00f, 0.80f, 0.80f, 2.00f, engine: 7822f, drag: 0.150f), // KRONWALD
+            new CarStats(1.15f, 0.92f, 1.10f, 0.50f, 0.70f, 0.60f, engine: 10782f, drag: 0.729f), // NEUNER
+            new CarStats(1.20f, 1.02f, 0.98f, 1.25f, 0.60f, 0.60f, engine: 10568f, drag: 0.520f), // STALLARD
+            new CarStats(1.04f, 0.77f, 1.14f, 0.95f, 1.50f, 1.00f, engine: 11451f, drag: 1.296f) // PICCO
         };
 
         /// <summary>What the stats are called, in the order <see cref="Get"/> numbers them.</summary>

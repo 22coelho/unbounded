@@ -41,7 +41,8 @@ namespace Unbounded.Tests.EditMode
 
             Run(model, ref motion, default, 0.2f);
             float deceleration = (10f - PlanarSpeed(motion)) / 0.2f;
-            Assert.That(deceleration, Is.InRange(8f, 16f),
+            float handling = _handling.FrontLateralGrip / HandlingConfig.Default.FrontLateralGrip;
+            Assert.That(deceleration, Is.InRange(8f * handling, 16f * handling),
                 "A full sideways slide should scrub speed at about the car's 15 m/s² of grip.");
 
             Run(model, ref motion, default, 1.8f);
