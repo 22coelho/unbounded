@@ -58,6 +58,7 @@ namespace Unbounded.App
         private FinishParking _parking;
         private FinishedCars _finishedCars;
         private float[] _distances;
+        private float[] _laterals;
         private float[] _speeds;
         private bool[] _finished;
         private int[] _order;
@@ -624,6 +625,7 @@ namespace Unbounded.App
             _finishedCars?.MakeSolid();
             _finishedCars = null;
             _distances = new float[opponents + 1];
+            _laterals = new float[opponents + 1];
             _speeds = new float[opponents + 1];
             _finished = new bool[opponents + 1];
             _placesSettled = false;
@@ -855,6 +857,7 @@ namespace Unbounded.App
             }
 
             _distances[0] = _lapProgress.TrackDistance;
+            _laterals[0] = track.Project(_lapProgress.transform.position).LateralOffset;
             _speeds[0] = 0f;
             _finished[0] = true;
             for (int i = 1; i < _distances.Length; i++)
@@ -863,7 +866,9 @@ namespace Unbounded.App
                 bool there = opponent != null && opponent.Car != null;
 
                 // A stopping car no longer follows its own distance.
-                _distances[i] = there ? track.Project(opponent.Car.transform.position).Distance : float.NaN;
+                TrackProjection at = there ? track.Project(opponent.Car.transform.position) : default;
+                _distances[i] = there ? at.Distance : float.NaN;
+                _laterals[i] = at.LateralOffset;
                 _speeds[i] = there ? opponent.Car.SpeedMetresPerSecond : 0f;
                 _finished[i] = there && opponent.LapsCompleted >= _race.TotalLaps;
             }
@@ -882,7 +887,7 @@ namespace Unbounded.App
                 }
             }
 
-            _parking.Step(_distances, _speeds, _finished, track.Path.Length);
+            _parking.Step(_distances, _laterals, _speeds, _finished, track.Path.Length);
         }
 
         private FinishedCars FinishedCars()

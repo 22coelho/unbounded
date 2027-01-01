@@ -10,7 +10,7 @@ namespace Unbounded.Tests.EditMode
         /// <summary>Steps a field of the player and two opponents once, and says who has been told to stop.</summary>
         private static bool[] Step(FinishParking parking, float[] distances, float[] speeds, params bool[] finished)
         {
-            parking.Step(distances, speeds, finished, Lap);
+            parking.Step(distances, new[] { 0f, -4f, 4f }, speeds, finished, Lap);
             return new[] { parking.IsParked(0), parking.IsParked(1), parking.IsParked(2) };
         }
 
@@ -57,6 +57,24 @@ namespace Unbounded.Tests.EditMode
             at[1] = 30f;
             at[2] = 10f;
             Assert.That(Step(parking, at, speeds, true, true, true), Is.EqualTo(new[] { true, true, true }));
+        }
+
+        [Test]
+        public void ACarRightBehindAnotherInItsLaneDoesNotStopWithIt()
+        {
+            var parking = new FinishParking(3);
+            float[] at = { 400f, 30f, 24f };
+            float[] sides = { 0f, 3f, 4f };
+            float[] speeds = { 0f, 40f, 42f };
+            bool[] finished = { true, true, true };
+
+            parking.Step(at, sides, speeds, finished, Lap);
+            Assert.That(parking.IsParked(1), Is.True);
+            Assert.That(parking.IsParked(2), Is.False, "It would come to rest inside the one in front.");
+
+            at[2] = 36f;
+            parking.Step(at, sides, speeds, finished, Lap);
+            Assert.That(parking.IsParked(2), Is.True, "Once past, the Road ahead is clear.");
         }
     }
 }

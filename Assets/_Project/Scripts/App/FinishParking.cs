@@ -23,6 +23,9 @@ namespace Unbounded.App
         /// <summary>Metres within which a car still racing counts as right behind.</summary>
         private const float FollowingDistance = 60f;
 
+        /// <summary>Metres to the side within which two cars stopping together would end up in each other.</summary>
+        private const float SameLane = 2.6f;
+
         private readonly bool[] _parked;
         private readonly bool[] _parking;
 
@@ -40,25 +43,26 @@ namespace Unbounded.App
 
         /// <summary>
         /// One look at the field. The arrays are in field order: metres along the
-        /// Track, metres per second, and whether the car has finished. A car that
+        /// Track, metres to the right of its Centreline, metres per second, and whether the car has finished. A car that
         /// is not there has a distance that is not a number. The player comes
         /// first and stops at the finish whatever is around: nobody drives it.
         /// </summary>
-        public void Step(float[] distances, float[] speeds, bool[] finished, float lapLength)
+        public void Step(float[] distances, float[] laterals, float[] speeds, bool[] finished, float lapLength)
         {
             _parked[0] |= finished[0];
 
             // Opponents that finish together stop together, so all are decided first.
+            // Only one right behind another, in the same lane, drives on round it.
             for (int car = 0; car < _parked.Length; car++)
             {
                 _parking[car] = _parked[car] ||
-                                finished[car] && MayStop(car, distances, speeds, finished, lapLength);
+                                finished[car] && MayStop(car, distances, laterals, speeds, finished, lapLength);
             }
 
             Array.Copy(_parking, _parked, _parked.Length);
         }
 
-        private bool MayStop(int car, float[] distances, float[] speeds, bool[] finished, float lapLength)
+        private bool MayStop(int car, float[] distances, float[] laterals, float[] speeds, bool[] finished, float lapLength)
         {
             float needed = Room + StoppingDistance * speeds[car] * speeds[car];
             for (int other = 0; other < _parked.Length; other++)
@@ -70,6 +74,11 @@ namespace Unbounded.App
 
                 float ahead = Mathf.Repeat(distances[other] - distances[car], lapLength);
                 if (_parked[other] ? ahead < needed : !finished[other] && lapLength - ahead < FollowingDistance)
+                {
+                    return false;
+                }
+
+                if (finished[other] && ahead < Room && Mathf.Abs(laterals[other] - laterals[car]) < SameLane)
                 {
                     return false;
                 }
