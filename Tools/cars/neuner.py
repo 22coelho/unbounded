@@ -22,10 +22,10 @@ def build(path=None):
         side=(.34, .50, .64, .78))
     c.screens(side=(3.10, 6.95), panes=((3.22, 5.0), (5.12, 6.8)), low=.17, rear=(.40, .92))
     c.emblem('top', .24, NINE, .035)
-    # Nose: round upright lamps on top of the wings, and a plain bumper.
+    # Nose: round lamps that stand clear of the wings all round, and a plain bumper.
     for q in (-1, 1):
-        p = (q * .600, c.y(.265), .590)
-        c.keep(c.tube('lamp', p, (q * .12, 1, .42), [(-.20, .118), (.022, .116), (.032, .100), (.044, .070), (.050, .001)],
+        p = (q * .600, c.y(.200), .570)
+        c.keep(c.tube('lamp', p, (q * .12, 1, .80), [(-.20, .118), (.050, .116), (.060, .100), (.072, .070), (.078, .001)],
                       ['paint', 'rim', 'lamp', 'lamp'], [0, 1, 2, 3], 24, False), 'paint')
     c.panel('front', [(-.50, .215), (.50, .215), (.52, .300), (-.52, .300)], .004, n=(10, 2), both=False)
     c.panel('front', [(-.66, .385), (.66, .385), (.66, .410), (-.66, .410)], .012, n=(14, 1), depth=.02, both=False)
