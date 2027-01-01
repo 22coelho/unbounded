@@ -181,6 +181,28 @@ namespace Unbounded.Tests.EditMode
             }
         }
 
+        /// <summary>Projection passes over stretches that look too far away; it must never pass over the right one.</summary>
+        [Test]
+        public void NoSampleIsCloserThanTheProjection()
+        {
+            TrackPath path = CreatePath();
+            var random = new System.Random(7);
+
+            for (int i = 0; i < 300; i++)
+            {
+                var point = new Vector3((float)random.NextDouble() * 900f - 800f, 0f,
+                    (float)random.NextDouble() * 1200f - 550f);
+                float projected = Mathf.Abs(path.Project(point).LateralOffset);
+                float closest = float.MaxValue;
+                for (float distance = 0f; distance < path.Length; distance += 4f)
+                {
+                    closest = Mathf.Min(closest, Vector3.Distance(path.SamplePosition(distance), point));
+                }
+
+                Assert.That(projected, Is.LessThan(closest + 0.05f), $"Another place is closer to {point}.");
+            }
+        }
+
         [Test]
         public void TheAuthoredCircuitStartsOnANorthboundStraight()
         {
