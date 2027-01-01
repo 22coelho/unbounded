@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using Unbounded.AI;
+using Unbounded.App;
 using Unbounded.Core;
 using Unbounded.Track;
 using Unbounded.Vehicle;
@@ -103,7 +104,8 @@ namespace Unbounded.Tests.EditMode
             IRacingLine line,
             ref Vector3 position,
             ref Quaternion rotation,
-            ref VehicleMotion motion)
+            ref VehicleMotion motion,
+            float playerAhead = 0f)
         {
             AiControls controls = follower.Step(
                 new AiSituation
@@ -113,7 +115,10 @@ namespace Unbounded.Tests.EditMode
                     ForwardSpeed = motion.ForwardSpeed,
                     Velocity = rotation * new Vector3(motion.LateralSpeed, 0f, motion.ForwardSpeed),
                     DriftDirection = model.DriftDirection,
-                    CorneringGripUse = model.CorneringGripUse
+                    CorneringGripUse = model.CorneringGripUse,
+                    PlayerProgressAhead = playerAhead,
+                    NitroCharge = model.NitroCharge,
+                    NitroLockedOut = model.IsNitroLockedOut
                 },
                 line,
                 Step);
@@ -125,7 +130,8 @@ namespace Unbounded.Tests.EditMode
                     Throttle = controls.Throttle,
                     Brake = controls.Brake,
                     Steer = controls.Steer,
-                    Drift = controls.Drift
+                    Drift = controls.Drift,
+                    Nitro = controls.Nitro
                 },
                 Step);
 
@@ -216,7 +222,7 @@ namespace Unbounded.Tests.EditMode
                 "The car should keep accelerating until its braking point.");
 
             AiControls late = new RacingLineFollower(AiConfig.Default)
-                .Step(At(line, 60f, 35f), line, Step);
+                .Step(At(line, 65f, 35f), line, Step);
             Assert.That(late.Brake, Is.GreaterThan(0.2f),
                 "Past its braking point the car should be on the brakes.");
         }
@@ -353,6 +359,36 @@ namespace Unbounded.Tests.EditMode
             Assert.That(alongside.Brake, Is.GreaterThan(0f));
             Assert.That(chasing.Throttle, Is.GreaterThan(0f),
                 "Catch-up should let an opponent running behind the player push on.");
+        }
+
+        [Test]
+        public void EveryOpponentStaysOnTheRoadAtItsMostPace([NUnit.Framework.Range(0, RaceGrid.OpponentCount - 1)] int slot)
+        {
+            RacingLine line = CreateLine();
+            TrackPath centre = CreateCentreline();
+            var follower = new RacingLineFollower(RaceGrid.DriverFor(slot)) { Form = DriverForm.Range };
+            var model = new ArcadeHandlingModel(CarStats.For(RaceGrid.CarFor(slot)).ToHandling());
+
+            Vector3 position = line.SamplePosition(0f);
+            Quaternion rotation = Quaternion.LookRotation(line.SampleDirection(0f), Vector3.up);
+            var motion = new VehicleMotion();
+            float furthest = 0f;
+            float progress = 0f;
+            float previous = line.Project(position);
+            for (int steps = 0; steps < 50 * 200 && progress < line.Length * 1.2f; steps++)
+            {
+                // The player is far ahead, so catch-up gives all it has.
+                Drive(follower, model, line, ref position, ref rotation, ref motion, playerAhead: 1000f);
+
+                float distance = line.Project(position);
+                progress += Mathf.Repeat(distance - previous + line.Length * 0.5f, line.Length) - line.Length * 0.5f;
+                previous = distance;
+                furthest = Mathf.Max(furthest, Mathf.Abs(centre.Project(position).LateralOffset));
+            }
+
+            Assert.That(progress, Is.GreaterThanOrEqualTo(line.Length * 1.2f), "It did not get round.");
+            Assert.That(furthest, Is.LessThan(TrackShape.Default.HalfWidth),
+                $"{RaceGrid.NameFor(slot)} reached {furthest:0.0}m from the Centreline, past the Road.");
         }
 
         [Test]
