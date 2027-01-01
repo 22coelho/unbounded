@@ -8,7 +8,10 @@ namespace Unbounded.App
     /// angle, and speed widens the field of view; both are eased toward their
     /// target so a flickering slip sample cannot make the view jitter. Nitro
     /// opens the lens a little further and adds a rush that the rig turns into
-    /// a faint tremor and streaks at the screen's edges.
+    /// a faint tremor, and streaks and a blur at the screen's edges.
+    ///
+    /// The camera looks along the way the car travels, not the way its nose
+    /// points, so a drift shows the car's side and swings it to the outside of the corner.
     ///
     /// The whole input is a slip angle, a speed, and whether Nitro is burning. Normal cornering stays
     /// below <see cref="Settings.LeanStartSlipAngle"/>, so the lean is exactly
@@ -17,7 +20,7 @@ namespace Unbounded.App
     public sealed class ChaseCameraFeedback
     {
         /// <summary>The chase camera's authored lens angle, shared with the scene builder.</summary>
-        public const float DefaultFieldOfView = 62f;
+        public const float DefaultFieldOfView = 56f;
 
         /// <summary>
         /// Tuning for the camera feedback. Speeds are metres per second,
@@ -77,10 +80,26 @@ namespace Unbounded.App
             /// <summary>Time constant for the lean to follow the slip angle.</summary>
             public float LeanDamping;
 
+            /// <summary>The most the view turns away from the nose, towards the travel.</summary>
+            public float MaxViewAngle;
+
+            /// <summary>Forward speeds between which the view goes over from the nose to the travel.</summary>
+            public float ViewStartSpeed;
+            public float ViewFullSpeed;
+
+            /// <summary>Time constant for the view to follow the travel.</summary>
+            public float ViewDamping;
+
+            /// <summary>Metres towards the inside of the corner the lens aims for each degree of slip.</summary>
+            public float InsideAimPerDegree;
+
+            /// <summary>Time constant for that aim, slower than the view so the car is seen to swing out.</summary>
+            public float InsideAimDamping;
+
             public static Settings Default => new Settings
             {
                 BaseFieldOfView = DefaultFieldOfView,
-                SpeedFieldOfViewGain = 14f,
+                SpeedFieldOfViewGain = 12f,
                 FieldOfViewFullSpeed = 60f,
                 FieldOfViewDamping = 0.25f,
                 NitroFieldOfViewGain = 5f,
@@ -92,8 +111,14 @@ namespace Unbounded.App
                 LeanStartSlipAngle = 12f,
                 LeanFullSlipAngle = 22f,
                 LeanMinSpeed = 10f,
-                MaxLeanAngle = 6f,
-                LeanDamping = 0.12f
+                MaxLeanAngle = 5f,
+                LeanDamping = 0.12f,
+                MaxViewAngle = 38f,
+                ViewStartSpeed = 3f,
+                ViewFullSpeed = 8f,
+                ViewDamping = 0.08f,
+                InsideAimPerDegree = 0.045f,
+                InsideAimDamping = 0.2f
             };
         }
 
@@ -102,6 +127,8 @@ namespace Unbounded.App
         private float _speedFieldOfView;
         private float _nitro;
         private float _speedRush;
+        private float _viewAngle;
+        private float _insideAim;
 
         public ChaseCameraFeedback(Settings settings)
         {
@@ -111,6 +138,12 @@ namespace Unbounded.App
 
         /// <summary>Roll of the lens into the drift, in degrees. Positive follows a positive slip.</summary>
         public float LeanAngle => _leanAngle;
+
+        /// <summary>Degrees the view is turned from the nose towards the travel. Positive is to the right.</summary>
+        public float ViewAngle => _viewAngle;
+
+        /// <summary>Metres to the right of the car the lens aims at, which puts the car to the left.</summary>
+        public float InsideAim => _insideAim;
 
         /// <summary>Current lens angle, in degrees.</summary>
         public float FieldOfView => _speedFieldOfView + _settings.NitroFieldOfViewGain * _nitro;
@@ -145,6 +178,21 @@ namespace Unbounded.App
             float direction = slipAngleDegrees < 0f ? -1f : 1f;
             float leanTarget = direction * DriftAmount(slipAngleDegrees, speed) * _settings.MaxLeanAngle;
             _leanAngle = Ease(_leanAngle, leanTarget, _settings.LeanDamping, dt);
+        }
+
+        /// <summary>
+        /// Advances where the camera looks by one frame. <paramref name="forwardSpeed"/>
+        /// is along the nose, so a car that reverses or has been stopped is seen from behind.
+        /// </summary>
+        public void StepView(float slipAngleDegrees, float forwardSpeed, float deltaTime)
+        {
+            float dt = Math.Max(0f, deltaTime);
+            float span = Math.Max(0.01f, _settings.ViewFullSpeed - _settings.ViewStartSpeed);
+            float target = Clamp01((forwardSpeed - _settings.ViewStartSpeed) / span) *
+                           Math.Max(-_settings.MaxViewAngle, Math.Min(_settings.MaxViewAngle, slipAngleDegrees));
+
+            _viewAngle = Ease(_viewAngle, target, _settings.ViewDamping, dt);
+            _insideAim = Ease(_insideAim, -target * _settings.InsideAimPerDegree, _settings.InsideAimDamping, dt);
         }
 
         /// <summary>

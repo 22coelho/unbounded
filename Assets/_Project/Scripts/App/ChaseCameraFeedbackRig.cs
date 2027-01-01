@@ -9,7 +9,8 @@ namespace Unbounded.App
     /// Feeds the car's slip angle and speed into <see cref="ChaseCameraFeedback"/>
     /// and applies the result at the end of the Cinemachine pipeline: a roll
     /// into a drift, a wider lens with speed, and the rush of Nitro: a wider
-    /// lens still, a faint tremor, and streaks at the screen's edges. The camera
+    /// lens still, a faint tremor, and streaks and a blur at the screen's edges. It
+    /// also turns the point the camera follows towards the car's travel. The camera
     /// reads the car directly, so no handling detail has to leave the Vehicle assembly.
     ///
     /// This is a Cinemachine extension rather than a late transform tweak: the
@@ -23,11 +24,13 @@ namespace Unbounded.App
         [SerializeField] private CameraShake.Settings _shakeSettings = CameraShake.Settings.Default;
         [SerializeField] private CarController _car;
         [SerializeField] private SpeedStreaks _streaks;
+        [SerializeField] private Transform _view;
 
         private ChaseCameraFeedback _feedback;
         private CameraShake _shake;
         private Rigidbody _body;
         private LapProgressTracker _placement;
+        private CinemachineRotationComposer _aim;
 
         /// <summary>The roll currently applied to the lens, for tests and tuning.</summary>
         public float LeanAngle => _feedback?.LeanAngle ?? 0f;
@@ -66,6 +69,15 @@ namespace Unbounded.App
             _streaks = streaks;
         }
 
+        /// <summary>
+        /// Wires the point on the car that the camera follows. The rig turns it, so
+        /// the camera keeps its distance and its way round obstacles as it swings.
+        /// </summary>
+        public void ConfigureView(Transform view)
+        {
+            _view = view;
+        }
+
         /// <summary>Wires the player car whose slip and speed the camera reads.</summary>
         public void Configure(CarController car)
         {
@@ -88,6 +100,7 @@ namespace Unbounded.App
         protected override void Awake()
         {
             base.Awake();
+            TryGetComponent(out _aim);
             Configure(_car);
         }
 
@@ -109,6 +122,33 @@ namespace Unbounded.App
             }
         }
 
+        private void Update()
+        {
+            if (_car == null || _body == null || _feedback == null)
+            {
+                return;
+            }
+
+            _feedback.StepView(
+                _car.SlipAngleDegrees,
+                Vector3.Dot(_body.linearVelocity, _car.transform.forward),
+                Time.deltaTime);
+            ApplyView();
+        }
+
+        private void ApplyView()
+        {
+            if (_view != null)
+            {
+                _view.localRotation = Quaternion.Euler(0f, _feedback.ViewAngle, 0f);
+            }
+
+            if (_aim != null)
+            {
+                _aim.TargetOffset.x = _feedback.InsideAim;
+            }
+        }
+
         /// <summary>
         /// Drops everything the camera carries from earlier frames: the damped
         /// follow and aim, the lean, the wide lens, the rush, and the shake. The next
@@ -118,6 +158,7 @@ namespace Unbounded.App
         {
             _feedback = new ChaseCameraFeedback(_settings);
             _shake = new CameraShake(_shakeSettings);
+            ApplyView();
             ComponentOwner.PreviousStateIsValid = false;
         }
 

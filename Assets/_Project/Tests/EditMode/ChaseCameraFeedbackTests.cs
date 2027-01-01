@@ -117,6 +117,47 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
+        public void InADriftTheViewFollowsTheTravelAndTheCarSwingsOut()
+        {
+            ChaseCameraFeedback feedback = Feedback();
+            for (int i = 0; i < 60; i++)
+            {
+                feedback.StepView(-27f, 25f, Step);
+            }
+
+            // A right-hand drift: the travel is to the left of the nose, and aiming
+            // to the right of the car puts the car on the left, outside the corner.
+            Assert.That(feedback.ViewAngle, Is.EqualTo(-27f).Within(0.1f));
+            Assert.That(feedback.InsideAim, Is.InRange(0.8f, 1.6f));
+
+            for (int i = 0; i < 48; i++)
+            {
+                feedback.StepView(0f, 25f, Step);
+            }
+
+            Assert.That(feedback.ViewAngle, Is.Zero.Within(0.5f), "The view must come back quickly.");
+            Assert.That(feedback.InsideAim, Is.Zero.Within(0.05f));
+        }
+
+        [Test]
+        public void TheViewStaysBehindACarThatReversesOrIsKnockedSideways()
+        {
+            ChaseCameraFeedback feedback = Feedback();
+            for (int i = 0; i < 60; i++)
+            {
+                feedback.StepView(170f, -5f, Step);
+                Assert.That(feedback.ViewAngle, Is.Zero);
+            }
+
+            for (int i = 0; i < 60; i++)
+            {
+                feedback.StepView(85f, 9f, Step);
+            }
+
+            Assert.That(feedback.ViewAngle, Is.LessThan(40f), "The camera must never end up beside the car.");
+        }
+
+        [Test]
         public void FieldOfViewWidensWithSpeedAndReturnsAtRest()
         {
             ChaseCameraFeedback feedback = Feedback();

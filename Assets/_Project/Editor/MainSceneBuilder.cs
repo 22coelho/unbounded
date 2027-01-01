@@ -1536,14 +1536,17 @@ namespace Unbounded.Editor
 
         private static void CreateChaseCamera(CarController car)
         {
-            Transform target = car.transform;
+            // The rig turns this towards the car's travel, so in a drift the camera
+            // looks down the Road and the car shows its side.
+            Transform target = new GameObject("Chase View").transform;
+            target.SetParent(car.transform, false);
             Camera camera = Camera.main;
             if (camera == null)
             {
                 var cameraObject = new GameObject("Main Camera");
                 cameraObject.tag = "MainCamera";
-                cameraObject.transform.position = new Vector3(0f, 2.6f, -7.5f);
-                cameraObject.transform.rotation = Quaternion.Euler(8f, 0f, 0f);
+                cameraObject.transform.position = new Vector3(0f, 1.9f, -6f);
+                cameraObject.transform.rotation = Quaternion.Euler(7f, 0f, 0f);
                 camera = cameraObject.AddComponent<Camera>();
                 cameraObject.AddComponent<AudioListener>();
                 CinemachineBrain brain = cameraObject.AddComponent<CinemachineBrain>();
@@ -1585,15 +1588,16 @@ namespace Unbounded.Editor
             virtualCamera.StandbyUpdate = CinemachineVirtualCameraBase.StandbyUpdateMode.Never;
 
             // The body keeps its distance; the composer is what actually points
-            // the lens at the car, so the view swings through the corners.
+            // the lens at the car, so the view swings through the corners. It aims
+            // over the roof, which puts the car low in the picture and the Road above it.
             var aim = cameraObjectRoot.AddComponent<CinemachineRotationComposer>();
-            aim.TargetOffset = new Vector3(0f, 0.55f, 0f);
+            aim.TargetOffset = new Vector3(0f, 1.1f, 0f);
             aim.Damping = new Vector2(0.12f, 0.22f);
 
             var follow = cameraObjectRoot.AddComponent<CinemachineThirdPersonFollow>();
-            follow.CameraDistance = 7.5f;
-            follow.ShoulderOffset = new Vector3(0f, 1.4f, 0f);
-            follow.VerticalArmLength = 1f;
+            follow.CameraDistance = 6f;
+            follow.ShoulderOffset = new Vector3(0f, 1.1f, 0f);
+            follow.VerticalArmLength = 0.8f;
             follow.CameraSide = 0.5f;
             follow.Damping = new Vector3(0.08f, 0.2f, 0.15f);
 
@@ -1614,6 +1618,7 @@ namespace Unbounded.Editor
             // speed.
             var feedback = cameraObjectRoot.AddComponent<ChaseCameraFeedbackRig>();
             feedback.Configure(car);
+            feedback.ConfigureView(target);
             feedback.ConfigureStreaks(CreateSpeedStreaks());
             EditorUtility.SetDirty(feedback);
 
