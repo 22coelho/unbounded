@@ -232,7 +232,7 @@ widest and 34° at its tightest, and a mistake costs speed or a wide exit, never
 spin. A car's Handling decides how hard its drift turns.
 
 **Drift pace.** Drifting is the fast way through the real corners. In the
-reference car it goes round the hairpins at about 80 km/h, which grip cannot, and
+reference car it goes round the hairpin at about 90 km/h, which grip cannot, and
 a long drift through a faster corner costs about a tenth of the speed. In gentle
 bends gripping stays quicker. `DriftPaceTests` proves both in every car, with the
 opponents' own driver on the real Track: once drifting, and once told never to.
@@ -270,19 +270,22 @@ derives everything else at load:
 - `CheckpointRoute` places four ordered gates at fixed fractions of the lap.
   A lap counts only after every gate has been passed in order, which makes the
   start/finish line impossible to cheat by cutting.
-- `TrackShape` holds the widths and heights: a 13-metre Road, raised Kerbs, and
+- `TrackShape` holds the widths and heights: a 26-metre Road, raised Kerbs, and
   a Barrier beyond the Grass verge. `App/BarrierScrape` lets a car slide along
   it: a light scrape costs a little speed and a head-on hit stops the car.
-- `RacingLine` is derived from the Centreline and Road width. The AI follows it
-  and leaves it to go round slower cars, and the same projection is used for
+- `RacingLine` is derived from the Centreline and Road width: the line that bends
+  least, in wide, past the inside, and out wide again. The AI follows it and leaves it to go round slower cars, and the same projection is used for
   grid placement, standings, wrong-way detection, and reset points.
 
-The generated circuit is about 1.24 km per lap. The scene builder saves the
+The generated circuit is about 3.7 km per lap, so a race of three laps takes about
+five minutes. `TrackLayout` lists its fifteen corners, each a point and a radius:
+three fast sweepers, two tight lefts, the infield hairpin, a quick run down the far
+side, and four tight corners back to the start straight. The scene builder saves the
 result into `Main.unity`; nothing about the road, kerbs, barriers, or checkpoints
 is hand-placed.
 
 The circuit sits in a raised venue rather than on a flat billiard table. The
-ground inside a 48 m corridor and the paddock beside the opening straight stay
+ground inside a 55 m corridor and the paddock beside the opening straight stay
 flat, so every prop and the Road keep their authored heights; beyond that the
 ground rolls with deterministic waves and the treeline follows the terrain. The
 opening-straight grandstands carry a static-batched crowd, the corners have
@@ -319,7 +322,7 @@ not, and rolling backwards in the race direction never does.
 The AI uses the same handling model and collision rules as the player. It plans
 its braking by the distance to each corner and brakes only with the grip that
 turning leaves over. It grips through the gentle bends and drifts through the
-real corners, with about six drifts a lap, and refills its nitro as the player does. `AI/TrafficPlanner` watches
+real corners, with about eight drifts a lap, and refills its nitro as the player does. `AI/TrafficPlanner` watches
 the cars around it: it goes round a slower or stopped car when there is Road to
 use, and otherwise slows down behind it. Near a much slower or stopped car it
 looks further ahead, brakes earlier, and keeps some grip in hand. A car that
@@ -327,9 +330,9 @@ appears a few metres in front of a fast opponent can still be hit. Catch-up is a
 small pace boost, at most 0.05, that helps every opponent but only while the
 player is more than 80 metres ahead, measured from where the cars are now, so a
 reset that drops the player back ends it. It never slows a leader and never
-teleports a car. In simulated races the winner needs about 121 seconds for
-three laps, and the last opponent about 3 seconds more. A scripted driver on the
-keyboard takes between 127 seconds when careful and 113 when nearly perfect.
+teleports a car. In simulated races the winner needs about 314 seconds for
+three laps, and the last opponent about 18 seconds more. A scripted driver on the
+keyboard takes between 332 seconds when careful and 298 when nearly perfect.
 
 Each opponent has its own usual pace and a form drawn for every race, with a
 little variation each lap, so the finish order changes from race to race.
