@@ -42,10 +42,8 @@ def build(path=None):
     for x in (-.135, -.05, .05, .135):
         c.keep(c.tube('throat', (x, c.y(.905), 1.15), (0, 1, 0), [(0, .036), (.016, .036), (.018, .001)], ['trim'], k=14, caps=False), 'trim')
     c.gap('top', [(0, .14), (.74, .16), (.78, 1.84)])
-    # Flanks: a stripe from the lamps to the scoop ahead of the hip, and pipes below the doors.
+    # Flanks: a scoop ahead of the hip, and pipes below the doors.
     c.gap('side', [(2.00, .895), (1.95, .62), (1.98, .29), (3.14, .29), (3.18, .60), (3.14, .93)])
-    c.panel('side', [(.30, .715), (1.90, .752), (1.90, .822), (.30, .775)], .004, 'stripe', (16, 2))
-    c.panel('side', [(1.90, .752), (3.19, .768), (3.21, .838), (1.90, .822)], .004, 'stripe', (14, 2))
     c.panel('side', [(2.94, .785), (3.08, .79), (3.08, .813), (2.94, .808)], .012, 'rim', (2, 1), .02)
     c.panel('side', [(3.22, .60), (3.32, .59), (3.36, .82), (3.25, .83)], .005, n=(2, 5))
     for q in (-1, 1):
