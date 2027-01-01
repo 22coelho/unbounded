@@ -5,9 +5,10 @@ namespace Unbounded.Track
 {
     /// <summary>
     /// The path around the Track that minimises lap time, derived from the
-    /// Centreline. Each sample is pulled towards the midpoint of its neighbours
-    /// while staying inside the Road, which relaxes a centreline into a smooth
-    /// line that cuts to the inside of corners.
+    /// Centreline. Each sample is moved to where the line bends least while
+    /// staying inside the Road, which relaxes a centreline into one that enters a
+    /// corner wide, clips its inside, and runs out wide again. On a wide Road
+    /// that is seconds quicker than the shortest way round, which hugs the inside.
     /// </summary>
     public sealed class RacingLine : IRacingLine
     {
@@ -17,7 +18,10 @@ namespace Unbounded.Track
         /// <summary>How much Road is left between the line and the edge.</summary>
         public const float EdgeMargin = 2.5f;
 
-        private const int RelaxationIterations = 600;
+        /// <summary>How often the samples are doubled on the way to <see cref="SampleSpacing"/>.</summary>
+        private const int Refinements = 4;
+
+        private const int RelaxationIterations = 200;
 
         private readonly TrackPath _path;
         private readonly float[] _offsets;
@@ -63,38 +67,70 @@ namespace Unbounded.Track
         /// </summary>
         public static RacingLine FromCentreline(TrackPath centreline, TrackShape shape)
         {
-            int count = Mathf.Max(16, Mathf.CeilToInt(centreline.Length / SampleSpacing));
-            float step = centreline.Length / count;
             float maxOffset = Mathf.Max(0.5f, shape.HalfWidth - EdgeMargin);
 
+            // Coarse to fine: the first passes find the sweep from one corner to
+            // the next, which passes over neighbours 2.5 m apart would take
+            // thousands of rounds to reach.
+            var offsets = new float[1];
+            var points = new Vector3[0];
+            for (int refinement = Refinements; refinement >= 0; refinement--)
+            {
+                int count = Mathf.Max(16, Mathf.CeilToInt(centreline.Length / (SampleSpacing * (1 << refinement))));
+                offsets = Resample(offsets, count);
+                points = Relax(centreline, offsets, maxOffset);
+            }
+
+            return new RacingLine(TrackPath.FromPolyline(points), centreline, shape.HalfWidth);
+        }
+
+        /// <summary>
+        /// Gauss-Seidel relaxation: repeatedly moves each sample to where the line
+        /// through its four neighbours bends least, but never past the corridor
+        /// the Road allows.
+        /// </summary>
+        private static Vector3[] Relax(TrackPath centreline, float[] offsets, float maxOffset)
+        {
+            int count = offsets.Length;
+            float step = centreline.Length / count;
             var centre = new Vector3[count];
             var right = new Vector3[count];
             var points = new Vector3[count];
 
             for (int i = 0; i < count; i++)
             {
-                float distance = i * step;
-                centre[i] = centreline.SamplePosition(distance);
-                right[i] = centreline.SampleRight(distance);
-                points[i] = centre[i];
+                centre[i] = centreline.SamplePosition(i * step);
+                right[i] = centreline.SampleRight(i * step);
+                points[i] = centre[i] + right[i] * offsets[i];
             }
 
-            // Gauss-Seidel relaxation: repeatedly move each sample towards the
-            // straight line between its neighbours, but never past the corridor
-            // the Road allows. Repeated, this converges on a shorter path.
             for (int iteration = 0; iteration < RelaxationIterations; iteration++)
             {
                 for (int i = 0; i < count; i++)
                 {
-                    Vector3 previous = points[(i - 1 + count) % count];
-                    Vector3 next = points[(i + 1) % count];
-                    Vector3 midpoint = (previous + next) * 0.5f;
-                    float lateral = Vector3.Dot(midpoint - centre[i], right[i]);
-                    points[i] = centre[i] + right[i] * Mathf.Clamp(lateral, -maxOffset, maxOffset);
+                    Vector3 near = points[(i - 1 + count) % count] + points[(i + 1) % count];
+                    Vector3 far = points[(i - 2 + count) % count] + points[(i + 2) % count];
+                    Vector3 target = (4f * near - far) / 6f;
+                    offsets[i] = Mathf.Clamp(Vector3.Dot(target - centre[i], right[i]), -maxOffset, maxOffset);
+                    points[i] = centre[i] + right[i] * offsets[i];
                 }
             }
 
-            return new RacingLine(TrackPath.FromPolyline(points), centreline, shape.HalfWidth);
+            return points;
+        }
+
+        /// <summary>The same offsets round the lap, read at another number of samples.</summary>
+        private static float[] Resample(float[] offsets, int count)
+        {
+            var resampled = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                float at = (float)i * offsets.Length / count;
+                int index = Mathf.Min((int)at, offsets.Length - 1);
+                resampled[i] = Mathf.Lerp(offsets[index], offsets[(index + 1) % offsets.Length], at - index);
+            }
+
+            return resampled;
         }
     }
 }
