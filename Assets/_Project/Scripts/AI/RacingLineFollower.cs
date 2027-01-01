@@ -61,7 +61,7 @@ namespace Unbounded.AI
         /// Share of the free grip spent on the brakes when a car in front is much
         /// slower: the driver brakes harder for a car than it plans to for a corner.
         /// </summary>
-        private const float BehindCarGripShare = 0.9f;
+        private const float BehindCarGripShare = 1f;
 
         /// <summary>
         /// Nitro charge a chasing driver saves up before it tries to pass with it:

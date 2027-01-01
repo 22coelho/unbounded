@@ -96,7 +96,7 @@ namespace Unbounded.AI
         /// at different speeds, so the one in front may brake where the driver would
         /// not, while its own tyres still turn and have little grip left to slow with.
         /// </summary>
-        private const float ClosingSeconds = 0.4f;
+        private const float ClosingSeconds = 0.6f;
 
         /// <summary>Metres of detour worth taking for each metre of braking distance the driver is short of.</summary>
         private const float LateCost = 0.5f;
@@ -146,7 +146,7 @@ namespace Unbounded.AI
         private const float LaneClearance = 3.2f;
 
         /// <summary>Metres beyond a car's length at which one in front, or one behind, counts as alongside.</summary>
-        private const float BesideAhead = 2f;
+        private const float BesideAhead = 3f;
         private const float BesideBehind = 0.5f;
 
         /// <summary>Seconds of Road that limit how far a car alongside may push the driver over.</summary>
@@ -154,7 +154,7 @@ namespace Unbounded.AI
 
         /// <summary>Sideways distance below which the car behind backs out, and how much slower it then goes.</summary>
         private const float YieldWidth = 2.2f;
-        private const float YieldSpeed = 2f;
+        private const float YieldSpeed = 6f;
 
         /// <summary>Bend, in radians per metre, too tight to take side by side: about where cars drift.</summary>
         private const float TightCurvature = 0.015f;
