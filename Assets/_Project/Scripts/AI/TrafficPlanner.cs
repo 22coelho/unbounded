@@ -159,6 +159,11 @@ namespace Unbounded.AI
         /// <summary>How long before such a corner the cars fall into line.</summary>
         private const float SingleFileSeconds = 3f;
 
+        /// <summary>How far ahead the driver sees the Road beside the Racing line run out, and the room it needs there.</summary>
+        private const float SqueezeSeconds = 1.5f;
+        private const float SqueezeWidth = 2.6f;
+        private const float SqueezeRoom = 0.5f;
+
         /// <summary>Seconds kept to the car in front in line, on top of the usual distance.</summary>
         private const float SingleFileHeadway = 0.1f;
 
@@ -682,14 +687,42 @@ namespace Unbounded.AI
                     target = ownOffset;
                 }
 
-                if (singleFile)
-                {
-                    limit = SingleFileLimit(speed, ownOffset);
-                }
+                limit = singleFile
+                    ? SingleFileLimit(speed, ownOffset)
+                    : SqueezeLimit(line, distance, speed, ownOffset);
             }
 
             return Mathf.Min(limit, KeepRoomBeside(
                 line, distance, speed, ownOffset, min, max, ref target, ref left, ref right));
+        }
+
+        /// <summary>
+        /// The speed that keeps the driver behind a car it will have to come back in
+        /// behind. Where the Racing line swings to the edge the Road beside it runs
+        /// out, on a wide Road in gentle corners too, and by then the tyres have no
+        /// grip left to slow with.
+        /// </summary>
+        private float SqueezeLimit(IRacingLine line, float distance, float speed, float ownOffset)
+        {
+            RoadAhead(line, distance, speed * SqueezeSeconds, out float min, out float max);
+            float there = Mathf.Clamp(ownOffset,
+                Mathf.Min(min + EdgeClearance, 0f), Mathf.Max(max - EdgeClearance, 0f));
+            float limit = float.PositiveInfinity;
+            for (int i = 0; i < _count; i++)
+            {
+                CarOnLine car = _cars[i];
+                if (car.Gap <= CarLength || Mathf.Abs(there - car.Offset) >= SqueezeWidth)
+                {
+                    continue;
+                }
+
+                float room = car.Gap - CarLength - SqueezeRoom - ClosingRoom(car, speed);
+                limit = Mathf.Min(limit, room < 0f
+                    ? car.Speed + Mathf.Max(-FallInSpeed, room * DropBackRate)
+                    : Mathf.Sqrt(car.Speed * car.Speed + 2f * SlowCarDeceleration * room));
+            }
+
+            return limit;
         }
 
         /// <summary>The speed that keeps the driver behind, or drops it behind, every car in front.</summary>

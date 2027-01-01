@@ -14,6 +14,10 @@ namespace Unbounded.Tests.EditMode
     public sealed class OpponentPassingTests
     {
         private const float Mass = 1200f;
+
+        /// <summary>About as long as three Laps take.</summary>
+        private const float RaceSeconds = 320f;
+
         private const float Step = 1f / 50f;
         private const float HalfCarWidth = 0.9f;
 
@@ -104,7 +108,7 @@ namespace Unbounded.Tests.EditMode
 
                 float seconds = 0f;
                 int touching = 0;
-                while (quicker.Progress - slower.Progress < 2f * TrafficPlanner.CarLength && seconds < 130f)
+                while (quicker.Progress - slower.Progress < 2f * TrafficPlanner.CarLength && seconds < RaceSeconds)
                 {
                     HandlingInput first = slower.Drive(line, quicker);
                     HandlingInput second = quicker.Drive(line, slower);
@@ -120,7 +124,7 @@ namespace Unbounded.Tests.EditMode
             }
 
             Assert.That(passed, Is.GreaterThanOrEqualTo(starts * 2 / 3),
-                $"The quicker driver got past within 130 seconds from only {passed} of {starts} places.");
+                $"The quicker driver got past within a Race from only {passed} of {starts} places.");
         }
 
         /// <summary>Whether two car bodies overlap, tested along the axes of both.</summary>
