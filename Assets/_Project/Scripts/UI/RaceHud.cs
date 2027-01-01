@@ -46,11 +46,10 @@ namespace Unbounded.UI
         [SerializeField] private MonoBehaviour _speedSource;
         [SerializeField] private Image[] _startLights = new Image[0];
 
-        /// <summary>The rows of the pause screen: two settings, then three that do something.</summary>
-        public const int PauseRows = 5;
-        public const int ChangeCarRow = 2;
-        public const int RestartRow = 3;
-        public const int MainMenuRow = 4;
+        /// <summary>The rows of the pause screen: two settings, then two that do something.</summary>
+        public const int PauseRows = 4;
+        public const int RestartRow = 2;
+        public const int MainMenuRow = 3;
 
         private const float PositionFlashSeconds = 0.65f;
         private const float SplitSeconds = 3f;
@@ -616,10 +615,6 @@ namespace Unbounded.UI
             menu.Append('\n');
             menu.Append(Row(selection == 1, "STEERING      ", sensitivity,
                 settings.SteeringSensitivity.ToString("0.00", CultureInfo.InvariantCulture) + "x"));
-            menu.Append('\n');
-            menu.Append(selection == ChangeCarRow
-                ? "> CHANGE CAR   PRESS ENTER / A"
-                : "  CHANGE CAR");
             menu.Append('\n');
             menu.Append(selection == RestartRow
                 ? "> RESTART RACE   PRESS R / Y"

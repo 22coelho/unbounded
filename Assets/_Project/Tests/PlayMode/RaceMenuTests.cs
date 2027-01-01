@@ -213,7 +213,6 @@ namespace Unbounded.Tests.PlayMode
                 "Down must reach the steering row.");
 
             yield return Tap(Key.S);
-            yield return Tap(Key.S);
             Assert.That(_race.IsPaused, Is.True);
             yield return Tap(Key.D);
             Assert.That(_race.IsPaused, Is.False);

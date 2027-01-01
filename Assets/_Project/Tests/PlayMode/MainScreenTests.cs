@@ -181,7 +181,7 @@ namespace Unbounded.Tests.PlayMode
             yield return Tap(Key.DownArrow);
             yield return Tap(Key.RightArrow);
             yield return Tap(Key.DownArrow);
-            Assert.That(GameObject.Find("Car Menu/Panel/RACE").GetComponent<Text>().text, Is.EqualTo("> DONE"));
+            Assert.That(GameObject.Find("Car Menu/Panel/DONE").GetComponent<Text>().text, Is.EqualTo("> DONE"));
 
             // Held on, the press must not open the car screen again.
             yield return Hold(Key.RightArrow);

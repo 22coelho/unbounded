@@ -6,8 +6,8 @@ namespace Unbounded.App
 {
     /// <summary>
     /// The screen for choosing a car. Every change shows on the player's own car
-    /// at once; the Race flow decides what a choice leads to. It holds nothing
-    /// still by itself: the cars must be standing or frozen while it is open.
+    /// at once. It opens from the main screen only, where the cars stand on the
+    /// Grid, so nobody changes car in the middle of a Race.
     /// </summary>
     public sealed class CarScreen : MonoBehaviour
     {
@@ -22,7 +22,7 @@ namespace Unbounded.App
         [SerializeField] private CarPreviewCamera _preview;
 
         private readonly MenuCursor _cursor =
-            new MenuCursor(CarScreenPanel.Rows, row => row == CarScreenPanel.RaceRow);
+            new MenuCursor(CarScreenPanel.Rows, row => row == CarScreenPanel.DoneRow);
 
         private PlayerCarLook _look;
 
@@ -35,10 +35,8 @@ namespace Unbounded.App
             _preview = preview;
         }
 
-        /// <param name="doneLabel">What the last row says, which is what choosing leads to.</param>
-        public void Open(PlayerCarLook look, string doneLabel = "RACE")
+        public void Open(PlayerCarLook look)
         {
-            _panel.DoneLabel = doneLabel;
             _look = look;
             _cursor.Reset();
             IsOpen = true;
@@ -64,7 +62,7 @@ namespace Unbounded.App
             }
 
             int direction = _cursor.Step(input.MenuNavigate, Time.unscaledDeltaTime);
-            if (_cursor.Row == CarScreenPanel.RaceRow && (direction != 0 || input.ConfirmPressed))
+            if (_cursor.Row == CarScreenPanel.DoneRow && (direction != 0 || input.ConfirmPressed))
             {
                 return Outcome.Done;
             }

@@ -73,11 +73,10 @@ namespace Unbounded.App
             CarChoice.Bodies.Select(_ => new BestLapRecord()).ToArray();
 
         private readonly MenuCursor _pauseMenu =
-            new MenuCursor(RaceHud.PauseRows, row => row >= RaceHud.ChangeCarRow);
+            new MenuCursor(RaceHud.PauseRows, row => row >= RaceHud.RestartRow);
 
         // The car the Race is driven in; the car screen may show another.
         private CarChoice _car;
-        private int _drivenBody = -1;
         private bool _skipMainMenu;
 
         /// <summary>The best Lap in the car the Race is driven in.</summary>
@@ -95,7 +94,7 @@ namespace Unbounded.App
         /// </summary>
         public bool IsInMainMenu { get; private set; }
 
-        /// <summary>Whether the player is choosing a car. The simulation is frozen or on the Grid then.</summary>
+        /// <summary>Whether the player is choosing a car. The cars stand on the Grid then.</summary>
         public bool IsChoosingCar => _carScreen != null && _carScreen.IsOpen;
 
         /// <summary>
@@ -316,12 +315,6 @@ namespace Unbounded.App
                 _startedAt = _steppedAt - _race.RaceTime;
             }
 
-            if (IsChoosingCar)
-            {
-                ChooseCar();
-                return;
-            }
-
             if (_input != null && _input.PausePressed && _race.Phase != RacePhase.Finished)
             {
                 SetPaused(!_paused);
@@ -344,11 +337,7 @@ namespace Unbounded.App
             if (_paused)
             {
                 HandlePauseMenu();
-                if (!IsChoosingCar)
-                {
-                    RefreshHud();
-                }
-
+                RefreshHud();
                 return;
             }
 
@@ -378,12 +367,6 @@ namespace Unbounded.App
             if (_race.Phase == RacePhase.Finished && _input != null && _input.ResetPressed)
             {
                 RestartRace();
-                return;
-            }
-
-            if (_race.Phase == RacePhase.Finished && _input != null && _input.ChangeCarPressed)
-            {
-                OpenCarScreen();
                 return;
             }
 
@@ -459,7 +442,7 @@ namespace Unbounded.App
                 case MainScreen.Outcome.ChooseCar:
                     _mainScreen.Close();
                     _input.IgnoreHeldMenuControls();
-                    _carScreen.Open(_look, "DONE");
+                    _carScreen.Open(_look);
                     return;
                 case MainScreen.Outcome.Quit:
                     Quit();
@@ -478,24 +461,6 @@ namespace Unbounded.App
         private void ShowMainScreen() =>
             _mainScreen.Show(_car, _settings, BestLap.HasTime, BestLap.Time);
 
-        /// <summary>
-        /// Opens the car screen over the pause or finish screen. Nothing moves
-        /// until it closes, so the Race and the results wait as they are.
-        /// </summary>
-        private void OpenCarScreen()
-        {
-            if (_carScreen == null || _look == null)
-            {
-                return;
-            }
-
-            Time.timeScale = 0f;
-            AudioListener.pause = true;
-            _input.IgnoreHeldMenuControls();
-            _hud?.SetVisible(false);
-            _carScreen.Open(_look);
-        }
-
         private void ChooseCar()
         {
             CarScreen.Outcome outcome = _carScreen.Step(_input);
@@ -512,26 +477,7 @@ namespace Unbounded.App
                 PlayerSettingsStore.SaveCar(_car);
             }
 
-            if (IsInMainMenu)
-            {
-                OpenMainMenu(MainScreenPanel.CarRow);
-                return;
-            }
-
-            _hud?.SetVisible(true);
-            if (chosen)
-            {
-                RestartRace();
-                return;
-            }
-
-            _pauseMenu.Reset(RaceHud.ChangeCarRow);
-            _input.IgnoreHeldMenuControls();
-            if (!_paused)
-            {
-                Time.timeScale = 1f;
-                AudioListener.pause = false;
-            }
+            OpenMainMenu(MainScreenPanel.CarRow);
         }
 
         private void ShowCar(CarChoice choice)
@@ -539,12 +485,8 @@ namespace Unbounded.App
             _car = choice;
             _look?.Show(choice);
             _hud?.SetPlayerColor(choice.Color);
-
-            // New handling comes with a full Nitro tank, so going back to the
-            // same car must not set it again.
-            if (choice.Body != _drivenBody && _input != null && _input.Car != null)
+            if (_input != null && _input.Car != null)
             {
-                _drivenBody = choice.Body;
                 _input.Car.Config = CarStats.For(choice).ToHandling();
             }
         }
@@ -1060,7 +1002,7 @@ namespace Unbounded.App
 
         /// <summary>
         /// Moves between the rows of the pause screen: nudges the selected
-        /// setting, opens the car screen, restarts the Race, or leaves it.
+        /// setting, restarts the Race, or leaves it.
         /// </summary>
         private void HandlePauseMenu()
         {
@@ -1082,7 +1024,7 @@ namespace Unbounded.App
             }
 
             int direction = _pauseMenu.Step(_input.MenuNavigate, Time.unscaledDeltaTime);
-            if (_pauseMenu.Row < RaceHud.ChangeCarRow)
+            if (_pauseMenu.Row < RaceHud.RestartRow)
             {
                 if (direction != 0)
                 {
@@ -1091,11 +1033,7 @@ namespace Unbounded.App
             }
             else if (direction != 0 || _input.ConfirmPressed)
             {
-                if (_pauseMenu.Row == RaceHud.ChangeCarRow)
-                {
-                    OpenCarScreen();
-                }
-                else if (_pauseMenu.Row == RaceHud.RestartRow)
+                if (_pauseMenu.Row == RaceHud.RestartRow)
                 {
                     RestartRace();
                 }
