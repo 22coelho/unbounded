@@ -25,6 +25,9 @@ namespace Unbounded.Tests.EditMode
 
         public DriftPaceTests(string car) => _handling = EveryCar.Handling(car);
 
+        /// <summary>This car's lateral grip against the reference car's.</summary>
+        private float GripShare => _handling.FrontLateralGrip / HandlingConfig.Default.FrontLateralGrip;
+
         private const float Mass = 1200f;
         private const float Step = 1f / 50f;
 
@@ -164,7 +167,7 @@ namespace Unbounded.Tests.EditMode
 
                 float curvature = MaxCurvatureAhead(path, distance);
                 float targetSpeed = Mathf.Min(
-                    48f, Mathf.Sqrt(TargetLateralAcceleration / Mathf.Max(curvature, 0.0001f)));
+                    48f, Mathf.Sqrt(TargetLateralAcceleration * GripShare / Mathf.Max(curvature, 0.0001f)));
                 var input = new HandlingInput
                 {
                     Steer = pathSteer,

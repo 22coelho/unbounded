@@ -39,10 +39,11 @@ namespace Unbounded.Tests.EditMode
             var model = new ArcadeHandlingModel(_handling);
             var motion = new VehicleMotion { LateralSpeed = 10f };
 
+            float grip = _handling.FrontLateralGrip / HandlingConfig.Default.FrontLateralGrip;
             Run(model, ref motion, default, 0.2f);
             float deceleration = (10f - PlanarSpeed(motion)) / 0.2f;
-            Assert.That(deceleration, Is.InRange(8f, 16f),
-                "A full sideways slide should scrub speed at about the car's 15 m/s² of grip.");
+            Assert.That(deceleration, Is.InRange(8f * grip, 16f * grip),
+                "A full sideways slide should scrub speed at about the car's own grip, 15 m/s² in the reference car.");
 
             Run(model, ref motion, default, 1.8f);
             Assert.That(MathF.Abs(motion.LateralSpeed), Is.LessThan(0.05f), "The car kept sliding sideways.");

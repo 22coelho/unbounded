@@ -19,16 +19,30 @@ namespace Unbounded.Vehicle
             "ACCELERATION", "TOP SPEED", "HANDLING", "NITRO POWER", "NITRO REFILL", "NITRO TANK"
         };
 
+        // Nitro is compared at this speed, where its push still counts in every car.
+        private const float NitroSpeed = 30f;
+
         // In the order of CarChoice.Bodies. The engine and drag follow from the
-        // first two stats: change those, and CarStatsTests says what is off.
+        // first two stats: change those, and CarStatsTests says what is off. The
+        // strongest and the fastest cars also need their own balance, or the
+        // throttle alone slides them: see the drift tests, which drive them all.
         private static readonly CarStats[] Cars =
         {
-            new CarStats(1.00f, 1.10f, 1.03f, 0.88f, 0.83f, 1.05f, engine: 8595f, drag: 0.231f), // VELARCA
-            new CarStats(0.93f, 0.91f, 1.00f, 1.19f, 1.25f, 1.00f, engine: 8892f, drag: 0.496f), // KAMURO
-            new CarStats(0.91f, 1.03f, 1.01f, 1.00f, 1.00f, 1.40f, engine: 8114f, drag: 0.248f), // KRONWALD
-            new CarStats(1.11f, 0.98f, 1.04f, 0.81f, 0.95f, 0.88f, engine: 10036f, drag: 0.520f), // NEUNER
-            new CarStats(1.16f, 0.99f, 0.98f, 1.05f, 0.77f, 0.72f, engine: 10397f, drag: 0.544f), // STALLARD
-            new CarStats(1.08f, 0.87f, 1.05f, 0.94f, 1.19f, 1.00f, engine: 10570f, drag: 0.812f) // PICCO
+            // VELARCA
+            new CarStats(0.95f, 1.28f, 0.98f, 1.20f, 0.70f, 0.95f, engine: 7750f, drag: 0.0572f,
+                steering: 0.97f, yawInertia: 0.97f, rearTyre: 1.03f),
+            // KAMURO
+            new CarStats(0.92f, 0.84f, 0.97f, 1.45f, 1.70f, 1.10f, engine: 8931f, drag: 1.372f),
+            // KRONWALD
+            new CarStats(0.90f, 1.00f, 1.01f, 0.95f, 0.95f, 1.75f, engine: 8157f, drag: 0.284f),
+            // NEUNER
+            new CarStats(1.15f, 0.95f, 1.06f, 0.70f, 0.85f, 0.90f, engine: 10430f, drag: 0.827f),
+            // STALLARD
+            new CarStats(1.35f, 1.00f, 0.94f, 1.20f, 0.65f, 0.55f, engine: 11951f, drag: 0.697f,
+                steering: 0.92f, yawInertia: 0.78f, rearTyre: 1.14f),
+            // PICCO
+            new CarStats(1.18f, 0.78f, 1.09f, 1.05f, 1.35f, 1.10f, engine: 11881f, drag: 2.875f,
+                steering: 0.94f, yawInertia: 1.02f, rearTyre: 1.15f)
         };
 
         /// <summary>What the stats are called, in the order <see cref="Get"/> numbers them.</summary>
@@ -36,9 +50,13 @@ namespace Unbounded.Vehicle
 
         private readonly float _engineForce;
         private readonly float _dragCoefficient;
+        private readonly float _steering;
+        private readonly float _yawInertia;
+        private readonly float _rearTyre;
 
         private CarStats(float acceleration, float topSpeed, float handling, float nitroPower,
-            float nitroRefill, float nitroTank, float engine, float drag)
+            float nitroRefill, float nitroTank, float engine, float drag,
+            float steering = 1f, float yawInertia = 1f, float rearTyre = 1f)
         {
             Acceleration = acceleration;
             TopSpeed = topSpeed;
@@ -48,6 +66,9 @@ namespace Unbounded.Vehicle
             NitroTank = nitroTank;
             _engineForce = engine;
             _dragCoefficient = drag;
+            _steering = steering;
+            _yawInertia = yawInertia;
+            _rearTyre = rearTyre;
         }
 
         /// <summary>How quickly the car reaches 100 km/h.</summary>
@@ -59,7 +80,7 @@ namespace Unbounded.Vehicle
         /// <summary>The tyres' sideways grip, and so the speed through a corner.</summary>
         public float Handling { get; }
 
-        /// <summary>The push of the Nitro.</summary>
+        /// <summary>The push of the Nitro at 108 km/h.</summary>
         public float NitroPower { get; }
 
         /// <summary>How quickly an empty tank is full again.</summary>
@@ -107,26 +128,28 @@ namespace Unbounded.Vehicle
         public HandlingConfig ToHandling()
         {
             HandlingConfig config = HandlingConfig.Default;
-
-            // A stronger engine needs rear tyres that can hold it, or the
-            // throttle alone starts a slide, and a handbrake that still locks them.
-            float drive = MathF.Max(1f, _engineForce / config.EngineForce);
-            config.RearLongitudinalGrip *= drive;
-            config.HandbrakeForce *= drive;
             config.EngineForce = _engineForce;
             config.DragCoefficient = _dragCoefficient;
-            config.MaxSpeed *= TopSpeed;
+
+            // The engine of a fast car has to reach past its top speed. A slow
+            // car keeps the usual engine, and more drag holds it back.
+            config.MaxSpeed *= MathF.Max(1f, TopSpeed);
 
             config.FrontLateralGrip *= Handling;
             config.RearLateralGrip *= Handling;
+            config.MaxSteeringAngle *= _steering;
+            config.SteeringRate *= _steering;
+            config.YawInertia *= _yawInertia;
 
-            // Less grip with the same steering would slide the rear on full
-            // lock, so the wheels turn a little less, in the same time.
-            float steering = 1f - 2f * MathF.Max(0f, 1f - Handling);
-            config.MaxSteeringAngle *= steering;
-            config.SteeringRate *= steering;
+            // The handbrake follows the tyres, so it still locks them.
+            config.RearLongitudinalGrip *= _rearTyre;
+            config.HandbrakeForce *= _rearTyre;
 
-            config.NitroForce *= NitroPower;
+            // Nitro fades towards a speed of its own. That rises and falls with
+            // the top speed, or the boost would hide which car is the fastest.
+            float usualPush = config.NitroForce * (1f - NitroSpeed / config.NitroTopSpeed);
+            config.NitroTopSpeed *= TopSpeed * TopSpeed;
+            config.NitroForce = NitroPower * usualPush / (1f - NitroSpeed / config.NitroTopSpeed);
             config.NitroRechargeSeconds /= NitroRefill;
             config.NitroDuration *= NitroTank;
             return config;

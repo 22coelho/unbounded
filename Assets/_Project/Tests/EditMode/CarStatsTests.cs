@@ -37,8 +37,8 @@ namespace Unbounded.Tests.EditMode
 
             float without = model.Step(motion, new HandlingInput { Throttle = 1f }, Step).DriveForce;
             float with = model.Step(motion, new HandlingInput { Throttle = 1f, Nitro = true }, Step).DriveForce;
-            float authority = 1f - 30f / usual.NitroTopSpeed;
-            Assert.That((with - without) / (usual.NitroForce * authority),
+            float usualPush = usual.NitroForce * (1f - 30f / usual.NitroTopSpeed);
+            Assert.That((with - without) / usualPush,
                 Is.EqualTo(car.NitroPower).Within(0.02f));
 
             model.ResetNitro();
@@ -74,6 +74,17 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
+        public void TheFastestCarIsFarFasterThanTheSlowest()
+        {
+            float[] tops = Enumerable.Range(0, CarChoice.Bodies.Count)
+                .Select(body => Launch(CarStats.For(new CarChoice(body, 0)).ToHandling()).Top * 3.6f).ToArray();
+
+            Assert.That(tops.Max() - tops.Min(), Is.GreaterThan(75f), "In km/h, without Nitro.");
+            Assert.That(tops[0], Is.EqualTo(tops.Max()), "The Velarca is the fastest.");
+            Assert.That(tops[5], Is.EqualTo(tops.Min()), "The Picco is the slowest.");
+        }
+
+        [Test]
         public void TheBestCarFillsABarAndTheWorstStillShowsSome([Range(0, CarStats.Count - 1)] int stat)
         {
             CarStats[] byStat = Enumerable.Range(0, CarChoice.Bodies.Count)
@@ -96,7 +107,7 @@ namespace Unbounded.Tests.EditMode
             {
                 AiConfig driver = RaceGrid.DriverFor(slot);
                 CarStats car = CarStats.For(cars[slot]);
-                Assert.That(driver.TopSpeed, Is.EqualTo(car.ToHandling().MaxSpeed).Within(0.01f));
+                Assert.That(driver.TopSpeed / AiConfig.Default.TopSpeed, Is.EqualTo(car.TopSpeed).Within(1e-4f));
                 Assert.That(driver.LateralAccelerationBudget / AiConfig.Default.LateralAccelerationBudget,
                     Is.EqualTo(car.Handling).Within(1e-4f));
             }
