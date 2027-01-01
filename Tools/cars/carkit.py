@@ -390,8 +390,8 @@ class Shaped(Car):
     def hull(self, points, material, both=True):
         """Eight free corners given as (x, u, z): four below, then the four above them."""
         v = [Vector((x, self.y(u), z)) for x, u, z in points]
-        for q in ((1, -1) if both else (1,)):
-            self.keep(self.mesh('hull', [Vector((p.x * q, p.y, p.z)) for p in v], HEX, [material], angle=20), material)
+        return [self.keep(self.mesh('hull', [Vector((p.x * q, p.y, p.z)) for p in v], HEX, [material], angle=20), material)
+                for q in ((1, -1) if both else (1,))]
 
     def slab(self, x, u, z, material='trim', both=True):
         self.keep(self.box('slab', (x[0], u[0], z[0]), (x[1], u[1], z[1]), material, both), material)
