@@ -2020,20 +2020,16 @@ namespace Unbounded.Tests.PlayMode
         {
             yield return LoadMainScene();
 
-            TrackRoot track = FindTrack();
             CarController car = Object.FindAnyObjectByType<CarController>();
             DriftEffects effects = car.GetComponent<DriftEffects>();
             Assert.That(effects, Is.Not.Null, "The player car must carry drift effects.");
-            DisablePlayerInput();
+            Rigidbody body = PutOnAnOpenPad(car);
+            LaunchAt(body, OpenPadPose, 25f);
 
-            Rigidbody body = car.GetComponent<Rigidbody>();
-            Pose pose = track.SamplePose(300f);
-            Teleport(body, pose.position + Vector3.up * 0.1f, pose.rotation);
-
-            // Feed the body a sideways component, as a handbrake pull would.
+            // A shoved car straightens up at once, so only a real drift will do.
             for (int i = 0; i < 24; i++)
             {
-                body.linearVelocity = pose.rotation * new Vector3(9f, 0f, 18f);
+                car.SetInput(new HandlingInput { Steer = 1f, Throttle = 1f, Handbrake = i < 15 });
                 yield return new WaitForFixedUpdate();
             }
 
@@ -2042,9 +2038,9 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(effects.IsSliding, Is.True, "A slid car must smoke and mark the Road.");
             Assert.That(effects.MarksEmitting, Is.True, "Both rear tyres must leave a mark.");
 
-            for (int i = 0; i < 24; i++)
+            for (int i = 0; i < 60; i++)
             {
-                body.linearVelocity = pose.rotation * Vector3.forward * 18f;
+                car.SetInput(new HandlingInput { Throttle = 0.3f });
                 yield return new WaitForFixedUpdate();
             }
 
