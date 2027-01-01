@@ -34,10 +34,10 @@ namespace Unbounded.Editor
         private const string PhysicsFolder = "Assets/_Project/Art/Physics";
         private const string MeshFolder = "Assets/_Project/Art/Meshes";
 
-        private const float GroundSize = 700f;
-        private const float FlatCorridor = 48f;
+        private const float GroundSize = 1400f;
+        private const float FlatCorridor = 55f;
         private const float TerrainBlend = 90f;
-        private static readonly Vector3 GroundCentre = new Vector3(-125f, 0f, 25f);
+        private static readonly Vector3 GroundCentre = new Vector3(-325f, 0f, 45f);
 
         /// <summary>How far behind the car's centre every body ends, so the Nitro flames leave its tail.</summary>
         private const float CarTail = 1.775f;
@@ -178,7 +178,7 @@ namespace Unbounded.Editor
                 Barrier = ArtPalette.Lit("Barrier", Color.white, 0.2f, map: barrierStripes,
                     shaderName: ArtPalette.SimpleLitShader),
                 StartLine = ArtPalette.Lit("StartLine", Color.white, 0.25f, map: startLineCheckers,
-                    tiling: new Vector2(1f / (TrackShape.Default.HalfWidth * 2f), 1f / 1.5f)),
+                    tiling: new Vector2(1f / 13f, 1f / 1.5f)),
                 EdgeLine = ArtPalette.Lit("EdgeLine", ArtPalette.EdgeWhite, 0.3f),
                 Grass = Lift(
                     ArtPalette.Lit("Grass", Color.white, 0.06f, map: grass,
@@ -386,7 +386,7 @@ namespace Unbounded.Editor
             ground.AddComponent<MeshFilter>().sharedMesh = mesh;
             MeshRenderer renderer = ground.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
-            // A 700 m plane at runtime shadow distance only shadows itself, and
+            // A 1400 m plane at runtime shadow distance only shadows itself, and
             // the acne it produces darkens the grass it is drawn on.
             renderer.shadowCastingMode = ShadowCastingMode.Off;
 
@@ -431,7 +431,7 @@ namespace Unbounded.Editor
 
         private static Mesh CreateGroundMesh(TrackRoot track)
         {
-            const int resolution = 96;
+            const int resolution = 192;
             float half = GroundSize * 0.5f;
             float step = GroundSize / resolution;
             int count = resolution + 1;
@@ -538,7 +538,7 @@ namespace Unbounded.Editor
             // outside the Barriers.
             Pose gantry = track.SamplePose(26f);
             GameObject arch = KitAssets.Spawn(KitAssets.Racing, "overhead", palette, furniture,
-                gantry.position, gantry.rotation, new Vector3(2.35f, 1.05f, 1f));
+                gantry.position, gantry.rotation, new Vector3(3.75f, 1.05f, 1f));
             AddArchBanner(arch.transform, gantry, materials);
 
             foreach (int side in new[] { -1, 1 })
@@ -552,32 +552,32 @@ namespace Unbounded.Editor
             // straight, outside the Barriers.
             for (int i = 0; i < 5; i++)
             {
-                Pose stand = track.SamplePose(40f + i * 12f, 19f);
+                Pose stand = track.SamplePose(40f + i * 12f, shape.BarrierOffset + 8.3f);
                 KitAssets.Spawn(KitAssets.Racing, i % 2 == 0 ? "grandStand" : "grandStandCovered", palette,
                     furniture, stand.position, stand.rotation * Quaternion.Euler(0f, 90f, 0f), 1.1f);
             }
 
             for (int i = 0; i < 7; i++)
             {
-                Pose garage = track.SamplePose(16f + i * 11.5f, 28f);
+                Pose garage = track.SamplePose(16f + i * 11.5f, shape.BarrierOffset + 17.3f);
                 KitAssets.Spawn(KitAssets.Racing, "pitsGarage", palette, furniture, garage.position,
                     garage.rotation * Quaternion.Euler(0f, 90f, 0f), 1.05f);
             }
 
-            Pose office = track.SamplePose(96f, 29f);
+            Pose office = track.SamplePose(96f, shape.BarrierOffset + 18.3f);
             KitAssets.Spawn(KitAssets.Racing, "pitsOffice", palette, furniture, office.position,
                 office.rotation * Quaternion.Euler(0f, 90f, 0f), 1.05f);
 
             for (int i = 0; i < 3; i++)
             {
-                Pose tent = track.SamplePose(30f + i * 24f, 38f);
+                Pose tent = track.SamplePose(30f + i * 24f, shape.BarrierOffset + 27.3f);
                 KitAssets.Spawn(KitAssets.Racing, "tentLong", palette, furniture, tent.position,
                     tent.rotation * Quaternion.Euler(0f, 90f, 0f), 1f);
             }
 
             foreach (int side in new[] { -1, 1 })
             {
-                Pose tower = track.SamplePose(118f, side * 17f);
+                Pose tower = track.SamplePose(118f, side * (shape.BarrierOffset + 6.3f));
                 KitAssets.Spawn(KitAssets.Racing, "bannerTowerRed", palette, furniture, tower.position,
                     tower.rotation * Quaternion.Euler(0f, side > 0 ? 90f : -90f, 0f), 0.8f);
             }
@@ -595,10 +595,10 @@ namespace Unbounded.Editor
                 }
             }
 
-            // Billboards face the approach to the three big corners.
-            float[] corners = { 205f, 470f, 745f };
+            // Billboards face the approach to the big corners.
+            float[] corners = { 345f, 1020f, 1630f, 2450f, 2660f, 3175f };
             // Never the same design as the sponsor board before or after it.
-            int[] cornerDesigns = { 3, 0, 2 };
+            int[] cornerDesigns = { 3, 0, 0, 2, 3, 3 };
             for (int i = 0; i < corners.Length; i++)
             {
                 AddBillboard(track, furniture, palette, corners[i], i % 2 == 0 ? 1 : -1, 1f,
@@ -698,7 +698,7 @@ namespace Unbounded.Editor
         private static void AddTyreStacks(TrackRoot track, Transform parent, Materials materials)
         {
             TrackShape shape = track.Shape;
-            float[] corners = { 200f, 465f, 740f, 992f };
+            float[] corners = { 370f, 785f, 1045f, 1650f, 1755f, 2475f, 2725f, 3035f, 3330f };
 
             for (int i = 0; i < corners.Length; i++)
             {
@@ -723,7 +723,7 @@ namespace Unbounded.Editor
             TrackRoot track, Transform parent, KitPalette palette, Materials materials)
         {
             TrackShape shape = track.Shape;
-            float[] posts = { 205f, 470f, 745f, 998f };
+            float[] posts = { 375f, 1050f, 1655f, 2480f, 2730f, 3195f };
 
             for (int i = 0; i < posts.Length; i++)
             {
@@ -744,7 +744,7 @@ namespace Unbounded.Editor
         private static void AddBrakingBoards(TrackRoot track, Transform parent, Materials materials)
         {
             TrackShape shape = track.Shape;
-            float[] boards = { 145f, 410f, 685f, 940f };
+            float[] boards = { 285f, 960f, 1560f, 2385f, 2640f, 2955f, 3125f };
 
             for (int i = 0; i < boards.Length; i++)
             {
@@ -769,7 +769,7 @@ namespace Unbounded.Editor
             var random = new System.Random(8123);
 
             // The kit grandstand rises along its depth: its seating runs from
-            // lateral 13.5 m (low, at the track) to 19 m (high), then the back
+            // 2.8 m outside the Barrier (low) to 8.3 m (high), then the back
             // wall. The kit is spawned at 1.1x, so the probe's step heights are
             // scaled with it. Each row sits on a tread, so the spectator has to
             // climb with the step instead of standing inside the base.
@@ -783,7 +783,7 @@ namespace Unbounded.Editor
                     for (int seat = 0; seat < 10; seat++)
                     {
                         float distance = centre - 5.1f + seat * 1.12f;
-                        float lateral = 14.05f + row * 1.1f;
+                        float lateral = track.Shape.BarrierOffset + 3.35f + row * 1.1f;
                         Pose pose = track.SamplePose(distance, lateral);
                         // The body box is centred on its transform, so lift it
                         // by half its height to stand the spectator on the step.
@@ -852,21 +852,22 @@ namespace Unbounded.Editor
             var random = new System.Random(4177);
             TrackShape shape = track.Shape;
             float length = track.Path.Length;
+            float paddock = shape.BarrierOffset + 35.3f;
 
             string[] trees = { "tree_pineTallA", "tree_pineTallB", "tree_default", "tree_detailed", "tree_fat", "tree_cone" };
             string[] rocks = { "rock_largeA", "rock_largeB", "rock_tallC", "rock_smallA", "rock_smallC" };
 
             int planted = 0;
             int attempts = 0;
-            while (planted < 340 && attempts < 7000)
+            while (planted < 1020 && attempts < 21000)
             {
                 attempts++;
                 float distance = (float)random.NextDouble() * length;
                 int side = random.Next(2) == 0 ? -1 : 1;
-                float lateral = side * (20f + (float)random.NextDouble() * 75f);
+                float lateral = side * (shape.BarrierOffset + 9.3f + (float)random.NextDouble() * 75f);
 
                 // Leave room for the paddock on the right of the opening straight.
-                if (side > 0 && distance < 150f && lateral < 46f)
+                if (side > 0 && distance < 150f && lateral < paddock)
                 {
                     continue;
                 }
@@ -880,17 +881,18 @@ namespace Unbounded.Editor
                 planted++;
             }
 
-            // A fuller belt far out, so the horizon reads as forest under the fog.
-            for (int i = 0; i < 150; i++)
+            // A fuller wood wherever the Track is far away, out past the horizon the
+            // fog leaves, so it reads as forest.
+            for (int i = 0; i < 450; i++)
             {
                 float angle = (float)random.NextDouble() * Mathf.PI * 2f;
-                float radius = 230f + (float)random.NextDouble() * 90f;
+                float radius = 100f + (float)random.NextDouble() * 580f;
                 var point = new Vector3(
                     GroundCentre.x + Mathf.Cos(angle) * radius,
                     0f,
                     GroundCentre.z + Mathf.Sin(angle) * radius);
 
-                if (Mathf.Abs(track.Project(point).LateralOffset) < 55f)
+                if (Mathf.Abs(track.Project(point).LateralOffset) < 62f)
                 {
                     continue;
                 }
@@ -901,12 +903,12 @@ namespace Unbounded.Editor
                     Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), scale);
             }
 
-            for (int i = 0; i < 95; i++)
+            for (int i = 0; i < 285; i++)
             {
                 float distance = (float)random.NextDouble() * length;
                 int side = random.Next(2) == 0 ? -1 : 1;
-                float lateral = side * (14f + (float)random.NextDouble() * 26f);
-                if (side > 0 && distance < 150f && lateral < 46f)
+                float lateral = side * (shape.BarrierOffset + 3.3f + (float)random.NextDouble() * 26f);
+                if (side > 0 && distance < 150f && lateral < paddock)
                 {
                     continue;
                 }
@@ -918,12 +920,12 @@ namespace Unbounded.Editor
                     Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), scale);
             }
 
-            for (int i = 0; i < 80; i++)
+            for (int i = 0; i < 240; i++)
             {
                 float distance = (float)random.NextDouble() * length;
                 int side = random.Next(2) == 0 ? -1 : 1;
-                float lateral = side * (12.5f + (float)random.NextDouble() * 18f);
-                if (side > 0 && distance < 150f && lateral < 46f)
+                float lateral = side * (shape.BarrierOffset + 1.8f + (float)random.NextDouble() * 18f);
+                if (side > 0 && distance < 150f && lateral < paddock)
                 {
                     continue;
                 }

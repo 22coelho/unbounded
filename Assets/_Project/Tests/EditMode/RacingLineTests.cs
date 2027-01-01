@@ -124,7 +124,7 @@ namespace Unbounded.Tests.EditMode
             Vector3 onLine = line.SamplePosition(line.Project(apex));
             TrackProjection projection = centre.Project(onLine);
 
-            Assert.That(tightest, Is.GreaterThan(0.3f), "The circuit should have a real corner to line up for.");
+            Assert.That(tightest, Is.GreaterThan(0.2f), "The circuit should have a real corner to line up for.");
             Assert.That(projection.Distance, Is.EqualTo(at).Within(15f),
                 "The closest point on the line to the hairpin should be the hairpin.");
             Assert.That(Mathf.Abs(projection.LateralOffset), Is.GreaterThan(2f),

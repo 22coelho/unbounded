@@ -108,7 +108,7 @@ namespace Unbounded.Tests.PlayMode
 
             AiDriver[] drivers = _field.Append(autopilot).ToArray();
             Time.timeScale = 3f;
-            while (drivers.Min(driver => driver.Progress) < _track.Path.Length && _race.Race.RaceTime < 90f)
+            while (drivers.Min(driver => driver.Progress) < _track.Path.Length && _race.Race.RaceTime < 200f)
             {
                 autopilot.ControlsEnabled = _race.Race.Phase == RacePhase.Racing;
                 yield return new WaitForFixedUpdate();

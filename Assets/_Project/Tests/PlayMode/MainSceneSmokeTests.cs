@@ -125,7 +125,7 @@ namespace Unbounded.Tests.PlayMode
             Transform kerbs = Generated(track, "Kerbs");
             Transform barriers = Generated(track, "Barriers");
 
-            Assert.That(path.Length, Is.GreaterThan(1000f), "The circuit should be a full lap, not a stub.");
+            Assert.That(path.Length, Is.GreaterThan(3000f), "The circuit should be a full lap, not a stub.");
 
             // No gaps or overlaps: half-metre steps along the Centreline never
             // jump further than their own spacing, including across the seam.
@@ -388,7 +388,7 @@ namespace Unbounded.Tests.PlayMode
                 float maxLateral = 0f;
                 float raceSeconds = 0f;
                 bool allFinished = false;
-                float deadline = Time.unscaledTime + 60f;
+                float deadline = Time.unscaledTime + 150f;
 
                 while (!allFinished && Time.unscaledTime < deadline)
                 {
@@ -454,7 +454,7 @@ namespace Unbounded.Tests.PlayMode
                 AiDriver[] field = Object.FindObjectsByType<AiDriver>();
                 var stopped = Object.FindAnyObjectByType<LapProgressTracker>().GetComponent<Rigidbody>();
 
-                const float at = 550f;
+                const float at = 560f;
                 Vector3 spot = track.RacingLine.SamplePosition(at);
                 Teleport(stopped, spot + Vector3.up * 0.05f,
                     Quaternion.LookRotation(track.RacingLine.SampleDirection(at), Vector3.up));
@@ -467,7 +467,7 @@ namespace Unbounded.Tests.PlayMode
 
                 float maxLateral = 0f;
                 float raceSeconds = 0f;
-                while (raceSeconds < 120f && field.Any(o => o.LapsCompleted < 2))
+                while (raceSeconds < 300f && field.Any(o => o.LapsCompleted < 2))
                 {
                     yield return new WaitForFixedUpdate();
                     raceSeconds += Time.fixedDeltaTime;
@@ -483,7 +483,7 @@ namespace Unbounded.Tests.PlayMode
                     $"The field shoved the stopped car {shoved:0.0}m instead of going round it.");
                 Assert.That(field.Min(o => o.LapsCompleted), Is.GreaterThanOrEqualTo(2),
                     "An opponent was still held up by the stopped car.");
-                Assert.That(raceSeconds, Is.LessThan(100f),
+                Assert.That(raceSeconds, Is.LessThan(250f),
                     "Two Laps past one stopped car should cost next to nothing.");
                 Assert.That(maxLateral, Is.LessThan(track.Shape.HalfWidth),
                     $"An opponent reached {maxLateral:0.0}m from the Centreline to get round.");
@@ -821,12 +821,12 @@ namespace Unbounded.Tests.PlayMode
             // A glancing blow at speed is the case most likely to tunnel through
             // a 0.4 m wall: 30 m/s, 30 degrees off the right-hand Barrier. Use a
             // long straight so a later corner does not cut the slide short.
-            Pose pose = track.SamplePose(520f);
+            Pose pose = track.SamplePose(60f);
             Vector3 right = pose.rotation * Vector3.right;
             const float speed = 30f;
 
             Teleport(body,
-                pose.position + right * 4f + Vector3.up * 0.1f,
+                pose.position + right * (shape.HalfWidth - 2.5f) + Vector3.up * 0.1f,
                 Quaternion.AngleAxis(30f, Vector3.up) * pose.rotation);
             car.SetInput(default);
             yield return new WaitForFixedUpdate();

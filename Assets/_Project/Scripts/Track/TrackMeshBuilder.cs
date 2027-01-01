@@ -11,6 +11,10 @@ namespace Unbounded.Track
     public static class TrackMeshBuilder
     {
         private const float RoadUvScale = 8f;
+
+        /// <summary>The asphalt texture is painted for one 13 metre strip; a wider Road lays them side by side.</summary>
+        private const float RoadStripWidth = 13f;
+
         private const float KerbUvScale = 4f;
         private const float BarrierUvScale = 8f;
         private const float StartLineLength = 1.5f;
@@ -35,10 +39,11 @@ namespace Unbounded.Track
 
         public static TrackMeshData BuildRoad(TrackPath path, TrackShape shape)
         {
+            float strips = Mathf.Max(1f, Mathf.Round(shape.HalfWidth * 2f / RoadStripWidth));
             var profile = new[]
             {
                 new ProfilePoint(-shape.HalfWidth, shape.RoadHeight, 0f, 1f, 0f),
-                new ProfilePoint(shape.HalfWidth, shape.RoadHeight, 0f, 1f, 1f)
+                new ProfilePoint(shape.HalfWidth, shape.RoadHeight, 0f, 1f, strips)
             };
 
             return Build(path, shape.MeshSpacing, RoadUvScale, (profile, false));

@@ -147,7 +147,7 @@ namespace Unbounded.Tests.PlayMode
             int drifting = 0;
             bool stopped = false;
             float seconds = 0f;
-            while (!stopped && seconds < 100f)
+            while (!stopped && seconds < 200f)
             {
                 yield return new WaitForFixedUpdate();
                 seconds += Time.fixedDeltaTime;

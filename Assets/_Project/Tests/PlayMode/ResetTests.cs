@@ -346,7 +346,7 @@ namespace Unbounded.Tests.PlayMode
             {
                 _rivals[i].GetComponent<AiDriver>().enabled = false;
                 _rivals[i].GetComponent<CarController>().SetInput(default);
-                Place(_rivals[i], 700f + i * 30f, 0f, 0f);
+                Place(_rivals[i], _checkpoint + 450f + i * 30f, 0f, 0f);
             }
         }
 

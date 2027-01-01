@@ -22,9 +22,9 @@ namespace Unbounded.Tests.EditMode
         private const float Mass = 1200f;
         private const float Step = 1f / 50f;
 
-        // The two hairpins, from the braking for the first to the end of the second.
-        private const float HairpinsStart = 820f;
-        private const float HairpinsEnd = 1060f;
+        // From the braking for the hairpin to the end of it.
+        private const float HairpinStart = 1540f;
+        private const float HairpinEnd = 1760f;
 
         private sealed class Run
         {
@@ -34,10 +34,10 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
-        public void DriftingIsQuickerThroughTheHairpins()
+        public void DriftingIsQuickerThroughTheHairpin()
         {
-            Run grip = DriveHairpins(drift: false);
-            Run drift = DriveHairpins(drift: true);
+            Run grip = DriveHairpin(drift: false);
+            Run drift = DriveHairpin(drift: true);
 
             TestContext.WriteLine($"grip {grip.Seconds:0.00}s, drift {drift.Seconds:0.00}s, " +
                                   $"peak slip {drift.PeakSlip:0} degrees");
@@ -75,7 +75,7 @@ namespace Unbounded.Tests.EditMode
             Assert.That(Speed(gripped), Is.GreaterThan(Speed(drifted) + 1f));
         }
 
-        private Run DriveHairpins(bool drift)
+        private Run DriveHairpin(bool drift)
         {
             TrackPath path = TrackPath.FromControlPoints(TrackLayout.Default(), 32);
             RacingLine line = RacingLine.FromCentreline(path, TrackShape.Default);
@@ -93,11 +93,11 @@ namespace Unbounded.Tests.EditMode
             var driver = new RacingLineFollower(config);
             var model = new ArcadeHandlingModel(_handling);
             var run = new Run();
-            Vector3 position = line.SamplePosition(HairpinsStart);
-            Quaternion rotation = Quaternion.LookRotation(line.SampleDirection(HairpinsStart), Vector3.up);
+            Vector3 position = line.SamplePosition(HairpinStart);
+            Quaternion rotation = Quaternion.LookRotation(line.SampleDirection(HairpinStart), Vector3.up);
             var motion = new VehicleMotion { ForwardSpeed = 30f };
 
-            while (line.Project(position) < HairpinsEnd)
+            while (line.Project(position) < HairpinEnd)
             {
                 AiControls controls = driver.Step(
                     new AiSituation
@@ -129,7 +129,7 @@ namespace Unbounded.Tests.EditMode
                 run.Seconds += Step;
                 run.PeakSlip = Mathf.Max(run.PeakSlip, Mathf.Abs(model.SlipAngleDegrees));
                 run.WidestOffset = Mathf.Max(run.WidestOffset, Mathf.Abs(path.Project(position).LateralOffset));
-                Assert.That(run.Seconds, Is.LessThan(30f), "The driver never reached the end of the hairpins.");
+                Assert.That(run.Seconds, Is.LessThan(30f), "The driver never reached the end of the hairpin.");
             }
 
             return run;

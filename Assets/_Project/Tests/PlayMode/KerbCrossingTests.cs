@@ -125,11 +125,11 @@ namespace Unbounded.Tests.PlayMode
         public IEnumerator SteeringBackFromTheGrassNeverStopsTheCar()
         {
             yield return Load();
-            for (float distance = 26f; distance < _track.Path.Length; distance += 151f)
+            for (float distance = 26f; distance < _track.Path.Length; distance += 453f)
             foreach (float side in new[] { -1f, 1f })
             foreach (float speed in new[] { 10f, 20f, 45f })
             {
-                yield return Cross(distance, side, 9.2f, _track.Shape.HalfWidth, 3f, speed, 1f, 0.06f);
+                yield return Cross(distance, side, _track.Shape.EdgeOffset + 1.5f, _track.Shape.HalfWidth, 3f, speed, 1f, 0.06f);
             }
 
             AssertNothingStoppedTheCar();
@@ -144,12 +144,12 @@ namespace Unbounded.Tests.PlayMode
         public IEnumerator DrivingStraightOutOverTheKerbNeverStopsTheCar()
         {
             yield return Load();
-            for (float distance = 15f; distance < _track.Path.Length; distance += 242f)
+            for (float distance = 15f; distance < _track.Path.Length; distance += 726f)
             foreach (float side in new[] { -1f, 1f })
             foreach (float speed in new[] { 10f, 60f })
-            for (float from = 2.5f; from < 4.4f; from += 0.31f)
+            for (float inside = 4f; inside > 2.1f; inside -= 0.31f)
             {
-                yield return Cross(distance, side, from, _track.Shape.EdgeOffset, 90f, speed, 0f, 0f);
+                yield return Cross(distance, side, _track.Shape.HalfWidth - inside, _track.Shape.EdgeOffset, 90f, speed, 0f, 0f);
             }
 
             AssertNothingStoppedTheCar();

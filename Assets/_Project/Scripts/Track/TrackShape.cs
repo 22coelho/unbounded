@@ -28,7 +28,7 @@ namespace Unbounded.Track
 
         public static TrackShape Default => new TrackShape
         {
-            HalfWidth = 6.5f,
+            HalfWidth = 13f,
             KerbWidth = 1.2f,
             KerbHeight = 0.09f,
             BarrierMargin = 3f,

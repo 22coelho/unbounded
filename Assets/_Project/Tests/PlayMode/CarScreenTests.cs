@@ -303,7 +303,7 @@ namespace Unbounded.Tests.PlayMode
             var track = Object.FindAnyObjectByType<TrackRoot>();
             Rigidbody body = _look.GetComponent<Rigidbody>();
             int beside = 0;
-            for (float distance = 20f; distance < track.Path.Length; distance += 110f)
+            for (float distance = 20f; distance < track.Path.Length; distance += 330f)
             {
                 foreach (float side in new[] { -1f, 1f })
                 {

@@ -97,7 +97,7 @@ namespace Unbounded.Tests.EditMode
             // is held to the time: most of them are.
             int starts = 0;
             int passed = 0;
-            for (float start = 100f; start <= 1100f; start += 50f)
+            for (float start = 100f; start <= 3500f; start += 170f)
             {
                 var slower = new Racer(line, start + 9f, speed, -DriverForm.RaceRange);
                 var quicker = new Racer(line, start, speed, DriverForm.RaceRange);
