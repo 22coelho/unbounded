@@ -120,6 +120,8 @@ namespace Unbounded.App
                 _placement.CarPlaced -= Cut;
                 _placement = null;
             }
+
+            EdgeBlurFeature.Intensity = 0f;
         }
 
         private void Update()
@@ -197,6 +199,7 @@ namespace Unbounded.App
                 _streaks.Intensity = _feedback.Rush;
             }
 
+            EdgeBlurFeature.Intensity = _feedback.NitroRush;
             _shake.Tremor = _feedback.Rush;
             _shake.Step(deltaTime);
             state.PositionCorrection += _shake.PositionOffset;
