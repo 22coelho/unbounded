@@ -31,12 +31,10 @@ def build(path=None):
     for i in range(3):
         u = .74 + i * .075
         c.panel('top', [(.07, u), (.33, u + .03), (.35, u + .07), (.07, u + .04)], .002, n=(4, 1), depth=.006)
-    # Flanks: two stacked ducts, and slots that let air out behind the front wheel.
-    c.panel('side', [(2.14, .58), (2.98, .50), (3.06, .68), (2.99, .72)], .003, n=(8, 4), depth=.008)
-    c.panel('side', [(2.42, .33), (3.06, .25), (3.10, .41), (3.06, .44)], .003, n=(8, 4), depth=.008)
+    # Flanks: slots that let air out behind the front wheel.
     for i in range(3):
         c.panel('side', [(1.43 + i * .05, .40), (1.455 + i * .05, .40), (1.50 + i * .05, .62), (1.475 + i * .05, .62)], .003, n=(1, 3), depth=.008)
-    c.gap('side', [(1.62, .74), (1.60, .52), (1.66, .24), (2.30, .235), (2.38, .31)])
+    c.gap('side', [(1.62, .74), (1.60, .52), (1.66, .24), (2.30, .235), (2.44, .52), (2.42, .76)])
     c.panel('side', [(1.42, .145), (3.13, .145), (3.13, .185), (1.42, .185)], .045, n=(8, 1), depth=.08)
     # Tail: a mesh panel with two round lamps on each side, and pipes in the middle.
     c.panel('rear', [(-.84, .50), (.84, .50), (.84, .80), (-.84, .80)], .003, n=(12, 3), both=False)
