@@ -48,7 +48,7 @@ namespace Unbounded.Tests.PlayMode
 
             hud.ShowStartLights(5, true);
             hud.ShowCountdown("GO!");
-            hud.ShowHint("SPACE / B  HANDBRAKE    |    R / Y  RESET");
+            hud.ShowHint("SPACE / B  DRIFT    |    R / Y  RESET");
             hud.SetRaceTime(3599.99f);
             hud.SetLapTime(3599.99f);
             hud.SetBestLap(1199.99f, true);

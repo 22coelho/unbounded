@@ -4,6 +4,10 @@ using Unbounded.Vehicle;
 
 namespace Unbounded.Tests.EditMode
 {
+    /// <summary>
+    /// When a drift starts, how the driver shapes it, and how it ends, in every
+    /// car. The car moves as the scene's Rigidbody would move it.
+    /// </summary>
     [TestFixtureSource(typeof(EveryCar))]
     public sealed class DriftModelTests
     {
@@ -11,324 +15,255 @@ namespace Unbounded.Tests.EditMode
 
         public DriftModelTests(string car) => _handling = EveryCar.Handling(car);
 
-        private const float Mass = 1200f;
         private const float Step = 1f / 50f;
+        private const float Mass = 1200f;
 
-        [Test]
-        public void HandbrakeLocksTheRearAndRotatesTheCar()
+        private static readonly HandlingInput Turn = new HandlingInput { Steer = 1f, Throttle = 1f };
+        private static readonly HandlingInput Tap = new HandlingInput { Steer = 1f, Brake = 1f, Drift = true };
+        private static readonly HandlingInput Pull = new HandlingInput { Steer = 1f, Throttle = 1f, Handbrake = true };
+        private static readonly HandlingInput LetGo = new HandlingInput { Throttle = 1f };
+
+        private sealed class Car
         {
-            var motion = new VehicleMotion { ForwardSpeed = 30f, LateralSpeed = -4f, YawRate = 0.5f };
-            var steer = new HandlingInput { Steer = 0.52f };
-            var handbrake = new HandlingInput { Steer = 0.52f, Handbrake = true };
+            public readonly ArcadeHandlingModel Model;
+            public VehicleMotion Motion;
+            public float Travelled;
+            public float PeakSlip;
 
-            var cornering = new ArcadeHandlingModel(_handling);
-            var drifting = new ArcadeHandlingModel(_handling);
-
-            HandlingForces gripped = StepFrozen(cornering, motion, steer, 0.3f);
-            HandlingForces locked = StepFrozen(drifting, motion, handbrake, 0.3f);
-
-            Assert.That(cornering.IsRearLocked, Is.False);
-            Assert.That(drifting.IsRearLocked, Is.True);
-            Assert.That(locked.YawAcceleration, Is.GreaterThan(gripped.YawAcceleration + 2f),
-                "The handbrake must rotate the car further into the corner.");
-            Assert.That(MathF.Abs(locked.RearLateralForce),
-                Is.LessThan(MathF.Abs(gripped.RearLateralForce)));
-        }
-
-        [Test]
-        public void HandbrakeBelowWalkingPaceIsIgnored()
-        {
-            var motion = new VehicleMotion { ForwardSpeed = 5f };
-            var held = new ArcadeHandlingModel(_handling);
-            var free = new ArcadeHandlingModel(_handling);
-
-            HandlingForces withHandbrake = StepFrozen(held, motion, new HandlingInput { Handbrake = true }, 0.3f);
-            HandlingForces without = StepFrozen(free, motion, default, 0.3f);
-
-            Assert.That(held.IsRearLocked, Is.False);
-            Assert.That(withHandbrake.DriveForce, Is.EqualTo(without.DriveForce).Within(0.001f));
-            Assert.That(withHandbrake.YawAcceleration, Is.EqualTo(0f).Within(0.001f));
-        }
-
-        [Test]
-        public void ThrottleDoesNotLockTheRearInAStraightLine()
-        {
-            var model = new ArcadeHandlingModel(_handling);
-            var motion = new VehicleMotion { ForwardSpeed = 20f, LateralSpeed = 0.5f };
-
-            HandlingForces forces = StepFrozen(model, motion, new HandlingInput { Throttle = 1f }, 0.3f);
-
-            Assert.That(model.IsRearLocked, Is.False, "Drive alone must never exhaust the rear grip.");
-            Assert.That(MathF.Abs(forces.RearLateralForce),
-                Is.GreaterThan(MathF.Abs(forces.FrontLateralForce) * 0.7f),
-                "A locked rear would be far weaker than the front at the same slip.");
-        }
-
-        [Test]
-        public void BrakeTapMidCornerLocksTheRearAndRotatesTheCar()
-        {
-            var motion = new VehicleMotion { ForwardSpeed = 30f, LateralSpeed = -4f, YawRate = 0.5f };
-            var steer = new HandlingInput { Steer = 0.52f };
-            var trailBrake = new HandlingInput { Steer = 0.52f, Brake = 1f };
-
-            var coasting = new ArcadeHandlingModel(_handling);
-            var braking = new ArcadeHandlingModel(_handling);
-
-            HandlingForces coast = StepFrozen(coasting, motion, steer, 0.3f);
-            HandlingForces braked = StepFrozen(braking, motion, trailBrake, 0.3f);
-
-            Assert.That(braking.IsRearLocked, Is.True,
-                "The rear is already spending its budget on the corner, so the tap must tip it into a lock.");
-            Assert.That(braked.YawAcceleration, Is.GreaterThan(coast.YawAcceleration + 0.3f),
-                "A mid-corner brake tap must rotate the car, not just slow it.");
-            Assert.That(MathF.Abs(braked.RearLateralForce),
-                Is.LessThan(MathF.Abs(coast.RearLateralForce)),
-                "A locked rear must lose lateral grip rather than keep holding the corner.");
-        }
-
-        [Test]
-        public void BrakeBiasSplitsTheBrakeForceBetweenTheAxles()
-        {
-            HandlingConfig frontBiased = _handling;
-            frontBiased.BrakeBias = 1f;
-            HandlingConfig rearBiased = _handling;
-            rearBiased.BrakeBias = 0f;
-
-            var motion = new VehicleMotion { ForwardSpeed = 30f };
-            var brake = new HandlingInput { Brake = 1f };
-            var front = new ArcadeHandlingModel(frontBiased);
-            var rear = new ArcadeHandlingModel(rearBiased);
-
-            StepFrozen(front, motion, brake, 0.2f);
-            StepFrozen(rear, motion, brake, 0.2f);
-
-            Assert.That(front.IsFrontLocked, Is.True);
-            Assert.That(front.IsRearLocked, Is.False);
-            Assert.That(rear.IsFrontLocked, Is.False);
-            Assert.That(rear.IsRearLocked, Is.True);
-        }
-
-        [Test]
-        public void ATrailBrakeTapStartsADriftAndGripRecovers()
-        {
-            var model = new ArcadeHandlingModel(_handling);
-            var motion = new VehicleMotion { ForwardSpeed = 28f };
-            var cornering = new HandlingInput { Steer = 0.55f, Throttle = 0.55f };
-            var tap = new HandlingInput { Steer = 0.55f, Brake = 1f };
-            var recovery = new HandlingInput { Steer = 0.55f, Throttle = 0.4f };
-
-            for (int i = 0; i < 50; i++)
+            public Car(HandlingConfig handling, float speed)
             {
-                StepAndIntegrate(model, ref motion, cornering);
+                Model = new ArcadeHandlingModel(handling);
+                Motion = new VehicleMotion { ForwardSpeed = speed };
             }
 
-            Assert.That(model.IsDrifting, Is.False, "The car should be gripping before the tap.");
+            public float Speed => MathF.Sqrt(
+                Motion.ForwardSpeed * Motion.ForwardSpeed + Motion.LateralSpeed * Motion.LateralSpeed);
 
-            bool locked = false;
-            for (int i = 0; i < 20; i++)
+            /// <summary>Drives for some seconds and returns how many degrees the travel turned.</summary>
+            public float Drive(HandlingInput input, float seconds)
             {
-                StepAndIntegrate(model, ref motion, tap);
-                locked |= model.IsRearLocked;
-            }
+                float before = Travelled;
+                for (int i = 0; i < (int)MathF.Round(seconds / Step); i++)
+                {
+                    HandlingForces forces = Model.Step(Motion, input, Step);
+                    float slip = MathF.Atan2(Motion.LateralSpeed, Motion.ForwardSpeed);
+                    float forward = Motion.ForwardSpeed + forces.DriveForce / Mass * Step;
+                    float lateral = Motion.LateralSpeed + forces.LateralForce / Mass * Step;
+                    Motion.YawRate += forces.YawAcceleration * Step;
 
-            float peakSlip = 0f;
-            for (int i = 0; i < 150; i++)
-            {
-                StepAndIntegrate(model, ref motion, recovery);
-                peakSlip = MathF.Max(peakSlip, MathF.Abs(model.SlipAngleDegrees));
-            }
+                    // The velocity stays put in the world while the nose turns under it.
+                    float turned = Motion.YawRate * Step;
+                    Motion.ForwardSpeed = forward * MathF.Cos(turned) + lateral * MathF.Sin(turned);
+                    Motion.LateralSpeed = lateral * MathF.Cos(turned) - forward * MathF.Sin(turned);
 
-            Assert.That(locked, Is.True, "A tap while the rear is turning must lock it.");
-            Assert.That(peakSlip, Is.GreaterThan(_handling.DriftSlipAngle),
-                "The tap must start a drift, not merely slow the car.");
-            Assert.That(MathF.Abs(model.SlipAngleDegrees),
-                Is.LessThan(_handling.DriftSlipAngle),
-                "Releasing the brake and easing off must let the rear grip again.");
-            Assert.That(model.IsDrifting, Is.False);
+                    float slipNow = MathF.Atan2(Motion.LateralSpeed, Motion.ForwardSpeed);
+                    Travelled += (turned + slipNow - slip) * 180f / MathF.PI;
+                    PeakSlip = MathF.Max(PeakSlip, MathF.Abs(Model.SlipAngleDegrees));
+                }
+
+                return Travelled - before;
+            }
+        }
+
+        private Car Drifting(float speed)
+        {
+            var car = new Car(_handling, speed);
+            car.Drive(Turn, 0.2f);
+            car.Drive(Tap, 0.1f);
+            car.Drive(Turn, 0.5f);
+            Assert.That(car.Model.IsDrifting, Is.True, "A tap of the brake while turning must start a drift.");
+            return car;
         }
 
         [Test]
-        public void BrakeToReverseKeepsItsThresholdAndCap()
+        public void TheHandbrakeStartsADriftToo()
         {
-            var model = new ArcadeHandlingModel(_handling);
-            var motion = new VehicleMotion { ForwardSpeed = 0.4f };
+            var car = new Car(_handling, 30f);
+            car.Drive(Turn, 0.2f);
+            car.Drive(Pull, 0.1f);
+            car.Drive(Turn, 0.5f);
 
-            for (int i = 0; i < 300; i++)
-            {
-                StepAndIntegrate(model, ref motion, new HandlingInput { Brake = 1f });
-            }
-
-            Assert.That(model.IsFrontLocked, Is.False);
-            Assert.That(model.IsRearLocked, Is.False);
-            Assert.That(motion.ForwardSpeed, Is.LessThan(-1f),
-                "Holding brake below BrakeToReverseSpeed must still reverse the car.");
-            Assert.That(motion.ForwardSpeed,
-                Is.GreaterThanOrEqualTo(-_handling.MaxReverseSpeed - 0.01f),
-                "Reverse must stay capped by MaxReverseSpeed.");
+            Assert.That(car.Model.IsDrifting, Is.True);
+            Assert.That(car.Model.DriftDirection, Is.EqualTo(1));
         }
 
         [Test]
-        public void HardBrakeInAStraightLineDoesNotLockTheRear()
+        public void ATapJustBeforeTheSteeringCountsToo()
         {
-            var model = new ArcadeHandlingModel(_handling);
-            var motion = new VehicleMotion { ForwardSpeed = 60f };
+            var car = new Car(_handling, 30f);
+            car.Drive(new HandlingInput { Brake = 1f, Drift = true }, 0.06f);
+            car.Drive(Turn, 0.3f);
 
-            HandlingForces forces = StepFrozen(model, motion, new HandlingInput { Brake = 1f }, 0.4f);
-
-            Assert.That(model.IsRearLocked, Is.False);
-            Assert.That(model.IsFrontLocked, Is.False);
-            Assert.That(forces.DriveForce, Is.LessThan(-10000f), "The car must still stop hard.");
+            Assert.That(car.Model.IsDrifting, Is.True);
         }
 
         [Test]
-        public void ALockedFrontUndersteersInsteadOfSpinning()
+        public void ADriftLastsWhileTheSteeringIsHeld()
         {
-            HandlingConfig config = _handling;
-            config.BrakeBias = 0.75f;
+            Car car = Drifting(30f);
+            car.Drive(Turn, 3f);
 
-            var model = new ArcadeHandlingModel(config);
-            var motion = new VehicleMotion { ForwardSpeed = 30f, LateralSpeed = -1f, YawRate = 0.2f };
-            var steeringAndBraking = new HandlingInput { Steer = 0.52f, Brake = 1f };
-
-            HandlingForces forces = StepFrozen(model, motion, steeringAndBraking, 0.3f);
-
-            Assert.That(model.IsFrontLocked, Is.True,
-                "A front-biased brake must exceed the front's remaining budget.");
-            Assert.That(model.IsRearLocked, Is.False,
-                "The rear should still grip, so the front lock is what dominates.");
-            Assert.That(forces.YawAcceleration, Is.LessThan(0f),
-                "A locked front must plow: steering right cannot out-rotate the rear.");
+            Assert.That(car.Model.IsDrifting, Is.True);
+            Assert.That(car.Model.SlipAngleDegrees, Is.EqualTo(-_handling.DriftAngle).Within(4f),
+                "The nose must settle at the drift's angle, into the corner.");
         }
 
         [Test]
-        public void AHandbrakeDriftRecoversWhenTheHandbrakeIsReleased()
+        public void BrakingInAStraightLineIsNotADrift()
         {
-            var model = new ArcadeHandlingModel(_handling);
-            var motion = new VehicleMotion { ForwardSpeed = 30f };
-            var drifting = new HandlingInput { Steer = 1f, Throttle = 0.6f, Handbrake = true };
-            var recovering = new HandlingInput { Steer = 0.3f, Throttle = 0.3f };
+            var car = new Car(_handling, 40f);
+            car.Drive(new HandlingInput { Brake = 1f, Drift = true }, 1f);
 
-            float peakSlip = 0f;
-            float peakSpeed = 0f;
-
-            for (int i = 0; i < 100; i++)
-            {
-                HandlingForces forces = model.Step(motion, drifting, Step);
-                Integrate(ref motion, forces);
-                peakSlip = MathF.Max(peakSlip, MathF.Abs(model.SlipAngleDegrees));
-                peakSpeed = MathF.Max(peakSpeed, motion.ForwardSpeed);
-            }
-
-            for (int i = 0; i < 150; i++)
-            {
-                HandlingForces forces = model.Step(motion, recovering, Step);
-                Integrate(ref motion, forces);
-                peakSlip = MathF.Max(peakSlip, MathF.Abs(model.SlipAngleDegrees));
-            }
-
-            Assert.That(peakSlip, Is.LessThan(_handling.MaxSlipAngle + 20f),
-                "The slip clamp must keep a held handbrake from spinning the car.");
-            Assert.That(peakSpeed, Is.GreaterThan(10f));
-            Assert.That(MathF.Abs(model.SlipAngleDegrees), Is.LessThan(_handling.DriftSlipAngle),
-                "Releasing the handbrake must return the car below the drift threshold.");
-            Assert.That(float.IsNaN(motion.YawRate), Is.False);
+            Assert.That(car.Model.IsDrifting, Is.False);
+            Assert.That(car.Speed, Is.LessThan(30f), "The car must still stop hard.");
         }
 
         [Test]
-        public void DriftingIsAnObservableNotAState()
+        public void ACorrectionUnderBrakingIsNotADrift()
         {
-            var model = new ArcadeHandlingModel(_handling);
-            var motion = new VehicleMotion { ForwardSpeed = 30f, LateralSpeed = 8f };
+            var car = new Car(_handling, 40f);
+            car.Drive(new HandlingInput { Brake = 1f, Drift = true }, 0.4f);
+            car.Drive(new HandlingInput { Brake = 1f, Drift = true, Steer = 1f }, 0.06f);
+            car.Drive(new HandlingInput { Brake = 1f, Drift = true }, 0.4f);
 
-            model.Step(motion, default, Step);
-
-            Assert.That(MathF.Abs(model.SlipAngleDegrees),
-                Is.GreaterThan(_handling.DriftSlipAngle));
-            Assert.That(model.IsDrifting, Is.True);
+            Assert.That(car.PeakSlip, Is.LessThan(_handling.DriftSlipAngle));
         }
 
         [Test]
-        public void ThrottleHoldsADriftThatTheHandbrakeStarted()
+        public void ASlowCarDoesNotDrift()
         {
-            var throttleDrift = new ArcadeHandlingModel(_handling);
-            var coastDrift = new ArcadeHandlingModel(_handling);
-            var turnIn = new HandlingInput { Throttle = 0.4f, Steer = 0.4f };
-            var provoke = new HandlingInput { Steer = 0.4f, Handbrake = true };
+            var car = new Car(_handling, _handling.DriftMinSpeed * 0.6f);
+            car.Drive(Pull, 0.4f);
 
-            var throttled = new VehicleMotion { ForwardSpeed = 20f };
-            VehicleMotion coasted = throttled;
+            Assert.That(car.Model.IsDrifting, Is.False);
+        }
 
-            for (int i = 0; i < 40; i++)
+        [TestCase(22f, 2f)]
+        [TestCase(33f, 1.6f)]
+        public void ADriftTurnsFarMoreThanGrip(float speed, float times)
+        {
+            var gripping = new Car(_handling, speed);
+            gripping.Drive(Turn, 0.5f);
+
+            Assert.That(Drifting(speed).Drive(Turn, 1f), Is.GreaterThan(gripping.Drive(Turn, 1f) * times));
+        }
+
+        [Test]
+        public void ADriftThroughAFastCornerCostsAboutATenthOfTheSpeed()
+        {
+            var car = new Car(_handling, 33f);
+            car.Drive(Turn, 0.2f);
+            car.Drive(Tap, 0.1f);
+            car.Drive(Turn, 1.7f);
+
+            Assert.That(car.Speed / 33f, Is.InRange(0.84f, 0.97f));
+        }
+
+        [Test]
+        public void AHairpinIsDriftedAtAboutEighty()
+        {
+            Car car = Drifting(80f / 3.6f);
+            float turned = car.Drive(Turn, 1.5f);
+
+            // The radius of the corner the car went round, at the speed it held.
+            float radius = car.Speed * 1.5f / (turned * MathF.PI / 180f);
+            Assert.That(car.Speed * 3.6f, Is.InRange(72f, 90f));
+            Assert.That(radius, Is.LessThan(25f), "It must be nearly as tight as the Track's hairpins, with the brake left to tighten it.");
+        }
+
+        [Test]
+        public void AQuickReleaseWidensTheDriftAndALongOneEndsIt()
+        {
+            Car held = Drifting(30f);
+            Car eased = Drifting(30f);
+            float tight = held.Drive(Turn, 0.2f);
+            float wide = eased.Drive(LetGo, 0.2f);
+
+            Assert.That(eased.Model.IsDrifting, Is.True, "A quick release must not end the drift.");
+            Assert.That(wide, Is.LessThan(tight * 0.6f));
+
+            eased.Drive(Turn, 0.3f);
+            Assert.That(eased.Model.IsDrifting, Is.True);
+
+            eased.Drive(LetGo, 0.9f);
+            Assert.That(eased.Model.IsDrifting, Is.False);
+            Assert.That(MathF.Abs(eased.Model.SlipAngleDegrees), Is.LessThan(4f), "The nose must come back quickly.");
+        }
+
+        [Test]
+        public void SteeringTheOtherWayEndsTheDriftWithoutASecondSlide()
+        {
+            Car car = Drifting(38f);
+            car.PeakSlip = 0f;
+            car.Drive(new HandlingInput { Steer = -1f, Throttle = 1f }, 0.04f);
+            Assert.That(car.Model.IsDrifting, Is.False);
+
+            car.Drive(new HandlingInput { Steer = -1f, Throttle = 1f }, 0.5f);
+            car.PeakSlip = 0f;
+            car.Drive(LetGo, 1f);
+            Assert.That(car.PeakSlip, Is.LessThan(_handling.DriftSlipAngle), "It must not snap into a slide the other way.");
+        }
+
+        [Test]
+        public void HoldingTheBrakeTightensAndSlowsTheDrift()
+        {
+            Car free = Drifting(30f);
+            Car braked = Drifting(30f);
+            float turned = free.Drive(Turn, 0.8f);
+            float tightened = braked.Drive(Tap, 0.8f);
+
+            Assert.That(tightened, Is.GreaterThan(turned * 1.15f));
+            Assert.That(braked.Speed, Is.LessThan(free.Speed - 3f));
+        }
+
+        [Test]
+        public void NothingTheDriverDoesSpinsTheCar()
+        {
+            foreach (float speed in new[] { 12f, 20f, 30f, 45f })
             {
-                StepAndIntegrate(throttleDrift, ref throttled, turnIn);
-                StepAndIntegrate(coastDrift, ref coasted, turnIn);
+                // Repeatable, and as rough as a driver can be with the keys.
+                var random = new Random(7);
+                var car = new Car(_handling, speed);
+                for (int i = 0; i < 300; i++)
+                {
+                    bool brake = random.Next(4) == 0;
+                    car.Drive(new HandlingInput
+                    {
+                        Steer = random.Next(3) - 1,
+                        Throttle = random.Next(4) == 0 ? 0f : 1f,
+                        Brake = brake ? 1f : 0f,
+                        Drift = brake,
+                        Handbrake = random.Next(8) == 0,
+                        Nitro = random.Next(3) == 0
+                    }, 0.1f);
+                }
+
+                Assert.That(car.PeakSlip, Is.LessThan(38f), $"From {speed} m/s the car slid too far.");
             }
-
-            Assert.That(throttleDrift.IsDrifting, Is.False, "The car should be gripping before the pull.");
-
-            // A short pull breaks the rear loose; the slide builds after it.
-            for (int i = 0; i < 25; i++)
-            {
-                StepAndIntegrate(throttleDrift, ref throttled,
-                    i < 10 ? provoke : CounterSteer(throttleDrift, throttled, 1f));
-                StepAndIntegrate(coastDrift, ref coasted,
-                    i < 10 ? provoke : CounterSteer(coastDrift, coasted, 0f));
-            }
-
-            Assert.That(throttleDrift.IsDrifting, Is.True, "The handbrake must start the drift.");
-            Assert.That(coastDrift.IsDrifting, Is.True);
-
-            int lapses = 0;
-            for (int i = 0; i < 150; i++)
-            {
-                StepAndIntegrate(throttleDrift, ref throttled, CounterSteer(throttleDrift, throttled, 1f));
-                StepAndIntegrate(coastDrift, ref coasted, CounterSteer(coastDrift, coasted, 0f));
-                lapses += throttleDrift.IsDrifting ? 0 : 1;
-            }
-
-            // Every step counts: a drift that ended and was started again by
-            // the engine would be the throttle starting one, not holding it.
-            Assert.That(lapses, Is.Zero,
-                "Throttle should keep the rear sliding once the handbrake is done.");
-            Assert.That(coastDrift.IsDrifting, Is.False,
-                "Without throttle the rear should find grip again.");
         }
 
         [TestCase(1f)]
         [TestCase(2f)]
-        public void ThrottleNeverStartsADrift(float steeringRateScale)
+        public void NoSteeringSlidesTheCarUnasked(float steeringRateScale)
         {
             HandlingConfig config = _handling;
             config.SteeringRate *= steeringRateScale;
-            string drifts = string.Empty;
-            foreach (float speed in new[] { 0f, 3f, 6f, 8f, 11f, 13f, 16f, 19f, 22f, 30f, 45f })
+            foreach (float speed in new[] { 8f, 13f, 19f, 30f, 45f })
             {
-                foreach (float throttle in new[] { 0.5f, 0.75f, 1f })
+                foreach (float period in new[] { 0.3f, 0.5f, 0.8f, 99f })
                 {
-                    foreach (float steer in new[] { 0.25f, 0.5f, 1f })
+                    var car = new Car(config, speed);
+                    for (float t = 0f; t < 3f; t += 0.1f)
                     {
-                        var model = new ArcadeHandlingModel(config);
-                        var motion = new VehicleMotion { ForwardSpeed = speed };
-                        float peakSlip = 0f;
-                        bool drifted = false;
-
-                        for (int i = 0; i < 250; i++)
-                        {
-                            StepAndIntegrate(model, ref motion,
-                                new HandlingInput { Throttle = throttle, Steer = steer });
-                            peakSlip = MathF.Max(peakSlip, MathF.Abs(model.SlipAngleDegrees));
-                            drifted |= model.IsDrifting;
-                        }
-
-                        if (drifted)
-                        {
-                            drifts += $"{speed} m/s, throttle {throttle}, steer {steer}: {peakSlip:0} degrees. ";
-                        }
+                        bool left = (int)(t / period) % 2 == 1;
+                        car.Drive(new HandlingInput { Steer = left ? -1f : 1f, Throttle = 1f }, 0.1f);
                     }
+
+                    Assert.That(car.Model.IsDrifting, Is.False);
+                    Assert.That(car.PeakSlip, Is.LessThan(_handling.DriftSlipAngle),
+                        $"From {speed} m/s, turning every {period} s.");
                 }
             }
-
-            Assert.That(drifts, Is.Empty, "Throttle may hold a slide but must never start one.");
         }
 
         [TestCase(0f, 1f)]
@@ -337,110 +272,44 @@ namespace Unbounded.Tests.EditMode
         [TestCase(30f, 1f)]
         public void AGrippedFullLockTurnDoesNotSlideTheRear(float speed, float throttle)
         {
-            var model = new ArcadeHandlingModel(_handling);
-            var motion = new VehicleMotion { ForwardSpeed = speed };
-
+            var car = new Car(_handling, speed);
             for (int i = 0; i < 200; i++)
             {
-                StepAndIntegrate(model, ref motion, new HandlingInput { Throttle = throttle, Steer = 1f });
-                Assert.That(model.IsRearSliding, Is.False,
-                    $"The rear was called sliding at {motion.ForwardSpeed:0.0} m/s with " +
-                    $"{model.SlipAngleDegrees:0.0} degrees at the body.");
+                car.Drive(new HandlingInput { Throttle = throttle, Steer = 1f }, Step);
+                Assert.That(car.Model.IsRearSliding, Is.False,
+                    $"The rear was called sliding at {car.Speed:0.0} m/s.");
             }
         }
 
         [Test]
         public void ReversingOnFullLockDoesNotSlideTheRear()
         {
-            var model = new ArcadeHandlingModel(_handling);
-            var motion = new VehicleMotion();
-
+            var car = new Car(_handling, 0f);
             for (int i = 0; i < 200; i++)
             {
-                StepAndIntegrate(model, ref motion, new HandlingInput { Brake = 1f, Steer = 1f });
-                Assert.That(model.IsRearSliding, Is.False);
+                car.Drive(Tap, Step);
+                Assert.That(car.Model.IsRearSliding, Is.False);
             }
+
+            Assert.That(car.Motion.ForwardSpeed, Is.InRange(-_handling.MaxReverseSpeed - 0.01f, -1f));
         }
 
-        [TestCase(true)]
-        [TestCase(false)]
-        public void ASlideIsReportedOnceFromTheLockUntilTheRearGrips(bool handbrake)
+        [Test]
+        public void ADriftIsOneSlideFromStartToEnd()
         {
-            var model = new ArcadeHandlingModel(_handling);
-            var motion = new VehicleMotion { ForwardSpeed = 28f };
-            var provoke = new HandlingInput { Steer = 0.55f, Handbrake = handbrake, Brake = handbrake ? 0f : 1f };
+            Car car = Drifting(30f);
+            bool sliding = car.Model.IsRearSliding;
+            Assert.That(sliding, Is.True);
+
             int changes = 0;
-            bool sliding = false;
-            bool drifted = false;
-
-            for (int i = 0; i < 250; i++)
+            for (int i = 0; i < 150; i++)
             {
-                HandlingInput input = i < 50 ? new HandlingInput { Steer = 0.55f, Throttle = 0.55f }
-                    : i < 70 ? provoke
-                    : new HandlingInput { Steer = 0.3f, Throttle = 0.3f };
-                StepAndIntegrate(model, ref motion, input);
-
-                drifted |= model.IsDrifting;
-                if (model.IsDrifting || model.IsRearLocked)
-                {
-                    Assert.That(model.IsRearSliding, Is.True, "A drift or a locked rear is always a slide.");
-                }
-
-                changes += model.IsRearSliding != sliding ? 1 : 0;
-                sliding = model.IsRearSliding;
+                car.Drive(i < 50 ? Turn : LetGo, Step);
+                changes += car.Model.IsRearSliding != sliding ? 1 : 0;
+                sliding = car.Model.IsRearSliding;
             }
 
-            Assert.That(drifted, Is.True);
-            Assert.That(changes, Is.EqualTo(2), "One slide must start once and stop once, without flicker.");
-        }
-
-        /// <summary>
-        /// A driver holding a right-hand drift at about 20 degrees: steer into
-        /// the slide as the angle grows, and against the rotation.
-        /// </summary>
-        private static HandlingInput CounterSteer(
-            ArcadeHandlingModel model,
-            VehicleMotion motion,
-            float throttle)
-        {
-            float steer = (20f + model.SlipAngleDegrees) / 15f - (motion.YawRate - 0.6f) * 0.5f;
-            return new HandlingInput
-            {
-                Throttle = throttle,
-                Steer = MathF.Max(-1f, MathF.Min(1f, steer))
-            };
-        }
-
-        private static HandlingForces StepFrozen(
-            ArcadeHandlingModel model,
-            VehicleMotion motion,
-            HandlingInput input,
-            float seconds)
-        {
-            int steps = (int)MathF.Round(seconds / Step);
-            HandlingForces forces = default;
-            for (int i = 0; i < steps; i++)
-            {
-                forces = model.Step(motion, input, Step);
-            }
-
-            return forces;
-        }
-
-        private static void Integrate(ref VehicleMotion motion, HandlingForces forces)
-        {
-            motion.ForwardSpeed += (forces.DriveForce / Mass + motion.YawRate * motion.LateralSpeed) * Step;
-            motion.LateralSpeed += (forces.LateralForce / Mass - motion.YawRate * motion.ForwardSpeed) * Step;
-            motion.YawRate += forces.YawAcceleration * Step;
-        }
-
-        private static void StepAndIntegrate(
-            ArcadeHandlingModel model,
-            ref VehicleMotion motion,
-            HandlingInput input)
-        {
-            HandlingForces forces = model.Step(motion, input, Step);
-            Integrate(ref motion, forces);
+            Assert.That(changes, Is.EqualTo(1), "One slide must stop once, without flicker.");
         }
     }
 }

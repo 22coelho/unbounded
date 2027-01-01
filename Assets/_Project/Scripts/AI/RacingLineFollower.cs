@@ -10,10 +10,9 @@ namespace Unbounded.AI
     /// does, so an opponent is driven by the shared handling model rather than
     /// a second physics path.
     ///
-    /// The follower never pulls the handbrake: opponents do not drift
-    /// deliberately, so every input it returns leaves <see cref="AiControls.Handbrake"/>
-    /// false. Their braking stays inside the grip budget by braking for the
-    /// corner by its distance, not by a lock immunity.
+    /// It grips through the gentle bends and drifts through the real corners, as
+    /// the player does, because there a drift carries far more speed. It plans the
+    /// speed of each corner for the way it will take it.
     /// </summary>
     public sealed class RacingLineFollower
     {
@@ -64,11 +63,32 @@ namespace Unbounded.AI
         /// </summary>
         private const float BehindCarGripShare = 0.9f;
 
-        /// <summary>Nitro charge a chasing driver saves up before it tries to pass with it.</summary>
-        private const float PassCharge = 0.7f;
+        /// <summary>
+        /// Nitro charge a chasing driver saves up before it tries to pass with it:
+        /// about what two good drifts earn.
+        /// </summary>
+        private const float PassCharge = 0.4f;
 
         /// <summary>Metres of straight it waits for to do so.</summary>
         private const float PassStraight = 60f;
+
+        /// <summary>Seconds ahead at which the driver looks for the corner to drift into.</summary>
+        private const float DriftEntrySeconds = 0.15f;
+
+        /// <summary>Share of the grip budget a corner must ask for before a drift is worth its drag.</summary>
+        private const float DriftWorthShare = 0.9f;
+
+        /// <summary>Share of a drift's turn below which the driver straightens up out of it.</summary>
+        private const float DriftExitShare = 0.18f;
+
+        /// <summary>Share of a drift's turn above which the driver tightens it with the brake.</summary>
+        private const float DriftTightenShare = 1.08f;
+
+        /// <summary>Steering the other way that ends a drift at once.</summary>
+        private const float DriftEndSteer = 0.25f;
+
+        /// <summary>The least steering that still holds a drift.</summary>
+        private const float DriftHoldSteer = 0.22f;
 
         private readonly AiConfig _config;
         private readonly TrafficPlanner _traffic;
@@ -147,6 +167,17 @@ namespace Unbounded.AI
                 useNitro = false;
             }
 
+            if (situation.DriftDirection != 0)
+            {
+                return HoldDrift(situation, AimPoint(line, distance + lookahead, _traffic.AimOffset), target);
+            }
+
+            int corner = CornerToDrift(line, distance, speed, pace);
+            if (corner != 0)
+            {
+                return new AiControls { Steer = corner, Throttle = 1f, Drift = true };
+            }
+
             float error = target - speed;
 
             if (error > ThrottleDeadband)
@@ -194,6 +225,61 @@ namespace Unbounded.AI
             }
 
             return new AiControls { Steer = steer, Throttle = 0.25f, Nitro = useNitro };
+        }
+
+        /// <summary>
+        /// The way to drift now: 1 for right, -1 for left, or 0 to keep gripping.
+        /// Worth it only where the corner is tight enough and the car too fast to
+        /// grip through it, and never while squeezing past a slow car.
+        /// </summary>
+        private int CornerToDrift(IRacingLine line, float distance, float speed, float pace)
+        {
+            if (_traffic.IsPassingSlowCar)
+            {
+                return 0;
+            }
+
+            float probe = Mathf.Max(1f, _config.CurvatureProbe);
+            float entry = distance + speed * DriftEntrySeconds;
+            float curvature = SignedCurvature(
+                line.SampleDirection(entry - probe * 0.5f), line.SampleDirection(entry + probe * 0.5f), probe);
+            bool worthIt = Mathf.Abs(curvature) >= _config.DriftCurvature &&
+                           speed * speed * Mathf.Abs(curvature) >=
+                           _config.LateralAccelerationBudget * pace * pace * DriftWorthShare;
+            return worthIt ? (int)Mathf.Sign(curvature) : 0;
+        }
+
+        /// <summary>
+        /// Driving while the car drifts. The steering then sets how hard the travel
+        /// turns, not where the nose points, so the driver aims its travel at the
+        /// line, tightens with the brake, and steers the other way to come out.
+        /// </summary>
+        private AiControls HoldDrift(AiSituation situation, Vector3 target, float targetSpeed)
+        {
+            Vector3 travel = situation.Velocity;
+            travel.y = 0f;
+            Vector3 toTarget = target - situation.Position;
+            toTarget.y = 0f;
+            float speed = Mathf.Max(1f, travel.magnitude);
+            float reach = Mathf.Max(1f, toTarget.magnitude);
+
+            // The circle through the car and the point, starting along the travel.
+            float sine = Vector3.Dot(Vector3.Cross(travel / speed, toTarget / reach), Vector3.up);
+            float wanted = 2f * sine / reach * speed * speed * situation.DriftDirection /
+                           Mathf.Max(1f, _config.DriftAcceleration);
+            if (wanted < DriftExitShare)
+            {
+                return new AiControls { Steer = -DriftEndSteer * situation.DriftDirection, Throttle = 1f };
+            }
+
+            float held = Mathf.InverseLerp(_config.DriftWideShare, 1f, wanted);
+            float error = targetSpeed - speed;
+            return new AiControls
+            {
+                Steer = Mathf.Max(DriftHoldSteer, held) * situation.DriftDirection,
+                Throttle = Mathf.Clamp01(0.5f + error * 0.25f),
+                Brake = wanted > DriftTightenShare ? 1f : Mathf.Clamp(-error * 0.1f, 0f, 0.5f)
+            };
         }
 
         /// <summary>
@@ -296,8 +382,10 @@ namespace Unbounded.AI
             }
 
             // Getting that far off the line and back is a bend of its own.
-            budget *= Mathf.Lerp(1f, FarOffLineGripShare, Mathf.InverseLerp(
+            float offLine = Mathf.Lerp(1f, FarOffLineGripShare, Mathf.InverseLerp(
                 FarOffLine, 2f * FarOffLine, Mathf.Abs(_traffic.Offset)));
+            budget *= offLine;
+            float driftBudget = _config.DriftAcceleration * _config.DriftBudgetShare * pace * pace * offLine;
 
             float scan = _config.BrakingMargin + probe + speed * speed / (2f * deceleration);
             float allowedSquared = float.MaxValue;
@@ -322,9 +410,12 @@ namespace Unbounded.AI
                 }
 
                 float brakingRoom = Mathf.Max(0f, ahead - _config.BrakingMargin);
+                float turn = curvature >= _config.DriftCurvature && !_traffic.IsPassingSlowCar
+                    ? driftBudget
+                    : budget;
                 allowedSquared = Mathf.Min(
                     allowedSquared,
-                    budget / curvature + 2f * deceleration * brakingRoom);
+                    turn / curvature + 2f * deceleration * brakingRoom);
             }
 
             return Mathf.Sqrt(allowedSquared);

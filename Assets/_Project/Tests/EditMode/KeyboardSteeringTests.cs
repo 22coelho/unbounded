@@ -50,7 +50,7 @@ namespace Unbounded.Tests.EditMode
                     Steer = i / 20 % 3 - 1,
                     Throttle = i % 90 < 60 ? 1f : 0f,
                     Brake = i % 90 > 75 ? 0.6f : 0f,
-                    Handbrake = i % 200 > 185
+                    Handbrake = i >= 450
                 };
                 HandlingForces expected = Drive(unset, ref unsetMotion, input);
                 input.SteeringRateScale = 1f;
@@ -62,7 +62,11 @@ namespace Unbounded.Tests.EditMode
 
                 Assert.That(actual, Is.EqualTo(expected), "step " + i);
                 Assert.That(oneMotion, Is.EqualTo(unsetMotion), "step " + i);
-                Assert.That(actual.SteeringAngleDegrees, Is.EqualTo(wheel).Within(0.0001f), "step " + i);
+                if (i < 450)
+                {
+                    // In a drift the front wheels point along the travel instead.
+                    Assert.That(actual.SteeringAngleDegrees, Is.EqualTo(wheel).Within(0.0001f), "step " + i);
+                }
             }
         }
 
@@ -79,21 +83,19 @@ namespace Unbounded.Tests.EditMode
         public void TheseKeyPatternsSlideNoSoonerWithAFasterWheel(
             [Values(0, 1, 2)] int pattern, [Values(12f, 20f, 30f, 40f, 50f)] float speed)
         {
-            (float slip, bool drifted, bool locked) one = Peak(1f, pattern, speed);
-            (float slip, bool drifted, bool locked) two = Peak(SteeringCurve.MaxSensitivity, pattern, speed);
-            Assert.That(two.locked, Is.EqualTo(one.locked));
+            (float slip, bool drifted) one = Peak(1f, pattern, speed);
+            (float slip, bool drifted) two = Peak(SteeringCurve.MaxSensitivity, pattern, speed);
             Assert.That(two.drifted && !one.drifted, Is.False,
                 $"Peak slip {two.slip:0.0} degrees against {one.slip:0.0} at 1x.");
         }
 
         /// <summary>Full throttle with a held key, a flick to the other side, or quick taps.</summary>
-        private static (float slip, bool drifted, bool locked) Peak(float scale, int pattern, float speed)
+        private static (float slip, bool drifted) Peak(float scale, int pattern, float speed)
         {
             var model = new ArcadeHandlingModel(HandlingConfig.Default);
             var motion = new VehicleMotion { ForwardSpeed = speed };
             float slip = 0f;
             bool drifted = false;
-            bool locked = false;
             for (int i = 0; i < 200; i++)
             {
                 float steer = pattern == 0 ? 1f : pattern == 1 ? (i < 25 ? 1f : -1f) : (i / 6 % 2 == 0 ? 1f : 0f);
@@ -103,10 +105,9 @@ namespace Unbounded.Tests.EditMode
                 });
                 slip = MathF.Max(slip, MathF.Abs(model.SlipAngleDegrees));
                 drifted |= model.IsDrifting;
-                locked |= model.IsRearLocked;
             }
 
-            return (slip, drifted, locked);
+            return (slip, drifted);
         }
 
         private static float FirstStep(float scale)

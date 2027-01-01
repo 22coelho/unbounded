@@ -111,6 +111,8 @@ namespace Unbounded.Tests.EditMode
                     Position = position,
                     Forward = rotation * Vector3.forward,
                     ForwardSpeed = motion.ForwardSpeed,
+                    Velocity = rotation * new Vector3(motion.LateralSpeed, 0f, motion.ForwardSpeed),
+                    DriftDirection = model.DriftDirection,
                     CorneringGripUse = model.CorneringGripUse
                 },
                 line,
@@ -122,7 +124,8 @@ namespace Unbounded.Tests.EditMode
                 {
                     Throttle = controls.Throttle,
                     Brake = controls.Brake,
-                    Steer = controls.Steer
+                    Steer = controls.Steer,
+                    Drift = controls.Drift
                 },
                 Step);
 
@@ -276,29 +279,29 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
-        public void TheOpponentBrakesWithoutPullingTheHandbrake()
+        public void TheOpponentDriftsOnlyInTheRealCorners()
         {
-            var line = new KinkedLine();
-            var follower = new RacingLineFollower(AiConfig.Default);
-
-            AiControls braking = follower.Step(At(line, 60f, 45f), line, Step);
-            Assert.That(braking.Brake, Is.GreaterThan(0.2f),
-                "The opponent should be braking for the corner ahead.");
-            Assert.That(braking.Handbrake, Is.False,
-                "Opponents never pull the handbrake, even while braking hard.");
-
-            // No point on the line and no speed may ask for it, so an opponent
-            // cannot start a drift of its own.
-            var scout = new RacingLineFollower(AiConfig.Default);
-            foreach (float speed in new[] { 10f, 30f, 50f })
+            RacingLine line = CreateLine();
+            float[] asked = new float[(int)line.Length];
+            for (int distance = 0; distance < asked.Length; distance++)
             {
-                for (float distance = 0f; distance < line.Length; distance += 10f)
-                {
-                    AiControls controls = scout.Step(At(line, distance, speed), line, Step);
-                    Assert.That(controls.Handbrake, Is.False,
-                        $"The opponent pulled the handbrake at {distance:0}m and {speed:0} m/s.");
-                }
+                AiControls controls = new RacingLineFollower(AiConfig.Default).Step(At(line, distance, 30f), line, Step);
+                asked[distance] = controls.Drift ? controls.Steer : 0f;
             }
+
+            // The long straights, and the hairpins, which turn left and then right.
+            for (int distance = 20; distance < 130; distance++)
+            {
+                Assert.That(asked[distance], Is.Zero, $"It asked for a drift on the straight at {distance}m.");
+            }
+
+            Assert.That(asked, Has.Some.EqualTo(1f));
+            Assert.That(asked, Has.Some.EqualTo(-1f));
+
+            AiControls braking = new RacingLineFollower(AiConfig.Default)
+                .Step(At(new KinkedLine(), 60f, 45f), new KinkedLine(), Step);
+            Assert.That(braking.Brake, Is.GreaterThan(0.2f), "It should be braking for the corner ahead.");
+            Assert.That(braking.Drift, Is.False, "Braking for a corner is not yet a drift.");
         }
 
         [Test]
@@ -370,10 +373,8 @@ namespace Unbounded.Tests.EditMode
             float furthestFromLine = 0f;
             int stalledSteps = 0;
             float longestStall = 0f;
-            int lockedSteps = 0;
-            int lockRun = 0;
-            int longestLock = 0;
-            float lockedAt = 0f;
+            int drifts = 0;
+            bool drifting = false;
             int steps = 0;
 
             const int maxSteps = 50 * 240;
@@ -381,14 +382,8 @@ namespace Unbounded.Tests.EditMode
             {
                 Drive(follower, model, line, ref position, ref rotation, ref motion);
 
-                bool locked = model.IsFrontLocked || model.IsRearLocked;
-                lockedSteps = locked ? lockedSteps + 1 : lockedSteps;
-                if (locked)
-                {
-                    lockedAt = lockedSteps == 1 ? line.Project(position) : lockedAt;
-                }
-                lockRun = locked ? lockRun + 1 : 0;
-                longestLock = Mathf.Max(longestLock, lockRun);
+                drifts += model.IsDrifting && !drifting ? 1 : 0;
+                drifting = model.IsDrifting;
 
                 float distance = line.Project(position);
                 float advance = distance - previous;
@@ -425,9 +420,8 @@ namespace Unbounded.Tests.EditMode
                 $"The opponent wandered {furthestFromLine:0.0}m off the Racing line instead of following it.");
             Assert.That(longestStall, Is.LessThan(2f),
                 $"The opponent sat still for {longestStall:0.0} seconds.");
-            Assert.That(lockedSteps, Is.Zero,
-                $"The opponent locked an axle for {lockedSteps} steps in {longestLock} consecutive " +
-                $"steps, first at {lockedAt:0}m along the line.");
+            Assert.That(drifts, Is.InRange(9, 27),
+                $"The opponent drifted {drifts} times in three laps: it should hold one through each real corner.");
             Assert.That(seconds, Is.LessThan(180f),
                 $"Three laps took {seconds:0} seconds, which is too slow for a Race.");
         }

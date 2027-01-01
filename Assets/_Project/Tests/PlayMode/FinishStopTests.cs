@@ -86,7 +86,7 @@ namespace Unbounded.Tests.PlayMode
             FinishTheRace();
             yield return null;
 
-            int locked = 0;
+            int drifting = 0;
             float widest = 0f;
             float slip = 0f;
             float slowest = 0f;
@@ -95,7 +95,7 @@ namespace Unbounded.Tests.PlayMode
             {
                 yield return new WaitForFixedUpdate();
                 seconds += Time.fixedDeltaTime;
-                locked += _car.IsFrontLocked || _car.IsRearLocked ? 1 : 0;
+                drifting += _car.IsDrifting ? 1 : 0;
                 widest = Mathf.Max(widest, Mathf.Abs(_track.Project(_body.position).LateralOffset));
                 slip = Mathf.Max(slip, Mathf.Abs(_car.SlipAngleDegrees));
                 slowest = Mathf.Min(slowest, Vector3.Dot(_body.linearVelocity, _body.transform.forward));
@@ -103,13 +103,13 @@ namespace Unbounded.Tests.PlayMode
 
             float distance = _track.Project(_body.position).Distance;
             string seen = $"stopped after {seconds:0.0}s at {distance:0}m, widest {widest:0.0}m, " +
-                          $"slip {slip:0.0}, locked steps {locked}, slowest {slowest:0.00}, " +
+                          $"slip {slip:0.0}, drifting steps {drifting}, slowest {slowest:0.00}, " +
                           $"heading {Vector3.Dot(_body.transform.forward, _track.SamplePose(distance).rotation * Vector3.forward):0.00}";
             Debug.Log($"FINISH {speed} m/s from {lateral}: {seen}");
 
             Assert.That(_body.linearVelocity.magnitude, Is.LessThan(0.2f), "The car must come to rest: " + seen);
             Assert.That(widest, Is.LessThan(_track.Shape.HalfWidth), "The car must stay on the Road: " + seen);
-            Assert.That(locked, Is.Zero, "No axle may lock: " + seen);
+            Assert.That(drifting, Is.Zero, "Stopping must not become a drift: " + seen);
             Assert.That(slip, Is.LessThan(_car.Config.DriftSlipAngle), "The car must not slide: " + seen);
             Assert.That(slowest, Is.GreaterThan(-0.2f), "Braking must not turn into reverse: " + seen);
         }
@@ -144,7 +144,7 @@ namespace Unbounded.Tests.PlayMode
             int hits = 0;
             CarController[] cars = _field.Select(opponent => opponent.Car).Append(_car).ToArray();
             float widest = 0f;
-            int locked = 0;
+            int drifting = 0;
             bool stopped = false;
             float seconds = 0f;
             while (!stopped && seconds < 100f)
@@ -163,7 +163,7 @@ namespace Unbounded.Tests.PlayMode
                     stoppedHits[car] = hit;
                 }
 
-                locked += stopping.Count(car => car.IsFrontLocked || car.IsRearLocked);
+                drifting += stopping.Count(car => car.IsDrifting);
                 widest = Mathf.Max(widest,
                     stopping.Max(car => Mathf.Abs(_track.Project(car.transform.position).LateralOffset)));
             }
@@ -178,12 +178,12 @@ namespace Unbounded.Tests.PlayMode
                 }
             }
 
-            string seen = $"after {seconds:0}s, widest {widest:0.0}m, locked steps {locked}, closest {closest:0.0}m, " +
+            string seen = $"after {seconds:0}s, widest {widest:0.0}m, drifting steps {drifting}, closest {closest:0.0}m, " +
                           "speeds " + string.Join(" ", cars.Select(car => car.SpeedMetresPerSecond.ToString("0.00")));
             Debug.Log($"FINISH field after {raceSeconds}s: {seen}");
             Assert.That(cars.Max(car => car.SpeedMetresPerSecond), Is.LessThan(0.2f), "Every car must stop: " + seen);
             Assert.That(widest, Is.LessThan(_track.Shape.HalfWidth), "Every car must stay on the Road: " + seen);
-            Assert.That(locked, Is.Zero, "No axle may lock: " + seen);
+            Assert.That(drifting, Is.Zero, "Stopping must not become a drift: " + seen);
             Assert.That(hits, Is.Zero, "Nobody may run into a car that has finished: " + seen);
             Assert.That(closest, Is.GreaterThan(1.9f), "The stopped cars must not stand in each other: " + seen);
             Assert.That(position.text, Is.EqualTo(place), "Stopping must not change the place.");

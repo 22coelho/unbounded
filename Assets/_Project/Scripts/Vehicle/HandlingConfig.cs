@@ -47,25 +47,10 @@ namespace Unbounded.Vehicle
         /// <summary>Share of brake force sent to the front axle, 0 to 1.</summary>
         public float BrakeBias;
 
-        /// <summary>Rear-only braking force. Above <see cref="HandbrakeMinSpeed"/> it is enough to lock the rear.</summary>
+        /// <summary>Braking force of the handbrake with the wheels straight. Turned, it asks for a drift.</summary>
         public float HandbrakeForce;
 
-        /// <summary>Below this speed the handbrake is ignored, so a slow corner is not a spin.</summary>
-        public float HandbrakeMinSpeed;
-
-        /// <summary>Share of the front lateral grip that remains when the front locks.</summary>
-        public float LockedFrontGrip;
-
-        /// <summary>Share of the rear lateral grip that remains when the rear locks.</summary>
-        public float LockedRearGrip;
-
-        /// <summary>Seconds for a lock to take hold.</summary>
-        public float LockAttackSeconds;
-
-        /// <summary>Seconds for grip to return once the lock clears.</summary>
-        public float LockReleaseSeconds;
-
-        /// <summary>Slip angle the car is held at, in degrees.</summary>
+        /// <summary>Slip angle beyond which the car is straightened, in degrees. It never spins past this for long.</summary>
         public float MaxSlipAngle;
 
         /// <summary>Degrees of slip beyond <see cref="MaxSlipAngle"/> over which grip is fully restored.</summary>
@@ -74,11 +59,50 @@ namespace Unbounded.Vehicle
         /// <summary>Radians per second squared the guard adds to straighten the car past the clamp.</summary>
         public float SlipGuardStrength;
 
-        /// <summary>Slip angle that counts as a drift, in degrees.</summary>
+        /// <summary>Kilograms. The same as the scene's Rigidbody, for the turn a drift's force makes.</summary>
+        public float Mass;
+
+        /// <summary>Slip angle from which the tyres are sliding, in degrees.</summary>
         public float DriftSlipAngle;
 
-        /// <summary>Speed below which slip is not called a drift.</summary>
+        /// <summary>Speed below which no drift starts.</summary>
         public float DriftMinSpeed;
+
+        /// <summary>Speed below which a drift ends by itself.</summary>
+        public float DriftEndSpeed;
+
+        /// <summary>Angle between the nose and the travel in a drift held on full steering, in degrees.</summary>
+        public float DriftAngle;
+
+        /// <summary>The same while the steering is let go for a moment.</summary>
+        public float DriftWideAngle;
+
+        /// <summary>The same with the brake held. The most a drift ever asks for.</summary>
+        public float DriftTightAngle;
+
+        /// <summary>Newtons that turn the car's travel in a drift held on full steering.</summary>
+        public float DriftTurnForce;
+
+        /// <summary>Share of that force while the steering is let go, so the drift runs wider.</summary>
+        public float DriftWideShare;
+
+        /// <summary>Multiple of that force with the brake held, so the drift tightens.</summary>
+        public float DriftTightShare;
+
+        /// <summary>The fastest a drift turns the travel, in radians per second, so a slow one is not a pirouette.</summary>
+        public float DriftMaxTurnRate;
+
+        /// <summary>Newtons the sliding tyres take off the speed for each newton that turns the car.</summary>
+        public float DriftScrub;
+
+        /// <summary>Share of the engine that still pushes the car along in a drift.</summary>
+        public float DriftEngineShare;
+
+        /// <summary>Extra newtons of braking with the brake held in a drift.</summary>
+        public float DriftBrakeForce;
+
+        /// <summary>Seconds the steering may be let go before the drift ends.</summary>
+        public float DriftReleaseSeconds;
 
         /// <summary>Share of the lateral grip that remains at <see cref="GripFadeSpeed"/>.</summary>
         public float HighSpeedGrip;
@@ -94,6 +118,10 @@ namespace Unbounded.Vehicle
         public float NitroTopSpeed;
         public float NitroDuration;
         public float NitroRechargeSeconds;
+
+        /// <summary>Seconds of drifting that fill an empty tank.</summary>
+        public float NitroDriftSeconds;
+
         public float NitroRechargeDelay;
         public float NitroUnlockCharge;
 
@@ -121,17 +149,25 @@ namespace Unbounded.Vehicle
             RearCorneringStiffness = 150000f,
             YawInertia = 2000f,
             BrakeBias = 0.40f,
-            HandbrakeForce = 15000f,
-            HandbrakeMinSpeed = 10f,
-            LockedFrontGrip = 0.35f,
-            LockedRearGrip = 0.15f,
-            LockAttackSeconds = 0.08f,
-            LockReleaseSeconds = 0.18f,
-            MaxSlipAngle = 55f,
-            SlipClampRange = 20f,
+            HandbrakeForce = 6000f,
+            MaxSlipAngle = 20f,
+            SlipClampRange = 12f,
             SlipGuardStrength = 40f,
+            Mass = 1200f,
             DriftSlipAngle = 12f,
             DriftMinSpeed = 10f,
+            DriftEndSpeed = 7f,
+            DriftAngle = 27f,
+            DriftWideAngle = 15f,
+            DriftTightAngle = 34f,
+            DriftTurnForce = 29000f,
+            DriftWideShare = 0.3f,
+            DriftTightShare = 1.25f,
+            DriftMaxTurnRate = 1.35f,
+            DriftScrub = 0.1f,
+            DriftEngineShare = 0.5f,
+            DriftBrakeForce = 8000f,
+            DriftReleaseSeconds = 0.25f,
 
             HighSpeedGrip = 0.65f,
             GripFadeSpeed = 60f,
@@ -142,7 +178,8 @@ namespace Unbounded.Vehicle
             NitroForce = 14000f,
             NitroTopSpeed = 80f,
             NitroDuration = 2.5f,
-            NitroRechargeSeconds = 8f,
+            NitroRechargeSeconds = 16f,
+            NitroDriftSeconds = 3.5f,
             NitroRechargeDelay = 0.8f,
             NitroUnlockCharge = 0.25f
         };

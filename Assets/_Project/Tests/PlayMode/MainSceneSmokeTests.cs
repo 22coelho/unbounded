@@ -384,10 +384,7 @@ namespace Unbounded.Tests.PlayMode
                 Assert.That(race.Race.Phase, Is.EqualTo(RacePhase.Racing),
                     "The Countdown must release the field on its own.");
 
-                int lockedSteps = 0;
-                int lockRun = 0;
-                int longestLock = 0;
-                float lockedLateral = 0f;
+                int driftingSteps = 0;
                 float maxLateral = 0f;
                 float raceSeconds = 0f;
                 bool allFinished = false;
@@ -401,17 +398,7 @@ namespace Unbounded.Tests.PlayMode
                     allFinished = true;
                     foreach (AiDriver opponent in field)
                     {
-                        bool locked = opponent.Car.IsFrontLocked || opponent.Car.IsRearLocked;
-                        if (locked)
-                        {
-                            lockedSteps++;
-                            lockedLateral = Mathf.Max(lockedLateral,
-                                Mathf.Abs(track.Project(opponent.transform.position).LateralOffset));
-                        }
-
-                        lockRun = locked ? lockRun + 1 : 0;
-                        longestLock = Mathf.Max(longestLock, lockRun);
-
+                        driftingSteps += opponent.Car.IsDrifting ? 1 : 0;
                         maxLateral = Mathf.Max(maxLateral,
                             Mathf.Abs(track.Project(opponent.transform.position).LateralOffset));
 
@@ -428,9 +415,8 @@ namespace Unbounded.Tests.PlayMode
                 Assert.That(allFinished, Is.True,
                     $"The field did not finish {race.Race.TotalLaps} Laps in {raceSeconds:0} seconds; " +
                     $"the slowest opponent had done {field.Min(o => o.LapsCompleted)}.");
-                Assert.That(lockedSteps, Is.Zero,
-                    $"An opponent locked an axle for {lockedSteps} steps ({longestLock} in a row), " +
-                    $"the first at {lockedLateral:0.0}m from the Centreline.");
+                Assert.That(driftingSteps * Time.fixedDeltaTime / (field.Length * raceSeconds), Is.InRange(0.05f, 0.4f),
+                    "The field must drift through the real corners, and only there.");
                 Assert.That(maxLateral, Is.LessThan(track.Shape.HalfWidth),
                     $"An opponent left the Road and reached {maxLateral:0.0}m from the Centreline.");
 
@@ -479,7 +465,6 @@ namespace Unbounded.Tests.PlayMode
                     yield return null;
                 }
 
-                int lockedSteps = 0;
                 float maxLateral = 0f;
                 float raceSeconds = 0f;
                 while (raceSeconds < 120f && field.Any(o => o.LapsCompleted < 2))
@@ -488,7 +473,6 @@ namespace Unbounded.Tests.PlayMode
                     raceSeconds += Time.fixedDeltaTime;
                     foreach (AiDriver opponent in field)
                     {
-                        lockedSteps += opponent.Car.IsFrontLocked || opponent.Car.IsRearLocked ? 1 : 0;
                         maxLateral = Mathf.Max(maxLateral,
                             Mathf.Abs(track.Project(opponent.transform.position).LateralOffset));
                     }
@@ -503,7 +487,6 @@ namespace Unbounded.Tests.PlayMode
                     "Two Laps past one stopped car should cost next to nothing.");
                 Assert.That(maxLateral, Is.LessThan(track.Shape.HalfWidth),
                     $"An opponent reached {maxLateral:0.0}m from the Centreline to get round.");
-                Assert.That(lockedSteps, Is.Zero, "An opponent locked an axle on the way round.");
             }
             finally
             {
@@ -727,7 +710,7 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(camera.fieldOfView, Is.GreaterThan(restFieldOfView + 1f),
                 "The lens must still be wide while the car is sliding at speed.");
 
-            // Releasing the handbrake returns grip. The camera must level out.
+            // Releasing the steering returns grip. The camera must level out.
             car.SetInput(new HandlingInput { Throttle = 0.4f });
             for (int i = 0; i < 60; i++)
             {
@@ -929,7 +912,7 @@ namespace Unbounded.Tests.PlayMode
             DisablePlayerInput();
 
             // Park on the road facing across it, so the natural chase
-            // position (7.5 m behind the car) is beyond the right Barrier.
+            // position (6 m behind the car) is beyond the right Barrier.
             Pose pose = track.SamplePose(90f);
             Vector3 right = pose.rotation * Vector3.right;
             Rigidbody body = car.GetComponent<Rigidbody>();
@@ -1243,7 +1226,7 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator HandbrakeStartsADriftAndGripReturnsWhenItIsReleased()
+        public IEnumerator ADriftStartsAndGripReturnsWhenTheSteeringIsReleased()
         {
             var errors = new List<string>();
             Application.LogCallback collectErrors = (condition, stackTrace, type) =>
@@ -1304,7 +1287,7 @@ namespace Unbounded.Tests.PlayMode
 
                 Assert.That(Mathf.Abs(car.SlipAngleDegrees),
                     Is.LessThan(HandlingConfig.Default.DriftSlipAngle),
-                    "Releasing the handbrake must let the rear grip return.");
+                    "Releasing the steering must let the grip return.");
                 Assert.That(releaseSpeed, Is.GreaterThan(4f),
                     "Recovering from a drift should not mean stopping.");
             }
@@ -2098,14 +2081,14 @@ namespace Unbounded.Tests.PlayMode
             bool smoked = false;
             for (int i = 0; i < 200; i++)
             {
-                car.SetInput(new HandlingInput { Steer = i < 15 ? 0.5f : 0f, Throttle = 0.3f, Handbrake = i < 15 });
+                car.SetInput(new HandlingInput { Steer = i < 25 ? 1f : 0f, Throttle = 0.3f, Handbrake = i < 15 });
                 yield return new WaitForFixedUpdate();
                 yield return null;
                 changes += effects.IsSliding != smoked ? 1 : 0;
                 smoked = effects.IsSliding;
-                if (i == 14)
+                if (i == 24)
                 {
-                    Assert.That(smoked, Is.True, "A locked rear axle must smoke.");
+                    Assert.That(smoked, Is.True, "A drift must smoke.");
                 }
             }
 

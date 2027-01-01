@@ -56,14 +56,11 @@ namespace Unbounded.Vehicle
         /// <summary>Share of the grip budget turning is using at the busiest axle; at 1 none is left for braking.</summary>
         public float CorneringGripUse => _model?.CorneringGripUse ?? 0f;
 
-        /// <summary>Whether the model reports a drift: enough slip at enough speed.</summary>
+        /// <summary>Whether the car is in a drift the driver asked for and still holds.</summary>
         public bool IsDrifting => _model != null && _model.IsDrifting;
 
-        /// <summary>Whether the front axle is locked, so it is sliding rather than steering.</summary>
-        public bool IsFrontLocked => _model != null && _model.IsFrontLocked;
-
-        /// <summary>Whether the rear axle is locked, so the car is rotating rather than gripping.</summary>
-        public bool IsRearLocked => _model != null && _model.IsRearLocked;
+        /// <summary>The way the drift turns: 1 is right, -1 is left, and 0 is no drift.</summary>
+        public int DriftDirection => _model?.DriftDirection ?? 0;
 
         /// <summary>Whether the rear tyres are sliding, from the start of a slide until they grip again.</summary>
         public bool IsRearSliding => _model != null && _model.IsRearSliding;
@@ -119,9 +116,9 @@ namespace Unbounded.Vehicle
                 transform.right * forces.RearLateralForce, rearContact, ForceMode.Force);
 
             // The axle forces are applied where they act, so the Rigidbody makes
-            // their yaw moment itself. Only the guard is added as a torque: the
-            // model's YawAcceleration already includes the axle moment, so
-            // applying all of it here would count that moment twice.
+            // their yaw moment itself. Only the rest is added as a torque: the slip
+            // guard's share, or all of a drift's turn. The model's YawAcceleration
+            // already includes the axle moment and would count it twice.
             _body.AddTorque(
                 Vector3.up * forces.GuardYawAcceleration, ForceMode.Acceleration);
         }

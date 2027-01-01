@@ -7,13 +7,15 @@ namespace Unbounded.Vehicle
     /// response curves; the MonoBehaviour adapter owns the Rigidbody and
     /// applies the forces this model produces on a fixed timestep.
     ///
-    /// Two axles, not one: each axle turns its slip angle into lateral force,
-    /// and the car's yaw is the moment of those two forces. Steering enters
-    /// only the front axle's slip angle, which is why counter-steer works. Grip
-    /// is one budget per axle shared by turning and braking, so a brake tap can
-    /// lock the rear and a handbrake is just enough rear brake to do it on
-    /// purpose. Drift is not a phase: it is the slip angle getting large while
-    /// the rear loses grip, and it ends when the grip returns.
+    /// The car is in one of two states. Gripping, it has two axles: each turns its
+    /// slip angle into lateral force, the car's yaw is the moment of those two
+    /// forces, and turning and braking share one grip budget per axle. The brakes
+    /// only ever use what turning leaves over, so no wheel locks and the car
+    /// cannot be spun by its pedals.
+    ///
+    /// Drifting, the tyres are out of it: <see cref="DriftControl"/> steers the
+    /// direction of travel and holds the nose at an angle to it. A drift is asked
+    /// for, never stumbled into, and it is the quick way round a real corner.
     /// </summary>
     public sealed class ArcadeHandlingModel
     {
@@ -30,31 +32,34 @@ namespace Unbounded.Vehicle
         private const float DrivenRearGripMargin = 1.1f;
 
         /// <summary>
-        /// Rear slip at which drive takes its full share of the rear's grip, as
-        /// a multiple of the drift slip angle. The share starts at one.
-        /// </summary>
-        private const float FullSlideSlipRatio = 1.5f;
-
-        /// <summary>
         /// Rear slip at which a slide is over, as a multiple of the drift slip
         /// angle. Well below one, so a slide near the angle does not flicker.
         /// </summary>
         private const float SlideEndSlipRatio = 0.5f;
+
+        /// <summary>How much faster than the travel the nose may turn, as a multiple.</summary>
+        private const float YawMargin = 1.1f;
+
+        /// <summary>How quickly a faster turn than that is damped away, per second.</summary>
+        private const float StabilityRate = 20f;
+
+        /// <summary>Speed below which the car may pivot as it likes.</summary>
+        private const float StabilityMinSpeed = 6f;
+
+        /// <summary>Share of an axle's braking grip that is there even at the cornering limit.</summary>
+        private const float LeastBrakingShare = 0.25f;
 
         private readonly HandlingConfig _config;
         private float _steeringAngle;
         private float _nitroCharge = 1f;
         private float _nitroRechargeDelay;
         private bool _nitroLockedOut;
-        private float _frontLockBlend;
-        private float _rearLockBlend;
-        private bool _frontLocked;
-        private bool _rearLocked;
-        private float _lastSpeed;
+        private readonly DriftControl _drift;
 
         public ArcadeHandlingModel(HandlingConfig config)
         {
             _config = config;
+            _drift = new DriftControl(config);
         }
 
         public HandlingConfig Config => _config;
@@ -73,26 +78,18 @@ namespace Unbounded.Vehicle
         /// <summary>Angle between the car's heading and its travel, in degrees. Positive points right.</summary>
         public float SlipAngleDegrees { get; private set; }
 
-        /// <summary>
-        /// Whether the car is drifting: enough slip, at enough speed. This is
-        /// the only definition of a drift in the model; there is no state that
-        /// can disagree with it.
-        /// </summary>
-        public bool IsDrifting =>
-            MathF.Abs(SlipAngleDegrees) >= _config.DriftSlipAngle && _lastSpeed >= _config.DriftMinSpeed;
+        /// <summary>Whether the car is in a drift the driver asked for and still holds.</summary>
+        public bool IsDrifting => _drift.IsHeld;
 
-        /// <summary>Whether the front axle is locked, so it is sliding rather than steering.</summary>
-        public bool IsFrontLocked => _frontLocked;
-
-        /// <summary>Whether the rear axle is locked, so the car is rotating rather than gripping.</summary>
-        public bool IsRearLocked => _rearLocked;
+        /// <summary>The way the drift turns: 1 is right, -1 is left, and 0 is no drift.</summary>
+        public int DriftDirection => _drift.IsHeld ? _drift.Direction : 0;
 
         /// <summary>
         /// Whether the rear tyres are sliding over the ground, for smoke, marks,
-        /// and anything else that shows it. A slide begins with a drift, a rear
-        /// lock, or the rear tyre's own slip passing the drift slip angle, and
-        /// lasts until that slip has halved. Slip at the body alone is not a slide:
-        /// a slow full-lock turn is 14 degrees of it on gripping tyres.
+        /// and anything else that shows it. A slide begins with a drift, or with the
+        /// rear tyre's own slip passing the drift slip angle, and lasts until that
+        /// slip has halved. Slip at the body alone is not a slide: a slow full-lock
+        /// turn is 14 degrees of it on gripping tyres.
         /// </summary>
         public bool IsRearSliding { get; private set; }
 
@@ -125,22 +122,28 @@ namespace Unbounded.Vehicle
             float brake = Clamp01(input.Brake);
             float steer = Clamp(input.Steer, -1f, 1f);
 
-            UpdateSteering(steer, input.SteeringRateScale, dt);
-            UpdateNitro(input.Nitro, dt);
-
             float forwardSpeed = motion.ForwardSpeed;
             float speed = MathF.Abs(forwardSpeed);
-            _lastSpeed = MathF.Sqrt(
+            float groundSpeed = MathF.Sqrt(
                 forwardSpeed * forwardSpeed + motion.LateralSpeed * motion.LateralSpeed);
             float speed01 = Clamp01(speed / _config.GripFadeSpeed);
             float grip = Lerp(1f, _config.HighSpeedGrip, speed01) * surface.LateralGripMultiplier;
 
             // The slip angle is measured, not commanded: it is what the body is
             // actually doing, so the camera and the tests read the same number.
-            float slipDegrees = _lastSpeed > _config.GripEngageSpeed
+            float slipDegrees = groundSpeed > _config.GripEngageSpeed
                 ? MathF.Atan2(motion.LateralSpeed, speed) * Rad2Deg
                 : 0f;
             SlipAngleDegrees = slipDegrees;
+
+            _drift.Update(motion, input, slipDegrees, dt);
+            UpdateNitro(input.Nitro, dt);
+            if (_drift.IsActive)
+            {
+                return Drift(motion, throttle, brake, input, surface, dt);
+            }
+
+            UpdateSteering(steer * _config.MaxSteeringAngle, input.SteeringRateScale, dt);
 
             // What the wheels are being asked for, split by axle. Positive is
             // drive, negative is braking or reverse. Nitro is deliberately not
@@ -150,13 +153,12 @@ namespace Unbounded.Vehicle
             float frontDemand = braking ? wheelForce * _config.BrakeBias : 0f;
             float rearDemand = braking ? wheelForce * (1f - _config.BrakeBias) : wheelForce;
 
-            // The handbrake is a rear brake, not a second meaning for the brake
-            // input. Above walking pace it is meant to lock the rear; below it,
-            // it is ignored rather than becoming a pivot.
-            bool handbrake = input.Handbrake &&
-                             forwardSpeed > 0f &&
-                             speed >= _config.HandbrakeMinSpeed;
-            float handbrakeForce = handbrake ? _config.HandbrakeForce : 0f;
+            // With the wheels straight the handbrake is only a weak brake. Turned,
+            // it asks for a drift, which has already been dealt with.
+            if (input.Handbrake && forwardSpeed > _config.BrakeToReverseSpeed)
+            {
+                rearDemand = MathF.Min(rearDemand, 0f) - _config.HandbrakeForce;
+            }
 
             // What each axle's slip angle is asking for sideways, before any
             // budget clamps it. This is also how much turning has already spent
@@ -190,51 +192,22 @@ namespace Unbounded.Vehicle
 
             float frontLongCapacity = MathF.Max(1f, _config.FrontLongitudinalGrip * grip);
             float rearLongCapacity = MathF.Max(1f, _config.RearLongitudinalGrip * grip);
-            float frontUtilisation = MathF.Abs(frontDemand) / frontLongCapacity;
-            float rearUtilisation =
-                (MathF.Abs(rearDemand) + handbrakeForce) / rearLongCapacity;
 
-            // Turning and braking share one budget. A tyre already spending it
-            // sideways has little left to brake with, which is what makes the
-            // same tap lock mid-corner and merely slow the car in a straight
-            // line. Only a brake or the handbrake can lock: drive is capped
-            // below the rear budget and must never start a slide.
-            float frontBrakeCapacity = BrakingCapacity(
-                frontLongCapacity, frontLateralDemand, _config.FrontLateralGrip * grip);
-            float rearBrakeCapacity = BrakingCapacity(
-                rearLongCapacity, rearLateralDemand, _config.RearLateralGrip * grip);
-            float frontBrakeDemand = frontDemand < 0f ? -frontDemand : 0f;
-            float rearBrakeDemand = (rearDemand < 0f ? -rearDemand : 0f) + handbrakeForce;
-
-            _frontLocked = frontBrakeDemand > frontBrakeCapacity;
-            _rearLocked = rearBrakeDemand > rearBrakeCapacity;
-            _frontLockBlend = AdvanceBlend(_frontLocked, _frontLockBlend,
-                _config.LockAttackSeconds, _config.LockReleaseSeconds, dt);
-            _rearLockBlend = AdvanceBlend(_rearLocked, _rearLockBlend,
-                _config.LockAttackSeconds, _config.LockReleaseSeconds, dt);
+            // Turning and braking share one budget, and the brakes get what turning
+            // leaves, but never less than a floor: the pedal always does something.
+            frontDemand = MathF.Max(frontDemand, -BrakingCapacity(
+                frontLongCapacity, frontLateralDemand, _config.FrontLateralGrip * grip));
+            rearDemand = MathF.Max(rearDemand, -BrakingCapacity(
+                rearLongCapacity, rearLateralDemand, _config.RearLateralGrip * grip));
 
             float frontCapacity = LateralCapacity(
-                _config.FrontLateralGrip, grip, frontUtilisation);
-            frontCapacity = Lerp(frontCapacity,
-                _config.FrontLateralGrip * grip * _config.LockedFrontGrip, _frontLockBlend);
+                _config.FrontLateralGrip, grip, MathF.Abs(frontDemand) / frontLongCapacity);
 
-            float rearCapacity = LateralCapacity(
-                _config.RearLateralGrip, grip, rearUtilisation);
-            if (rearDemand > 0f && handbrakeForce <= 0f)
-            {
-                // Drive may hold a slide but never start one. While the rear
-                // grips, the engine cannot take it below the front's grip; once
-                // it is sliding or has been locked, drive spends its full share
-                // of the budget, and that is what keeps a drift going.
-                float gripping = MathF.Max(rearCapacity, grip * MathF.Min(
-                    _config.RearLateralGrip,
-                    _config.FrontLateralGrip * DrivenRearGripMargin));
-                rearCapacity = Lerp(
-                    gripping, rearCapacity, MathF.Max(_rearLockBlend, RearSlide(rearSlip)));
-            }
-
-            rearCapacity = Lerp(rearCapacity,
-                _config.RearLateralGrip * grip * _config.LockedRearGrip, _rearLockBlend);
+            // Neither the engine nor the brakes can take the rear below the front's
+            // grip, so the front always lets go first and the car stays pointed.
+            float rearCapacity = MathF.Max(
+                LateralCapacity(_config.RearLateralGrip, grip, MathF.Abs(rearDemand) / rearLongCapacity),
+                grip * MathF.Min(_config.RearLateralGrip, _config.FrontLateralGrip * DrivenRearGripMargin));
 
             // Past the slip clamp the rear grip is given back rather than cut
             // further. A car that is already sideways needs its rear tyre to
@@ -251,8 +224,7 @@ namespace Unbounded.Vehicle
 
             float rearSlipDegrees = MathF.Abs(rearSlip) * Rad2Deg;
             float slidingFrom = _config.DriftSlipAngle * (IsRearSliding ? SlideEndSlipRatio : 1f);
-            IsRearSliding = IsDrifting || rearSlipDegrees >= slidingFrom ||
-                            (_rearLocked && _lastSpeed >= rearSlipSpeed);
+            IsRearSliding = rearSlipDegrees >= slidingFrom;
 
             float tyreYawAcceleration =
                 (frontLateral * _config.FrontAxleDistance -
@@ -278,6 +250,19 @@ namespace Unbounded.Vehicle
                     Clamp01(forwardSpeed / _config.GripEngageSpeed);
             }
 
+            // A flick of the wheel can turn the nose faster than the tyres can turn
+            // the travel, which is how a slide would start unasked. What is over
+            // that rate is damped away, so only an asked-for drift slides the car.
+            float fastestTurn = YawMargin * grip *
+                                (_config.FrontLateralGrip + _config.RearLateralGrip) /
+                                (_config.Mass * MathF.Max(StabilityMinSpeed, speed));
+            float excess = MathF.Abs(motion.YawRate) - fastestTurn;
+            if (excess > 0f && forwardSpeed > 0f)
+            {
+                guardYawAcceleration -= MathF.Sign(motion.YawRate) * excess * StabilityRate *
+                                        Clamp01(forwardSpeed / _config.GripEngageSpeed);
+            }
+
             float yawAcceleration = Clamp(
                 tyreYawAcceleration + guardYawAcceleration,
                 -_config.MaxYawAcceleration,
@@ -287,19 +272,7 @@ namespace Unbounded.Vehicle
             // the clamped figure the axle moment does not already supply.
             guardYawAcceleration = yawAcceleration - tyreYawAcceleration;
 
-            // A tyre cannot transmit more than its share of grip. Applying the
-            // demand unclamped would let a locked wheel brake harder than the
-            // car can ever put down, which is how a handbrake used to stop the
-            // car before a drift could develop.
-            float frontApplied = Clamp(frontDemand, -frontLongCapacity, frontLongCapacity);
-            float rearApplied = Clamp(rearDemand, -rearLongCapacity, rearLongCapacity);
-            if (handbrakeForce > 0f)
-            {
-                rearApplied = -MathF.Min(
-                    rearLongCapacity, MathF.Abs(rearDemand) + handbrakeForce);
-            }
-
-            float driveForce = frontApplied + rearApplied;
+            float driveForce = frontDemand + Clamp(rearDemand, -rearLongCapacity, rearLongCapacity);
             if (IsNitroActive && forwardSpeed > -0.5f)
             {
                 driveForce += ComputeNitroForce(speed);
@@ -307,9 +280,7 @@ namespace Unbounded.Vehicle
 
             if (MathF.Abs(forwardSpeed) > 0.05f)
             {
-                float resistance = _config.RollingResistance * surface.RollingResistanceMultiplier +
-                                   _config.DragCoefficient * forwardSpeed * forwardSpeed;
-                driveForce -= MathF.Sign(forwardSpeed) * resistance;
+                driveForce -= MathF.Sign(forwardSpeed) * Resistance(forwardSpeed, surface);
             }
 
             return new HandlingForces
@@ -322,6 +293,66 @@ namespace Unbounded.Vehicle
                 SteeringAngleDegrees = _steeringAngle
             };
         }
+
+        /// <summary>
+        /// One step of a drift. The forces act along and across the direction of
+        /// travel, because that is what the driver steers; they are turned into
+        /// the car's own axes only at the end.
+        /// </summary>
+        private HandlingForces Drift(
+            VehicleMotion motion,
+            float throttle,
+            float brake,
+            HandlingInput input,
+            HandlingSurface surface,
+            float dt)
+        {
+            float speed = MathF.Sqrt(
+                motion.ForwardSpeed * motion.ForwardSpeed + motion.LateralSpeed * motion.LateralSpeed);
+            bool slowing = brake > 0.001f || input.Handbrake;
+
+            float along = slowing
+                ? 0f
+                : WheelForce(speed, throttle, 0f, surface) * _config.DriftEngineShare;
+            along -= _drift.Drag(speed, brake, input.Handbrake) + Resistance(speed, surface);
+            if (IsNitroActive)
+            {
+                along += ComputeNitroForce(speed);
+            }
+
+            float across = _drift.TurnForce(speed) * surface.LateralGripMultiplier;
+            float yawAcceleration = _drift.YawAcceleration(motion, across / _config.Mass / MathF.Max(1f, speed));
+
+            // The front wheels point where the car is going, as a driver's would.
+            UpdateSteering(
+                Clamp(SlipAngleDegrees, -_config.MaxSteeringAngle, _config.MaxSteeringAngle),
+                1f, dt);
+            CorneringGripUse = 1f;
+            IsRearSliding = _drift.IsHeld ||
+                            MathF.Abs(SlipAngleDegrees) >= _config.DriftSlipAngle * SlideEndSlipRatio;
+
+            // Travel in the car's axes, and its right-hand side.
+            float travelForward = motion.ForwardSpeed / MathF.Max(0.01f, speed);
+            float travelRight = motion.LateralSpeed / MathF.Max(0.01f, speed);
+            float lateral = along * travelRight + across * travelForward;
+            float wheelBase = _config.FrontAxleDistance + _config.RearAxleDistance;
+            return new HandlingForces
+            {
+                DriveForce = along * travelForward - across * travelRight,
+
+                // Split so the two axles make no moment: the yaw is all asked for.
+                FrontLateralForce = lateral * _config.RearAxleDistance / wheelBase,
+                RearLateralForce = lateral * _config.FrontAxleDistance / wheelBase,
+                YawAcceleration = yawAcceleration,
+                GuardYawAcceleration = yawAcceleration,
+                SteeringAngleDegrees = _steeringAngle
+            };
+        }
+
+        /// <summary>Rolling resistance and the air, in newtons against the motion.</summary>
+        private float Resistance(float speed, HandlingSurface surface) =>
+            _config.RollingResistance * surface.RollingResistanceMultiplier +
+            _config.DragCoefficient * speed * speed;
 
         /// <summary>
         /// The force the wheels are asked to make, before resistance. Positive
@@ -360,9 +391,9 @@ namespace Unbounded.Vehicle
 
         /// <summary>
         /// Longitudinal grip left for braking after the axle's lateral request,
-        /// on the same ellipse as <see cref="LateralCapacity"/>. At the
-        /// cornering limit no budget remains, so any brake application locks
-        /// the axle; in a straight line the whole budget is available.
+        /// on the same ellipse as <see cref="LateralCapacity"/>. In a straight
+        /// line the whole budget is available; at the cornering limit only
+        /// <see cref="LeastBrakingShare"/> of it is.
         /// </summary>
         private static float BrakingCapacity(
             float longitudinalCapacity,
@@ -371,8 +402,8 @@ namespace Unbounded.Vehicle
         {
             float lateralShare = Clamp01(
                 MathF.Abs(lateralDemand) / MathF.Max(1f, lateralCapacity));
-            return longitudinalCapacity * MathF.Sqrt(
-                MathF.Max(0f, 1f - lateralShare * lateralShare));
+            return longitudinalCapacity * MathF.Max(LeastBrakingShare,
+                MathF.Sqrt(MathF.Max(0f, 1f - lateralShare * lateralShare)));
         }
 
         /// <summary>
@@ -405,35 +436,10 @@ namespace Unbounded.Vehicle
         }
 
         /// <summary>
-        /// How far the rear tyre is into a slide, from 0 at the drift slip
-        /// angle to 1 at <see cref="FullSlideSlipRatio"/> times it.
-        /// </summary>
-        private float RearSlide(float rearSlip)
-        {
-            float driftSlip = MathF.Max(0.01f, _config.DriftSlipAngle * Deg2Rad);
-            return Clamp01(
-                (MathF.Abs(rearSlip) / driftSlip - 1f) / (FullSlideSlipRatio - 1f));
-        }
-
-        /// <summary>Moves a 0..1 lock blend toward its target at the attack or release rate.</summary>
-        private static float AdvanceBlend(bool locked, float current, float attack, float release, float dt)
-        {
-            float tau = locked ? attack : release;
-            if (tau <= 0.0001f)
-            {
-                return locked ? 1f : 0f;
-            }
-
-            float step = dt / tau;
-            return locked
-                ? MathF.Min(1f, current + step)
-                : MathF.Max(0f, current - step);
-        }
-
-        /// <summary>
         /// Drains the tank while Nitro is held and recharges it after a short
         /// delay once it is released. Running dry locks the Nitro out until it
-        /// has built back up, so it cannot be held down forever.
+        /// has built back up, so it cannot be held down forever. A drift refills it
+        /// several times faster, and without the delay.
         /// </summary>
         private void UpdateNitro(bool pressed, float dt)
         {
@@ -457,6 +463,11 @@ namespace Unbounded.Vehicle
 
             IsNitroActive = false;
 
+            if (_drift.IsHeld)
+            {
+                _nitroRechargeDelay = 0f;
+            }
+
             if (_nitroRechargeDelay > 0f)
             {
                 _nitroRechargeDelay = MathF.Max(0f, _nitroRechargeDelay - dt);
@@ -465,7 +476,8 @@ namespace Unbounded.Vehicle
 
             if (_nitroCharge < 1f)
             {
-                _nitroCharge = MathF.Min(1f, _nitroCharge + dt / MathF.Max(0.01f, _config.NitroRechargeSeconds));
+                _nitroCharge = MathF.Min(1f, _nitroCharge + dt / MathF.Max(0.01f,
+                    _drift.IsHeld ? _config.NitroDriftSeconds : _config.NitroRechargeSeconds));
             }
 
             if (_nitroLockedOut && _nitroCharge >= _config.NitroUnlockCharge)
@@ -484,12 +496,11 @@ namespace Unbounded.Vehicle
             return _config.NitroForce * authority;
         }
 
-        private void UpdateSteering(float steer, float rateScale, float dt)
+        private void UpdateSteering(float target, float rateScale, float dt)
         {
             float scale = rateScale > 0f
                 ? Clamp(rateScale, SteeringCurve.MinSensitivity, SteeringCurve.MaxSensitivity)
                 : 1f;
-            float target = steer * _config.MaxSteeringAngle;
             _steeringAngle = MoveTowards(_steeringAngle, target, _config.SteeringRate * scale * dt);
         }
 

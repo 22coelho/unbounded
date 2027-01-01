@@ -1,8 +1,7 @@
 namespace Unbounded.Vehicle
 {
     /// <summary>
-    /// Normalised driver input. The handbrake is a rear-only brake that forces
-    /// a rear lock above walking pace.
+    /// Normalised driver input.
     /// </summary>
     public struct HandlingInput
     {
@@ -24,7 +23,14 @@ namespace Unbounded.Vehicle
         /// <summary>Whether Nitro is being asked for. Ignored when the tank is empty or locked out.</summary>
         public bool Nitro;
 
-        /// <summary>Whether the handbrake is being held. Ignored below the handbrake's minimum speed.</summary>
+        /// <summary>Whether the handbrake is being held. While turning it also asks for a drift.</summary>
         public bool Handbrake;
+
+        /// <summary>
+        /// Whether the driver asks for a drift, as a person does by braking into a
+        /// corner. It starts one only while the car is turning. Left unset the
+        /// brake only slows the car.
+        /// </summary>
+        public bool Drift;
     }
 }

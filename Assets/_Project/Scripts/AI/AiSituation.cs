@@ -18,6 +18,12 @@ namespace Unbounded.AI
         /// <summary>Metres per second along the car's forward axis.</summary>
         public float ForwardSpeed;
 
+        /// <summary>World velocity of the car. In a drift it points away from <see cref="Forward"/>.</summary>
+        public Vector3 Velocity;
+
+        /// <summary>The way the car is drifting: 1 is right, -1 is left, and 0 is not at all.</summary>
+        public int DriftDirection;
+
         /// <summary>How far the player is ahead of this car along the Track; negative when behind.</summary>
         public float PlayerProgressAhead;
 

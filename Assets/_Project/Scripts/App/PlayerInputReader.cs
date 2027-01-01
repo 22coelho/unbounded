@@ -20,6 +20,9 @@ namespace Unbounded.App
         private static readonly StickDeadzoneProcessor MenuStickDeadzone =
             new StickDeadzoneProcessor { min = 0.35f, max = 0.9f };
 
+        /// <summary>Brake from which turning becomes a drift, so a light trigger still only slows the car.</summary>
+        private const float DriftBrake = 0.5f;
+
         [SerializeField] private InputActionAsset _actions;
         [SerializeField] private CarController _car;
         [SerializeField] private LapProgressTracker _lapProgress;
@@ -289,12 +292,14 @@ namespace Unbounded.App
                 _steeringByKey = _steer.activeControl?.device is Keyboard;
             }
 
+            float brake = Mathf.Clamp01(_brake.ReadValue<float>());
             _car.SetInput(new HandlingInput
             {
                 Steer = SteeringCurve.Apply(steer, SteeringSensitivity),
                 SteeringRateScale = _steeringByKey ? SteeringSensitivity : 1f,
                 Throttle = Mathf.Clamp01(_throttle.ReadValue<float>()),
-                Brake = Mathf.Clamp01(_brake.ReadValue<float>()),
+                Brake = brake,
+                Drift = brake > DriftBrake,
                 Nitro = _nitro != null && _nitro.IsPressed(),
                 Handbrake = _handbrake != null && _handbrake.IsPressed()
             });

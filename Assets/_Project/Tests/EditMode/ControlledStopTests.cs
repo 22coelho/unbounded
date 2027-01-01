@@ -43,7 +43,7 @@ namespace Unbounded.Tests.EditMode
                 HandlingForces forces = model.Step(motion, input, surface, Step);
                 steering = forces.SteeringAngleDegrees;
 
-                Assert.That(model.IsFrontLocked || model.IsRearLocked, Is.False, $"An axle locked at {t:0.00}s.");
+                Assert.That(model.IsDrifting, Is.False, $"The stop became a drift at {t:0.00}s.");
                 Assert.That(motion.ForwardSpeed, Is.GreaterThan(-0.1f), "The brake became reverse.");
                 Assert.That(Mathf.Abs(model.SlipAngleDegrees), Is.LessThan(config.DriftSlipAngle));
 

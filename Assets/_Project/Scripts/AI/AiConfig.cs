@@ -29,6 +29,18 @@ namespace Unbounded.AI
         /// <summary>Cornering acceleration the driver budgets for, below what the car can hold.</summary>
         public float LateralAccelerationBudget;
 
+        /// <summary>Sideways acceleration the car makes in a drift held on full steering.</summary>
+        public float DriftAcceleration;
+
+        /// <summary>Share of that turn left while the steering is let go.</summary>
+        public float DriftWideShare;
+
+        /// <summary>Share of the drift's turn that the driver plans its corners with.</summary>
+        public float DriftBudgetShare;
+
+        /// <summary>Bend, in radians per metre, from which the driver drifts through a corner.</summary>
+        public float DriftCurvature;
+
         /// <summary>
         /// Deceleration the driver plans its braking points with, in metres per
         /// second squared. Kept below what the brakes can do in a straight line,
@@ -107,6 +119,10 @@ namespace Unbounded.AI
             LookaheadPerSpeed = 0.25f,
             FullLockAngle = 28f,
             LateralAccelerationBudget = 10.5f,
+            DriftAcceleration = 24f,
+            DriftWideShare = 0.3f,
+            DriftBudgetShare = 0.8f,
+            DriftCurvature = 0.016f,
             BrakingDeceleration = 8f,
             BrakingMargin = 4f,
             BrakeGripShare = 0.7f,

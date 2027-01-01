@@ -22,7 +22,7 @@ namespace Unbounded.App
         private const float VolumeStep = 0.05f;
         private const float SensitivityStep = 0.05f;
         private const float HintSeconds = 6f;
-        private const string ControlHint = "SPACE / B  HANDBRAKE    |    R / Y  RESET";
+        private const string ControlHint = "SPACE / B  DRIFT    |    R / Y  RESET";
 
         [SerializeField] private LapProgressTracker _lapProgress;
         [SerializeField] private PlayerInputReader _input;

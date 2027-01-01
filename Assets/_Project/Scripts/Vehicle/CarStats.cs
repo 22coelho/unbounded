@@ -77,7 +77,7 @@ namespace Unbounded.Vehicle
         /// <summary>The speed the car levels out at without Nitro.</summary>
         public float TopSpeed { get; }
 
-        /// <summary>The tyres' sideways grip, and so the speed through a corner.</summary>
+        /// <summary>The tyres' sideways grip and how tightly a drift turns, and so the speed through a corner.</summary>
         public float Handling { get; }
 
         /// <summary>The push of the Nitro at 108 km/h.</summary>
@@ -137,13 +137,12 @@ namespace Unbounded.Vehicle
 
             config.FrontLateralGrip *= Handling;
             config.RearLateralGrip *= Handling;
+            config.DriftTurnForce *= Handling;
             config.MaxSteeringAngle *= _steering;
             config.SteeringRate *= _steering;
             config.YawInertia *= _yawInertia;
 
-            // The handbrake follows the tyres, so it still locks them.
             config.RearLongitudinalGrip *= _rearTyre;
-            config.HandbrakeForce *= _rearTyre;
 
             // Nitro fades towards a speed of its own. That rises and falls with
             // the top speed, or the boost would hide which car is the fastest.
@@ -151,6 +150,7 @@ namespace Unbounded.Vehicle
             config.NitroTopSpeed *= TopSpeed * TopSpeed;
             config.NitroForce = NitroPower * usualPush / (1f - NitroSpeed / config.NitroTopSpeed);
             config.NitroRechargeSeconds /= NitroRefill;
+            config.NitroDriftSeconds /= NitroRefill;
             config.NitroDuration *= NitroTank;
             return config;
         }

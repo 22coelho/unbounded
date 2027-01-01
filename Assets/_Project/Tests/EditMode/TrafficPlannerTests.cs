@@ -60,7 +60,6 @@ namespace Unbounded.Tests.EditMode
             public float ClosestBeside;
             public float SlowestBefore;
             public float WidestOffset;
-            public int LockedSteps;
         }
 
         /// <summary>Drives the real follower and handling model at a fixed set of stopped cars.</summary>
@@ -105,7 +104,6 @@ namespace Unbounded.Tests.EditMode
                 position += rotation * new Vector3(motion.LateralSpeed, 0f, motion.ForwardSpeed) * Step;
 
                 run.WidestOffset = Mathf.Max(run.WidestOffset, Mathf.Abs(position.x));
-                run.LockedSteps += model.IsFrontLocked || model.IsRearLocked ? 1 : 0;
                 foreach (NearbyCar car in cars)
                 {
                     if (Mathf.Abs(car.Position.z - position.z) < TrafficPlanner.CarLength)
@@ -136,7 +134,6 @@ namespace Unbounded.Tests.EditMode
             Assert.That(run.SlowestBefore, Is.GreaterThan(27f),
                 "With an open Road there is no reason to lose speed.");
             Assert.That(run.WidestOffset, Is.LessThan(5.5f), "The opponent left the Road to pass.");
-            Assert.That(run.LockedSteps, Is.Zero);
         }
 
         [Test]
@@ -146,7 +143,6 @@ namespace Unbounded.Tests.EditMode
 
             Assert.That(run.Distance, Is.LessThan(150f - TrafficPlanner.CarLength),
                 "The opponent drove into a car that blocks the Road.");
-            Assert.That(run.LockedSteps, Is.Zero, "It must slow in time without locking an axle.");
         }
 
         [Test]

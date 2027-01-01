@@ -1765,7 +1765,7 @@ namespace Unbounded.Editor
             hintRect.pivot = new Vector2(0.5f, 0f);
             hintRect.anchoredPosition = new Vector2(0f, 106f);
             hintRect.sizeDelta = new Vector2(1000f, 42f);
-            hint.text = "SPACE / B  HANDBRAKE    |    R / Y  RESET";
+            hint.text = "SPACE / B  DRIFT    |    R / Y  RESET";
             hint.color = new Color(0.92f, 0.95f, 1f, 0.9f);
             hint.gameObject.SetActive(false);
 

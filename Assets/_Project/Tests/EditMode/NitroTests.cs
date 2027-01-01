@@ -159,6 +159,26 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
+        public void ADriftFillsTheTankSeveralTimesFasterThanWaiting()
+        {
+            HandlingConfig config = HandlingConfig.Default;
+            var drifting = new ArcadeHandlingModel(config);
+            var waiting = new ArcadeHandlingModel(config);
+            var motion = new VehicleMotion { ForwardSpeed = 30f };
+            Simulate(drifting, default, new HandlingInput { Nitro = true }, config.NitroDuration + 0.1f);
+            Simulate(waiting, default, new HandlingInput { Nitro = true }, config.NitroDuration + 0.1f);
+
+            motion = Simulate(drifting, motion, new HandlingInput { Steer = 1f, Throttle = 1f }, 0.2f);
+            motion = Simulate(drifting, motion, new HandlingInput { Steer = 1f, Handbrake = true }, 0.1f);
+            Simulate(drifting, motion, new HandlingInput { Steer = 1f, Throttle = 1f }, 2f);
+            Simulate(waiting, default, default, 2.3f);
+
+            Assert.That(drifting.IsDrifting, Is.True);
+            Assert.That(drifting.NitroCharge, Is.EqualTo(2.1f / config.NitroDriftSeconds).Within(0.08f));
+            Assert.That(drifting.NitroCharge, Is.GreaterThan(waiting.NitroCharge * 4f));
+        }
+
+        [Test]
         public void TheOpponentFiresNitroOnAStraightAndHoldsItInACorner()
         {
             RacingLine line = CreateLine();

@@ -210,6 +210,8 @@ namespace Unbounded.App
                     Position = _body.position,
                     Forward = _body.rotation * Vector3.forward,
                     ForwardSpeed = localVelocity.z,
+                    Velocity = _body.linearVelocity,
+                    DriftDirection = _car.DriftDirection,
                     CorneringGripUse = _car.CorneringGripUse,
                     PlayerProgressAhead = _player != null ? _player.Progress - _progress : 0f,
                     NitroCharge = _car.NitroCharge,
@@ -226,7 +228,7 @@ namespace Unbounded.App
                 Brake = controls.Brake,
                 Steer = controls.Steer,
                 Nitro = controls.Nitro,
-                Handbrake = controls.Handbrake
+                Drift = controls.Drift
             });
         }
 

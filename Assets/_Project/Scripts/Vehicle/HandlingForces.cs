@@ -27,7 +27,8 @@ namespace Unbounded.Vehicle
 
         /// <summary>
         /// The part of <see cref="YawAcceleration"/> the axle forces do not
-        /// make themselves: the slip guard's straightening torque. The adapter
+        /// make themselves: the slip guard's straightening torque, or the whole
+        /// turn of a drift. The adapter
         /// applies only this as a torque, because applying the whole figure on
         /// top of the forces would count their moment twice.
         /// </summary>
