@@ -35,7 +35,6 @@ namespace Unbounded.Editor
         // so the mapping below is the one place their flat colours are decided.
         public static readonly Color KitWhite = Linear(0xE9, 0xE5, 0xDA);
         public static readonly Color KitRed = Linear(0xD9, 0x37, 0x2A);
-        public static readonly Color KitOrange = Linear(0xE7, 0x8B, 0x2E);
         public static readonly Color KitGlass = Linear(0x2E, 0x44, 0x55);
         public static readonly Color KitBark = Linear(0x6B, 0x4B, 0x33);
         public static readonly Color KitDirt = Linear(0x8A, 0x7A, 0x5F);

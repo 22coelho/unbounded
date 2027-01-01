@@ -298,7 +298,6 @@ namespace Unbounded.Editor
             palette.Add("road", materials.Asphalt);
             palette.Add("glass", materials.Glass);
             palette.Add("carTire", materials.Tyre);
-            palette.Add("pylon", ArtPalette.Lit("KitOrange", ArtPalette.KitOrange, 0.4f));
             palette.Add("tankco", ArtPalette.Lit("KitTankco", Color.white, 0.35f, map: tankco));
             palette.Add("checkers", ArtPalette.Cutout("KitCheckers", Color.white, checkers));
             palette.Add("net", ArtPalette.Cutout("KitNet", Color.white, net));
@@ -604,17 +603,6 @@ namespace Unbounded.Editor
             {
                 AddBillboard(track, furniture, palette, corners[i], i % 2 == 0 ? 1 : -1, 1f,
                     materials.Billboards[cornerDesigns[i]]);
-            }
-
-            // A handful of pylons along the verge, where a marshal would drop
-            // them, so the edge of the Road has something human at ground level.
-            for (int i = 0; i < 14; i++)
-            {
-                float distance = 40f + i * 88f;
-                int side = i % 2 == 0 ? -1 : 1;
-                Pose cone = track.SamplePose(distance, side * (shape.EdgeOffset + 0.9f));
-                KitAssets.Spawn(KitAssets.Racing, "pylon", palette, furniture, cone.position,
-                    cone.rotation, 1.1f);
             }
 
             for (int i = 0; i < 6; i++)
