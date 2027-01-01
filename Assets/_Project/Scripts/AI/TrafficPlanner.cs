@@ -37,7 +37,7 @@ namespace Unbounded.AI
         /// Road kept between the planned path and the edge. A car runs a little
         /// wide of its path, and a wheel on the Kerb while braking locks an axle.
         /// </summary>
-        private const float EdgeClearance = 2.2f;
+        private const float EdgeClearance = 3.2f;
 
         /// <summary>The same for squeezing past a slow or stopped car: the car's side still stays on the Road.</summary>
         private const float TightEdgeClearance = 1.5f;
@@ -140,7 +140,7 @@ namespace Unbounded.AI
         private const float PassedLength = 2f;
 
         /// <summary>Sideways room left for a car alongside.</summary>
-        private const float LaneClearance = 2.6f;
+        private const float LaneClearance = 3.2f;
 
         /// <summary>Metres beyond a car's length at which one in front, or one behind, counts as alongside.</summary>
         private const float BesideAhead = 2f;

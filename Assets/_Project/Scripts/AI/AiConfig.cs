@@ -130,7 +130,7 @@ namespace Unbounded.AI
             CurvatureProbe = 8f,
             MinCornerSpeed = 8f,
             TrafficSeconds = 2.5f,
-            PassClearance = 2.8f,
+            PassClearance = 3.4f,
             CatchUpGap = 80f,
             CatchUpRange = 120f,
             CatchUpBoost = 0.05f,
