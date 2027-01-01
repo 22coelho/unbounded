@@ -253,3 +253,212 @@ class Car:
         assert triangles <= 15000, f'{self.name} has {triangles} triangles.'
         bpy.ops.export_scene.fbx(filepath=path, object_types={'MESH', 'EMPTY'}, mesh_smooth_type='OFF')
         print(self.name, triangles, 'triangles,', len(top), 'top-level parts')
+
+
+HEX = [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+GROUPS = {'paint': 'body', 'glass': 'windows', 'lamp': 'lamps', 'tail': 'lamps', 'amber': 'lamps', 'badge': 'badges'}
+
+
+class Shaped(Car):
+    """A car built from a few curves along its length, a cabin lofted from belt to roof, and
+    panels laid on both. Every piece goes to the part its material belongs to.
+
+    The shape holds: length, axles, radius, arches, curves `width`, `crease`, `shoulder`, `deck`
+    and `floor` by distance from the nose, corner `radii`, the section's `tuck`, `rocker`, `edge`
+    and `inner` as shares of the width, `nose` (sweep, chin, top) and `tail` (sweep, chin, from
+    which height), and the cabin's `front`, `back`, `w`, `z` and `bow`, each at belt and roof."""
+
+    def __init__(self, name, **s):
+        super().__init__(name, s['length'])
+        self.s, self.groups = s, {}
+        self.f = {k: curve(s[k]) for k in ('width', 'crease', 'shoulder', 'deck', 'floor')}
+        L = self.length
+        us = s.get('stations') or ([0, .03, .09, .18, .3, .45, .62] + [.8 + i * (L - 1.35) / 15 for i in range(16)]
+                                   + [L - .36, L - .18, L - .06, L])
+        self.body = self.loft('body', [self._section(u) for u in us], ['paint'])
+        self.groups['body'] = [self.body]
+        self.surface(self.body)
+        for u, r in zip(s['axles'], s['arches']):
+            for q in (-1, 1):
+                self.cut(self.body, self.tube('arch', (q * .64, self.y(u), s['radius'] + .005), (q, 0, 0),
+                                              [(0, r), (.6, r)], ['trim'], k=s.get('arch_sides', 40)))
+        self._flares()
+        self._cabin()
+
+    def keep(self, ob, material):
+        self.groups.setdefault(GROUPS.get(material, 'trim'), []).append(ob)
+        return ob
+
+    def _lean(self, u, x, z):
+        s, L = self.s, self.length
+        a, b = max(0, 1 - u / .7) ** 1.5, max(0, 1 - (L - u) / .5) ** 1.5
+        x = abs(x) / .9
+        (sweep, chin, top, mid), (bow, tuck, high) = s['nose'], s['tail']
+        return (u + a * (sweep * x ** 2.4 + chin * max(0, mid - .02 - z) ** 1.5 + top * max(0, z - mid))
+                - b * (bow * x ** 2.4 + tuck * max(0, high - z) ** 1.7))
+
+    def _section(self, u):
+        s = self.s
+        w, zc, zs, zd, zb = (self.f[k](u) for k in ('width', 'crease', 'shoulder', 'deck', 'floor'))
+        zs = max(zs, zc + .05)
+        pts = [(0, zb), (w * s['tuck'], zb), (w * s['rocker'], zb + .09), (w, zc), (w * s['edge'], zs),
+               (w * s.get('inner', .70), zd + .004), (0, zd + .016)]
+        return [Vector((p.x, self.y(self._lean(u, p.x, p.y)), p.y)) for p in rounded(pts, s['radii'])]
+
+    def _flares(self):
+        s = self.s
+        wide, lift, material = s.get('flare', (.022, .012, 'paint'))
+        steps = 14
+        for u, r in zip(s['axles'], s['arches']):
+            for i in range(steps):
+                a0, a1 = (math.pi * (-.06 + 1.12 * (i + k) / steps) for k in (0, 1))
+                q = [(u + math.cos(a) * d, s['radius'] + .005 + math.sin(a) * d)
+                     for a, d in ((a0, r + .003), (a1, r + .003), (a1, r + wide), (a0, r + wide))]
+                q = [(a, min(z, self.f['shoulder'](a) - .012)) for a, z in q]
+                self.panel('side', q, lift, material, (1, 1), .04)
+
+    # The cabin. Columns of a ring: 0 is the middle of the windscreen, 2 its corner, 3 to 8 the
+    # side, 9 the corner of the rear screen, and 11 its middle.
+    def ring(self, t):
+        s = self.s
+        m = lambda k: s[k][0] + (s[k][1] - s[k][0]) * t
+        g = s.get('bulge', .045) * math.sin(math.pi * t)
+        front, back, w, z, bow = m('front'), m('back'), m('w') + g, m('z') + g * .25, m('bow')
+        pts = [(0, front), (w * .5, front + bow * .22), (w * .90, front + bow), (w * .99, front + bow + .09)]
+        pts += [(w, front + bow + (back - front - bow) * k) for k in s.get('side', (.34, .50, .66, .80))]
+        pts += [(w * .95, back - .03), (w * .86, back), (w * .43, back + .02), (0, back + .025)]
+        mid, half = (s['front'][1] + s['back'][1]) / 2, max(.5, (s['back'][1] - s['front'][1]) / 2)
+        return [Vector((x, self.y(u), z - (.02 * ((u - mid) / half) ** 2 - .016 * (1 - (x / w) ** 2) if t == 1 else 0)))
+                for x, u in pts]
+
+    def _cabin(self):
+        rings = [self.ring(t) for t in (0, .10, .30, .55, .80, .92, 1)]
+        full = [r + [Vector((-p.x, p.y, p.z)) for p in r[1:-1]][::-1] for r in rings]
+        k, n = len(rings[0]), len(full[0])
+        faces = [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j)
+                 for i in range(len(full) - 1) for j in range(n)]
+        b = (len(full) - 1) * n
+        faces += [tuple(dict.fromkeys((b + j, b + j + 1, b + (n - j - 1) % n, b + (n - j) % n))) for j in range(k - 1)]
+        self.upper = self.mesh('upper', [p for r in full for p in r], faces, ['paint'])
+
+    def pane(self, j0, j1, t0, t1, material='glass', off=.008, nt=4):
+        """A pane between two columns and two heights (0 belt, 1 roof) of the cabin, on both sides."""
+        def at(j, t):
+            r, i = self.ring(t), min(int(j), 10)
+            return r[i].lerp(r[i + 1], j - i)
+        js = sorted({j0, j1} | set(range(math.ceil(j0), math.floor(j1) + 1)))
+        v = []
+        for a in range(nt + 1):
+            t = t0 + (t1 - t0) * a / nt
+            for j in js:
+                e = at(min(j + .01, 11), t) - at(max(j - .01, 0), t)
+                h = at(j, min(t + .01, .99)) - at(j, max(t - .01, 0))
+                v.append(at(j, t) + h.cross(e).normalized() * off)
+        w, c = len(js), len(v)
+        fs = [(a * w + i, a * w + i + 1, (a + 1) * w + i + 1, (a + 1) * w + i) for a in range(nt) for i in range(w - 1)]
+        return self.keep(self.mesh('pane', v + [Vector((-p.x, p.y, p.z)) for p in v],
+                                   fs + [tuple(q + c for q in g) for g in fs], [material]), material)
+
+    def screens(self, side=(3.12, 6.1), panes=((3.25, 5.0), (5.12, 5.95)), low=.16, rear=(.10, .90)):
+        """The usual glazing: windscreen, side panes in one dark frame, and the rear screen."""
+        self.pane(0, 1.93, .03, .97, 'trim', .004)
+        self.pane(0, 1.86, .07, .93)
+        self.pane(side[0], side[1], low - .05, .92, 'trim', .004)
+        for a, b in panes:
+            self.pane(a, b, low, .88)
+        if rear:
+            self.pane(8.95, 11, rear[0] - .05, rear[1] + .05, 'trim', .004)
+            self.pane(9.1, 11, rear[0], rear[1])
+
+    def louvres(self, count, top, step, deep):
+        for i in range(count):
+            t = top - i * step
+            p, q = self.ring(t)[10], self.ring(t - deep)[10]
+            x0, x1 = self.ring(t)[9].x - .07, self.ring(t - deep)[9].x - .07
+            self.keep(self.mesh('slat', [Vector((a, c.y - d, c.z + e)) for a, c, d, e in (
+                (-x0, p, 0, .010), (x0, p, 0, .010), (x1, q, .012, .030), (-x1, q, .012, .030),
+                (-x0, p, 0, -.004), (x0, p, 0, -.004), (x1, q, .012, .018), (-x1, q, .012, .018))], HEX, ['trim']), 'trim')
+
+    # Details.
+    def panel(self, view, quad, lift, material='trim', n=(1, 1), depth=.01, both=True):
+        return self.keep(self.patch('panel', view, quad, lift, material, n, depth, both), material)
+
+    def gap(self, view, points):
+        for o in self.line('gap', view, points):
+            self.keep(o, 'trim')
+
+    def hull(self, points, material, both=True):
+        """Eight free corners given as (x, u, z): four below, then the four above them."""
+        v = [Vector((x, self.y(u), z)) for x, u, z in points]
+        for q in ((1, -1) if both else (1,)):
+            self.keep(self.mesh('hull', [Vector((p.x * q, p.y, p.z)) for p in v], HEX, [material], angle=20), material)
+
+    def slab(self, x, u, z, material='trim', both=True):
+        self.keep(self.box('slab', (x[0], u[0], z[0]), (x[1], u[1], z[1]), material, both), material)
+
+    def disc(self, view, a, c, r, material, out=.012, bezel='trim'):
+        """A round lamp in its bezel, on both sides."""
+        for q in ((-1, 1) if a else (1,)):
+            d = -self.VIEWS[view]
+            p = self.tree.ray_cast(self._start(view, a * q, c), -d)[0]
+            self.keep(self.tube('disc', p, d, [(-.05, r), (out, r), (out + .004, r * .82), (out + .006, .001)],
+                                [bezel, material], [0, 0, 1], 20, False), material)
+
+    def pipes(self, xs, z, r, back=.17):
+        for x in xs:
+            for q in ((-1, 1) if x else (1,)):
+                self.keep(self.tube('pipe', (q * x, self.y(self.length - back), z), (0, -1, 0),
+                                    [(0, r), (.17, r), (.17, r * .8), (.03, r * .8)], ['rim', 'trim'], [0, 0, 1], 16), 'trim')
+
+    def emblem(self, view, at, shapes, size=.05):
+        """Our own badge: outlines in a unit square, x to the right and y up, around (0, `at`)."""
+        g = -1 if view == 'top' else 1
+        for quad in shapes:
+            self.panel(view, [(x * size, at + g * y * size) for x, y in quad], .005, 'badge', (1, 1), .008, False)
+
+    def mirrors(self, x, u, z, size=1, material='paint'):
+        for q in (-1, 1):
+            v, m = [], 10
+            for du, a, c in ((-.12, .55, .6), (-.08, .90, .9), (0, 1, 1), (.035, .96, .96)):
+                for i in range(m):
+                    g = 2 * math.pi * i / m
+                    h, k = math.cos(g), math.sin(g)
+                    v.append(Vector((q * (x + .085 * size * a * abs(h) ** .6 * math.copysign(1, h)), self.y(u + du),
+                                     z + .042 * size * c * abs(k) ** .6 * math.copysign(1, k))))
+            fs = [(a * m + i, a * m + (i + 1) % m, (a + 1) * m + (i + 1) % m, (a + 1) * m + i) for a in range(3) for i in range(m)]
+            self.keep(self.mesh('mirror', v, fs + [tuple(range(m))], [material]), material)
+            self.keep(self.mesh('back', v[-m:], [tuple(range(m))], ['trim']), 'trim')
+        a, b = x - .215, x - .035
+        self.hull([(a, u - .07, z - .095), (a, u, z - .095), (b, u + .01, z - .025), (b, u - .05, z - .025),
+                   (a, u - .07, z - .075), (a, u, z - .075), (b, u + .01, z - .005), (b, u - .05, z - .005)], 'trim')
+
+    def wheel(self, rim, spokes, near, far, inner=.045, hub=.06, dish=.03, wide=.11, spoke='rim'):
+        """One wheel: `spokes` blades, given by their half angles at the hub and at the rim."""
+        R = self.s['radius']
+        w = [self.tube('tyre', (0, 0, 0), (1, 0, 0), [(-wide - .01, rim), (-wide - .01, R - .025), (-wide + .015, R), (wide - .025, R),
+                                                       (wide - .002, R - .025), (wide - .002, rim + .008), (wide - .02, rim)], ['tyre'], k=32, caps=False),
+             self.tube('dish', (0, 0, 0), (1, 0, 0), [(wide - .006, rim + .010), (wide - .006, rim - .010), (dish, rim - .022), (dish - .01, .001)],
+                       ['rim', 'trim'], [0, 0, 1], 32, False)]
+        pt = lambda r, a, x: Vector((x, r * math.cos(a), r * math.sin(a)))
+        for i in range(spokes):
+            a = 2 * math.pi * i / spokes
+            c = [(inner, a - near), (inner, a + near), (rim - .010, a + far), (rim - .010, a - far)]
+            w.append(self.mesh('spoke', [pt(r, g, wide - (.026 if r < .2 else .016)) for r, g in c]
+                               + [pt(r, g, dish + .005) for r, g in c], HEX, [spoke]))
+        w.append(self.tube('hub', (0, 0, 0), (1, 0, 0), [(dish, hub), (wide - .02, hub * .96), (wide - .012, hub * .6), (wide - .011, .001)],
+                           ['rim'], k=20, caps=False))
+        self.rolling = self.join('wheel', w)
+
+    def done(self, track, path=None):
+        for name, obs in self.groups.items():
+            self.join(name, obs)
+        front, rear = self.s['axles']
+        self.wheels(track, front, rear, self.s['radius'], self.rolling)
+        if path:
+            self.finish(path)
+        return self
+
+
+def main(build):
+    import sys
+    build(sys.argv[1])
