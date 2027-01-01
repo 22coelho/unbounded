@@ -74,7 +74,11 @@ namespace Unbounded.App
             float face = _track.Shape.BarrierOffset - FaceTolerance;
             for (int i = 0; i < collision.contactCount && !_touchesBarrier; i++)
             {
-                _touchesBarrier = Mathf.Abs(_track.Project(collision.GetContact(i).point).LateralOffset) > face;
+                ContactPoint contact = collision.GetContact(i);
+
+                // The ground beside the wall is as far out as its face, and is not the wall.
+                _touchesBarrier = contact.normal.y < 0.5f &&
+                    Mathf.Abs(_track.Project(contact.point).LateralOffset) > face;
             }
         }
 
