@@ -10,16 +10,13 @@ namespace Unbounded.UI
     {
         public const int CarRow = 0;
         public const int ColourRow = 1;
-        public const int RaceRow = 2;
+        public const int DoneRow = 2;
         public const int Rows = 3;
 
         [SerializeField] private Text[] _labels = new Text[0];
         [SerializeField] private Text[] _values = new Text[0];
         [SerializeField] private Image _swatch;
         [SerializeField] private RectTransform[] _bars = new RectTransform[0];
-
-        /// <summary>What the last row says: what happens once the car is chosen.</summary>
-        public string DoneLabel { get; set; } = "RACE";
 
         /// <summary>Wires the panel when the scene is built from the editor.</summary>
         /// <param name="bars">A fill for each stat, in the order of <see cref="CarStats.Names"/>.</param>
@@ -43,7 +40,7 @@ namespace Unbounded.UI
 
             _values[CarRow].text = Between(choice.BodyName, selected == CarRow);
             _values[ColourRow].text = Between(choice.PaintName, selected == ColourRow);
-            _labels[RaceRow].text = selected == RaceRow ? "> " + DoneLabel : DoneLabel;
+            _labels[DoneRow].text = selected == DoneRow ? "> DONE" : "DONE";
             _swatch.color = choice.Color;
 
             CarStats stats = CarStats.For(choice);

@@ -1795,7 +1795,6 @@ namespace Unbounded.Editor
             pauseSummary.text =
                 "  MASTER VOLUME   [########--]   80%\n" +
                 "> STEERING        [#####-----]   1.00x\n" +
-                "  CHANGE CAR\n" +
                 "  RESTART RACE\n" +
                 "  MAIN MENU\n\n" +
                 "BEST LAP   --:--.--\n\n" +
@@ -1833,7 +1832,7 @@ namespace Unbounded.Editor
             var side = new SideMenu(screen.transform, "Car Menu", 730f);
             side.Title("CHOOSE YOUR CAR", 48);
 
-            string[] names = { "CAR", "COLOUR", "RACE" };
+            string[] names = { "CAR", "COLOUR", "DONE" };
             var labels = new Text[names.Length];
             var values = new Text[names.Length];
             for (int i = 0; i < names.Length; i++)
@@ -2215,7 +2214,7 @@ namespace Unbounded.Editor
             Text prompt = CreateText(screen.transform, "Prompt", font, 32, TextAnchor.MiddleCenter);
             prompt.rectTransform.anchoredPosition = new Vector2(0f, -396f);
             prompt.rectTransform.sizeDelta = new Vector2(1400f, 84f);
-            prompt.text = "PRESS R / Y TO RESTART    C / X TO CHANGE CAR\n" +
+            prompt.text = "PRESS R / Y TO RESTART\n" +
                           "ESC / START FOR MAIN MENU    Q / SELECT TO QUIT";
             prompt.color = new Color(1f, 0.93f, 0.55f);
 

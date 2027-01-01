@@ -340,15 +340,6 @@
                     "processors": "",
                     "interactions": "",
                     "initialStateCheck": false
-                },
-                {
-                    "name": "ChangeCar",
-                    "type": "Button",
-                    "id": "8e23a92e-2b65-45b3-8599-47d6bd25641f",
-                    "expectedControlType": "Button",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": false
                 }
             ],
             "bindings": [
@@ -547,28 +538,6 @@
                     "processors": "",
                     "groups": "Gamepad",
                     "action": "Back",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "adf09075-276a-49ed-8ed7-df08a6ad9cfe",
-                    "path": "<Keyboard>/c",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Keyboard&Mouse",
-                    "action": "ChangeCar",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "8b74aeda-31e1-4078-8e51-be81a1480d06",
-                    "path": "<Gamepad>/buttonWest",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Gamepad",
-                    "action": "ChangeCar",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }

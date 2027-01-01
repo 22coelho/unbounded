@@ -42,7 +42,6 @@ namespace Unbounded.App
         private InputAction _clearBest;
         private InputAction _confirm;
         private InputAction _back;
-        private InputAction _changeCar;
         private bool _steeringByKey;
 
         /// <summary>The car this reader drives.</summary>
@@ -105,9 +104,6 @@ namespace Unbounded.App
 
         /// <summary>The button that leaves the car screen was pressed this frame. Pause leaves it too.</summary>
         public bool BackPressed { get; private set; }
-
-        /// <summary>The button that opens the car screen from the finish screen was pressed this frame.</summary>
-        public bool ChangeCarPressed { get; private set; }
 
         /// <summary>Wires the reader when the scene is built from the editor.</summary>
         public void Configure(InputActionAsset actions, CarController car, LapProgressTracker lapProgress)
@@ -226,7 +222,6 @@ namespace Unbounded.App
                 _clearBest = _menuMap.FindAction("ClearBest", true);
                 _confirm = _menuMap.FindAction("Confirm", true);
                 _back = _menuMap.FindAction("Back", true);
-                _changeCar = _menuMap.FindAction("ChangeCar", true);
             }
         }
 
@@ -264,7 +259,6 @@ namespace Unbounded.App
             ClearBestPressed = _clearBest != null && _clearBest.WasPressedThisFrame();
             ConfirmPressed = _confirm != null && _confirm.WasPressedThisFrame();
             BackPressed = _back != null && _back.WasPressedThisFrame();
-            ChangeCarPressed = _changeCar != null && _changeCar.WasPressedThisFrame();
 
             if (_car == null)
             {

@@ -22,7 +22,7 @@ namespace Unbounded.App
         [SerializeField] private CarPreviewCamera _preview;
 
         private readonly MenuCursor _cursor =
-            new MenuCursor(CarScreenPanel.Rows, row => row == CarScreenPanel.RaceRow);
+            new MenuCursor(CarScreenPanel.Rows, row => row == CarScreenPanel.DoneRow);
 
         private PlayerCarLook _look;
 
@@ -35,10 +35,8 @@ namespace Unbounded.App
             _preview = preview;
         }
 
-        /// <param name="doneLabel">What the last row says, which is what choosing leads to.</param>
-        public void Open(PlayerCarLook look, string doneLabel = "RACE")
+        public void Open(PlayerCarLook look)
         {
-            _panel.DoneLabel = doneLabel;
             _look = look;
             _cursor.Reset();
             IsOpen = true;
@@ -64,7 +62,7 @@ namespace Unbounded.App
             }
 
             int direction = _cursor.Step(input.MenuNavigate, Time.unscaledDeltaTime);
-            if (_cursor.Row == CarScreenPanel.RaceRow && (direction != 0 || input.ConfirmPressed))
+            if (_cursor.Row == CarScreenPanel.DoneRow && (direction != 0 || input.ConfirmPressed))
             {
                 return Outcome.Done;
             }
