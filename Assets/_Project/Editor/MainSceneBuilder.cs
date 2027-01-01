@@ -1116,6 +1116,7 @@ namespace Unbounded.Editor
 
             var surface = car.AddComponent<CarSurfaceAdapter>();
             surface.Configure(track);
+            car.AddComponent<BarrierScrape>().Configure(track);
 
             var carMaterials = new Dictionary<string, Material>(materials.Car) { ["paint"] = paint };
 
