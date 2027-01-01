@@ -65,6 +65,10 @@ namespace Unbounded.Editor
         public static readonly Color CarRim = Linear(0xB4, 0xB8, 0xBE);
         public static readonly Color CarLamp = Linear(0xF4, 0xF2, 0xE6);
         public static readonly Color CarTailLamp = Linear(0xC8, 0x14, 0x12);
+
+        /// <summary>A tail lamp switched off: dark enough that low sun on it never passes for the brake.</summary>
+        public static readonly Color CarTailLampOff = Linear(0x8A, 0x0E, 0x0C);
+
         public static readonly Color CarAmberLamp = Linear(0xF0, 0x8A, 0x1E);
         public static readonly Color CarBadge = Linear(0xE0, 0xE0, 0xE4);
         public static readonly Color CarStripe = Linear(0xEC, 0xEA, 0xE2);

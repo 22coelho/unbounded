@@ -239,12 +239,12 @@ namespace Unbounded.Editor
                 ["tyre"] = materials.Tyre,
                 ["rim"] = ArtPalette.Lit("CarRim", ArtPalette.CarRim, 0.7f, 0.75f),
                 ["lamp"] = ArtPalette.Lit("CarLamp", ArtPalette.CarLamp, 0.9f),
-                ["tail"] = ArtPalette.Lamp("CarTailLamp", ArtPalette.CarTailLamp, 0.85f, 0f),
+                ["tail"] = ArtPalette.Lamp("CarTailLamp", ArtPalette.CarTailLampOff, 0.85f, 0f),
                 ["amber"] = ArtPalette.Lit("CarAmberLamp", ArtPalette.CarAmberLamp, 0.85f),
                 ["badge"] = ArtPalette.Lit("CarBadge", ArtPalette.CarBadge, 0.85f, 0.8f),
                 ["stripe"] = ArtPalette.Lit("CarStripe", ArtPalette.CarStripe, 0.72f, 0.1f)
             };
-            materials.TailLampLit = ArtPalette.Lamp("CarTailLampLit", ArtPalette.CarTailLamp, 0.85f, 6f);
+            materials.TailLampLit = ArtPalette.Lamp("CarTailLampLit", ArtPalette.CarTailLamp, 0.85f, 2f);
 
             return materials;
         }
