@@ -244,6 +244,10 @@ namespace Unbounded.Editor
                 ["badge"] = ArtPalette.Lit("CarBadge", ArtPalette.CarBadge, 0.85f, 0.8f),
                 ["stripe"] = ArtPalette.Lit("CarStripe", ArtPalette.CarStripe, 0.72f, 0.1f)
             };
+            // A skid mark lies on the Road and must show whichever way the ribbon faces.
+            materials.Skid.SetFloat("_Cull", (float)CullMode.Off);
+            EditorUtility.SetDirty(materials.Skid);
+
             materials.TailLampLit = ArtPalette.Lamp("CarTailLampLit", ArtPalette.CarTailLamp, 0.85f, 2f);
 
             return materials;
@@ -1387,6 +1391,7 @@ namespace Unbounded.Editor
             smokeRenderer.renderMode = ParticleSystemRenderMode.Billboard;
             smokeRenderer.sortMode = ParticleSystemSortMode.Distance;
             smokeRenderer.maxParticleSize = 2f;
+            smokeRenderer.shadowCastingMode = ShadowCastingMode.Off;
 
             TrailRenderer left = CreateSkidMark(car.transform, "Skid L",
                 new Vector3(-0.82f, 0.04f, -1.35f), materials.Skid);
@@ -1448,13 +1453,14 @@ namespace Unbounded.Editor
             var markObject = new GameObject(name);
             markObject.transform.SetParent(parent, false);
             markObject.transform.localPosition = localPosition;
+            markObject.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
 
             var mark = markObject.AddComponent<TrailRenderer>();
             mark.sharedMaterial = material;
             mark.textureMode = LineTextureMode.Stretch;
-            // Lay the ribbon flat on the Road: the car's local Y is up, so
-            // TransformZ keeps the width across the car and the strip on the
-            // ground instead of turning it to face the camera.
+            // Lay the ribbon flat on the Road: TransformZ faces it along this
+            // object's Z, which the rotation above points up. Unrotated, Z is
+            // the car's forward and the mark stands upright in a drift.
             mark.alignment = LineAlignment.TransformZ;
             mark.numCapVertices = 2;
             mark.shadowCastingMode = ShadowCastingMode.Off;

@@ -2085,10 +2085,32 @@ namespace Unbounded.Tests.PlayMode
                 if (i == 24)
                 {
                     Assert.That(smoked, Is.True, "A drift must smoke.");
+                    Assert.That(HeightOfNewestMark(effects.Mark), Is.LessThan(0.1f),
+                        "A skid mark must lie flat on the Road.");
+                    Assert.That(effects.Mark.sharedMaterial.GetFloat("_Cull"), Is.Zero,
+                        "A skid mark must show from above, whichever way its ribbon faces.");
                 }
             }
 
             Assert.That(changes, Is.EqualTo(2), "One slide must smoke once, without flicker.");
+        }
+
+        /// <summary>
+        /// How tall the last metres of a skid mark stand, in world up. The oldest
+        /// part is left out, because the car is still dropping onto the pad there.
+        /// </summary>
+        private static float HeightOfNewestMark(TrailRenderer mark)
+        {
+            var mesh = new Mesh();
+            mark.BakeMesh(mesh, Camera.main, true);
+            Vector3 tyre = mark.transform.position;
+            float[] heights = mesh.vertices
+                .Where(vertex => Vector3.Distance(vertex, tyre) < 4f)
+                .Select(vertex => vertex.y)
+                .ToArray();
+            Object.Destroy(mesh);
+            Assert.That(heights.Length, Is.GreaterThan(10), "The mark must reach the tyre, in world space.");
+            return heights.Max() - heights.Min();
         }
 
         [UnityTest]
