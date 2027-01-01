@@ -8,7 +8,7 @@ A single-player arcade circuit racer built in Unity 6 and C#.
 Developed solely with the intention of making a simple car racing game, with no financial purposes.
 
 [Watch the 60-second gameplay clip](docs/media/gameplay.mp4), captured from the
-macOS build. The handbrake drift is at 0:36.
+macOS build. It shows an earlier version, before the cars drifted through corners.
 
 ## Running the game
 
@@ -110,7 +110,7 @@ Unattended runs of a built player read these flags, defined in
 | `-autopilot` | drive the player's car with the AI racing line |
 | `-fpsLog` | log frame-time averages every ten seconds and at exit |
 | `-sessionMinutes N` | quit after N minutes, so a soak ends by itself |
-| `-captureClip` | write a numbered JPEG sequence at a fixed 30 fps, with one scripted handbrake drift at the hairpin |
+| `-captureClip` | write a numbered JPEG sequence at a fixed 30 fps, with the autopilot drifting through the corners |
 | `-capturePath DIR` | where the sequence goes |
 | `-captureSeconds N` | clip length in seconds (default 60) |
 
@@ -129,7 +129,7 @@ frames.
 | Steer | Left stick | A / D |
 | Throttle | Right trigger | W |
 | Brake / reverse | Left trigger | S |
-| Handbrake | B / Circle | Space |
+| Drift | Steer and tap the brake, or B / Circle | Steer and tap S, or Space |
 | Nitro | A / Cross | Left Shift |
 | Reset to track | Y / Triangle | R |
 | Pause / resume | Start | Escape |
@@ -196,9 +196,9 @@ testable in EditMode without a scene.
 **Longitudinal.** Throttle produces `EngineForce` at the rear axle, tapering to
 zero as the car approaches `MaxSpeed` (60 m/s in the reference car), so acceleration is strongest off
 the line. `BrakeForce` is split front/rear by `BrakeBias` (0.40 to the front);
-the handbrake is a separate rear-only brake, ignored below 10 m/s. An axle can
-never put down more longitudinal force than its grip, so a locked wheel slides
-instead of braking harder than the tyres allow. Below `BrakeToReverseSpeed`
+a straight-line pull of the handbrake is a separate rear-only brake. Brakes use
+only what turning leaves of the grip, with a small floor, so no wheel locks and a
+car that brakes in a bend still turns. Below `BrakeToReverseSpeed`
 (0.5 m/s) the brake becomes reverse and is capped at 14 m/s. Rolling resistance
 and quadratic drag always pull the car back, and the surface multiplies engine
 force, resistance, and grip.
@@ -215,41 +215,27 @@ planted in slow corners and progressively looser when fast. Because the rear
 force acts behind the centre of mass, counter-steer changes the front slip and
 therefore the yaw the car actually produces.
 
-**Grip budget and lockup.** Turning and braking spend one budget per axle,
-drawn as an ellipse so the rear can carry the engine without the car gaining
-lateral grip. The budget is shared both ways: braking leaves less grip for
-turning, and a tyre already turning at its limit has little left to brake with.
-A demand above the budget locks the axle: its lateral force collapses to a
-per-axle floor over `LockAttackSeconds` and eases back over `LockReleaseSeconds`.
-The front floor (0.35) is taller than the rear (0.15), so an over-braked front
-plows and an over-braked rear rotates. `BrakeBias` decides which axle runs out
-first. This is trail braking: a tap mid-corner can lock the rear and start a
-drift, while the same tap in a straight line only slows the car. Throttle can
-hold a slide but cannot start one: while the rear tyres grip, drive cannot take
-their lateral grip below 1.1 times the front's, so the front always lets go
-first. Drive takes its full share of the budget only once the rear is already
-sliding or has been locked. A quick left-right flick can still start a drift,
-because the steering breaks the rear loose, not the engine.
+**Grip or drift.** The car is in one of two states. Gripping, it follows the tyres
+above and never slides unasked: throttle, full lock, and a quick flick of the
+wheel all keep the slip angle below 3°, because the rear always holds a little
+more than the front and a turn faster than the tyres can follow is damped away.
+Drifting, `Vehicle/DriftControl` takes over, in the way of arcade racers such as
+Asphalt 8.
 
-**Drift.** There is no drift phase. The rear axle's grip is the only state, and
-the car is drifting when its slip angle passes `DriftSlipAngle` (12°) above
-`DriftMinSpeed` (10 m/s). Near `MaxSlipAngle` (55°) the rear grip returns toward
-full and a guard rotates the nose back toward its travel, so a full-lock slide
-straightens instead of spinning. The handbrake is the same rule with the rear
-demand pushed above the rear budget.
+**The drift.** Steer and tap the brake, or steer and press the drift button, above
+`DriftMinSpeed` (10 m/s). The drift lasts while the steering is held, and the
+throttle can stay down throughout. Letting the steering go for a moment widens
+it; letting go for `DriftReleaseSeconds` (0.25 s), or steering the other way, ends
+it, and the nose comes back in about half a second. Holding the brake makes it
+tighter and slower. The nose settles at 27° to the travel, between 15° at its
+widest and 34° at its tightest, and a mistake costs speed or a wide exit, never a
+spin. A car's Handling decides how hard its drift turns.
 
-**Drift pace.** A drift is a decision, not decoration. `DriftPaceTests` drives
-the actual `TrackPath` with the pure model and the same driver twice: once
-gripping, once pulling the handbrake for a quarter of a second at the entry and
-holding a slide with throttle and counter-steer (20° in the hairpin and the
-tight sweeper, 10° in the longer one). Through the hairpin, a 19-metre turn, the
-drift takes 2.84 s against 3.04 s gripping. Through the fast sweepers the same
-pull takes 1.22 s against 1.02 s, and 2.46 s against 2.16 s, because the slide
-scrubs speed the corner did not need to lose. Every run stays on the Road; the
-drifts peak at 23°, 52°, and 28°, and the grip runs never pass the 12° drift
-threshold. The 60-second `./verify.sh capture` clip shows a handbrake pull at
-the same hairpin from the chase camera, so the car's angle and the camera's lean
-are readable together.
+**Drift pace.** Drifting is the fast way through the real corners. In the
+reference car it goes round the hairpins at about 80 km/h, which grip cannot, and
+a long drift through a faster corner costs about a tenth of the speed. In gentle
+bends gripping stays quicker. `DriftPaceTests` proves both in every car, with the
+opponents' own driver on the real Track: once drifting, and once told never to.
 
 **Steering feel.** Steering sensitivity runs from 0.50x to 2.00x and works on
 both devices. The stick is shaped by `SteeringCurve`, with the setting as its
@@ -258,8 +244,8 @@ always full lock, so on the keyboard the setting scales how fast the wheels turn
 instead: full lock takes 0.27 s at 0.50x, 0.13 s at 1.00x, and 0.07 s at 2.00x.
 Full lock stays full lock, and the car's grip never changes with the setting.
 
-**Nitro.** In the reference car the tank holds 2.5 seconds of boost, recharges in 8 seconds after a
-0.8-second delay, and locks out when emptied until it is back to 25%. While
+**Nitro.** In the reference car the tank holds 2.5 seconds of boost, refills in 16 seconds after a
+0.8-second delay or in 3.5 seconds of drifting, and locks out when emptied until it is back to 25%. While
 boosting, `NitroForce` is added with authority tapering toward `NitroTopSpeed`
 (80 m/s), so the burst raises the ceiling instead of being swallowed by drag.
 The same tank and the same `CarController` drive the AI, which spends nitro
@@ -285,7 +271,8 @@ derives everything else at load:
   A lap counts only after every gate has been passed in order, which makes the
   start/finish line impossible to cheat by cutting.
 - `TrackShape` holds the widths and heights: a 13-metre Road, raised Kerbs, and
-  a Barrier beyond the Grass verge.
+  a Barrier beyond the Grass verge. `App/BarrierScrape` lets a car slide along
+  it: a light scrape costs a little speed and a head-on hit stops the car.
 - `RacingLine` is derived from the Centreline and Road width. The AI follows it
   and leaves it to go round slower cars, and the same projection is used for
   grid placement, standings, wrong-way detection, and reset points.
@@ -330,9 +317,9 @@ direction of travel, not the nose: driving backwards around the Track warns afte
 not, and rolling backwards in the race direction never does.
 
 The AI uses the same handling model and collision rules as the player. It plans
-its braking by the distance to each corner, brakes only with the grip that
-turning leaves over, and never pulls the handbrake, so an opponent spends the
-same grip budget without locking an axle on its own. `AI/TrafficPlanner` watches
+its braking by the distance to each corner and brakes only with the grip that
+turning leaves over. It grips through the gentle bends and drifts through the
+real corners, with about six drifts a lap, and refills its nitro as the player does. `AI/TrafficPlanner` watches
 the cars around it: it goes round a slower or stopped car when there is Road to
 use, and otherwise slows down behind it. Near a much slower or stopped car it
 looks further ahead, brakes earlier, and keeps some grip in hand. A car that
@@ -340,10 +327,9 @@ appears a few metres in front of a fast opponent can still be hit. Catch-up is a
 small pace boost, at most 0.05, that helps every opponent but only while the
 player is more than 80 metres ahead, measured from where the cars are now, so a
 reset that drops the player back ends it. It never slows a leader and never
-teleports a car. In test races the opponents finish three laps in about 130 to
-136 seconds. A cautious scripted driver that never uses nitro comes last in
-about 154 seconds, and a quick one takes about 128 to 133 and wins some of the
-races.
+teleports a car. In simulated races the winner needs about 121 seconds for
+three laps, and the last opponent about 3 seconds more. A scripted driver on the
+keyboard takes between 127 seconds when careful and 113 when nearly perfect.
 
 Each opponent has its own usual pace and a form drawn for every race, with a
 little variation each lap, so the finish order changes from race to race.
@@ -352,21 +338,22 @@ before tight corners, and save nitro for a pass. Form never depends on the
 player's place, and restarting draws a new one. Automated runs always use the
 same draws.
 
-The chase camera is a Cinemachine rig: a rotation composer points the lens
-through the corners, a damped third-person follow holds the distance, and
-obstacle avoidance pulls the camera in rather than letting a Barrier block the
-view. A small Cinemachine extension reads the car's slip angle and speed, rolls
-the lens into a drift and widens the field of view with speed, so the car's
-angle reads without the camera seeming to be sideways; a collision adds a short,
-closing-speed-scaled shake. Nitro pushes the field of view 5° wider, with a
-light tremor and streaks at the edges of the picture. A reset or restart cuts
+The chase camera is a Cinemachine rig: a damped third-person follow holds it low
+and six metres behind the car, a rotation composer points the lens, and obstacle
+avoidance pulls the camera in rather than letting a Barrier block the view. It
+looks along the car's travel, not its nose, so in a drift the Road stays ahead
+while the car shows its side and swings to the outside of the corner.
+`App/ChaseCameraFeedback` also tilts the lens up to 5° in a drift and widens it
+with speed; a collision adds a short, closing-speed-scaled shake. Nitro pushes the
+field of view 5° wider, with a light tremor, streaks, and a blur at the edges of
+the picture, drawn by `App/EdgeBlurFeature` under the HUD. A reset or restart cuts
 straight to the settled view instead of sweeping across the map. The HUD carries
 lap, position, race, current-lap and best-lap times, a km/h speedometer, a Nitro
 meter, a map of the Track with every car on it, and the time gap to the car
 ahead and the car behind. At each Checkpoint and at the line it shows for three
-seconds how far the lap is ahead of the best one (green) or behind it (red). A
-best lap saved before splits existed shows none until it is beaten, and one saved
-before the cars differed belongs to the Velarca. Every time
+seconds how far the lap is ahead of the best one (green) or behind it (red). Best
+laps from before the cars drifted are not shown, because they cannot be compared;
+they stay saved under their old names. Every time
 is rounded down to the hundredth, so the finish screen always matches the race
 clock. On screens wider than 16:9 the HUD scales with the height, so every line
 still fits. The Countdown is five start lights that fill red and turn green, a
@@ -388,7 +375,7 @@ purpose, and Grass only rumbles under the tyres.
 
 The player's car also carries the drift's visual feedback: rear-axle tyre smoke
 and two world-space skid marks. The handling model decides when the rear tyres
-are sliding (a drift, a locked rear axle, or 12° of slip at the tyre itself) and
+are sliding (a drift, or 12° of slip at the tyre itself) and
 the effects follow that alone, so they cannot claim a slide the physics is not
 doing. A tight, slow turn does not smoke. On the Grass the wheels throw up dust
 and blades. The effects are drawn once, too small to see, as the main screen opens,
