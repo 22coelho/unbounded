@@ -180,7 +180,7 @@ bar runs from the worst of the six to the best. Nitro power is the push at
 108 km/h, and the speed nitro can reach follows the top speed. Handling has the
 smallest gaps, because a few per cent of grip already decides a race. The
 opponents drive with their cars' stats too, and `App/RaceGrid` adjusts each
-driver's pace so that no opponent wins or loses because of its car.
+driver's pace so that the quickest cars are held back and the slow ones pushed.
 `CarStatsTests` measures every stat, and the drift tests run in every car.
 
 ## The handling model
@@ -322,17 +322,23 @@ not, and rolling backwards in the race direction never does.
 The AI uses the same handling model and collision rules as the player. It plans
 its braking by the distance to each corner and brakes only with the grip that
 turning leaves over. It grips through the gentle bends and drifts through the
-real corners, with about eight drifts a lap, and refills its nitro as the player does. `AI/TrafficPlanner` watches
+real corners, with about ten drifts a lap, and refills its nitro as the player does. `AI/TrafficPlanner` watches
 the cars around it: it goes round a slower or stopped car when there is Road to
 use, and otherwise slows down behind it. Near a much slower or stopped car it
 looks further ahead, brakes earlier, and keeps some grip in hand. A car that
 appears a few metres in front of a fast opponent can still be hit. Catch-up is a
-small pace boost, at most 0.05, that helps every opponent but only while the
-player is more than 80 metres ahead, measured from where the cars are now, so a
+small pace boost, at most 0.03, that helps every opponent but only while the
+player is more than 10 metres ahead, measured from where the cars are now, so a
 reset that drops the player back ends it. It never slows a leader and never
-teleports a car. In simulated races the winner needs about 315 seconds for
-three laps, and the last opponent about 16 seconds more. A scripted driver on the
-keyboard takes between 332 seconds when careful and 298 when nearly perfect.
+teleports a car.
+
+The Race is meant to be hard. In simulated races the quickest opponent needs about
+291 seconds for three laps, and the last one, in the slowest car, about 17 seconds
+more. A scripted driver on the keyboard in the Velarca takes between 327 seconds
+when careful, which is last, and 293 when nearly perfect, which wins about one Race
+in four. A car whose tyres are full in a bend drifts rather than run wide, so the
+opponents stay on the Road at any pace. The quickest opponents start at the front
+of the Grid, where no slower car holds them up, and the player starts last.
 
 Each opponent has its own usual pace and a form drawn for every race, with a
 little variation each lap, so the finish order changes from race to race.
