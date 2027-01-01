@@ -157,7 +157,7 @@ namespace Unbounded.AI
         private const float YieldSpeed = 2f;
 
         /// <summary>Bend, in radians per metre, too tight to take side by side: about where cars drift.</summary>
-        private const float TightCurvature = 0.016f;
+        private const float TightCurvature = 0.015f;
 
         /// <summary>How long before such a corner the cars fall into line.</summary>
         private const float SingleFileSeconds = 3f;

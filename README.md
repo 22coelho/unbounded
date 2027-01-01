@@ -333,10 +333,10 @@ reset that drops the player back ends it. It never slows a leader and never
 teleports a car.
 
 The Race is meant to be hard. In simulated races the quickest opponent needs about
-291 seconds for three laps, and the last one, in the slowest car, about 17 seconds
+289 seconds for three laps, and the last one, in the slowest car, about 19 seconds
 more. A scripted driver on the keyboard in the Velarca takes between 327 seconds
 when careful, which is last, and 293 when nearly perfect, which wins about one Race
-in four. A car whose tyres are full in a bend drifts rather than run wide, so the
+in three. A car whose tyres are full in a bend drifts rather than run wide, so the
 opponents stay on the Road at any pace. The quickest opponents start at the front
 of the Grid, where no slower car holds them up, and the player starts last.
 

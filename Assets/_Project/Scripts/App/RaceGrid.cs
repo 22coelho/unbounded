@@ -30,7 +30,7 @@ namespace Unbounded.App
 
         // What each slot's car adds to its driver's pace. It holds the quickest car
         // back and pushes the slow ones, which still need longer for a Race.
-        private static readonly float[] CarPaces = { 0.055f, -0.073f, 0.005f, 0.010f, 0.160f };
+        private static readonly float[] CarPaces = { 0.055f, -0.038f, 0.045f, 0.040f, 0.160f };
 
         // The most pace at which each slot's car still holds the Road on grip. The
         // slower the car, the more its tyres have left in a fast bend.

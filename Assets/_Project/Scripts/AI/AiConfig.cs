@@ -129,7 +129,7 @@ namespace Unbounded.AI
             DriftAcceleration = 24f,
             DriftWideShare = 0.3f,
             DriftBudgetShare = 0.95f,
-            DriftCurvature = 0.0135f,
+            DriftCurvature = 0.015f,
             BrakingDeceleration = 8f,
             BrakingMargin = 2f,
             BrakeGripShare = 0.7f,
