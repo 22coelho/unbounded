@@ -106,7 +106,8 @@ namespace Unbounded.Tests.PlayMode
             yield return Button(GamepadButton.X);
             Assert.That(_race.IsChoosingCar, Is.False, "Nor from the finish screen.");
             Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Finished));
-            AssertShown(CarChoice.Default);
+            Assert.That(_look.Choice, Is.EqualTo(CarChoice.Default));
+            AssertDrivesLike(CarChoice.Default, _look.GetComponent<CarController>());
         }
 
         [UnityTest]
@@ -136,11 +137,15 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(_race.IsInMainMenu, Is.True, "Back must return to the main screen.");
             Assert.That(PlayerPrefs.HasKey(BodyKey), Is.False, "Back must not save.");
             AssertShown(CarChoice.Default);
+            Assert.That(Drawn(cars).SetEquals(drawn), Is.True, "The main screen must show what it did before.");
 
             yield return Tap(Key.UpArrow);
             yield return Tap(Key.Enter);
             Assert.That(_race.IsInMainMenu, Is.False);
-            Assert.That(Drawn(cars).SetEquals(drawn), Is.True, "Everything hidden must be back, and nothing else.");
+            string[] raced = Names(Drawn(cars));
+            yield return Load();
+            Assert.That(raced, Is.EqualTo(Names(Drawn(Object.FindObjectsByType<CarController>()))),
+                "Everything hidden must be back, and nothing else.");
         }
 
         [UnityTest]
@@ -373,6 +378,10 @@ namespace Unbounded.Tests.PlayMode
 
         private static HashSet<Renderer> Drawn(CarController[] cars) => new HashSet<Renderer>(cars
             .SelectMany(car => car.GetComponentsInChildren<Renderer>()).Where(part => part.enabled));
+
+        private static string[] Names(IEnumerable<Renderer> parts) => parts
+            .Select(part => part.GetComponentInParent<CarController>().name + "/" + part.name)
+            .OrderBy(name => name, System.StringComparer.Ordinal).ToArray();
 
         private static string PauseText => Object.FindAnyObjectByType<RaceHud>().transform
             .Find("Pause Screen/Summary").GetComponent<Text>().text;
