@@ -1393,10 +1393,12 @@ namespace Unbounded.Editor
             smokeRenderer.maxParticleSize = 2f;
             smokeRenderer.shadowCastingMode = ShadowCastingMode.Off;
 
+            // Under the rear tyres. The bodies' axles sit up to 0.25 m apart, and
+            // here the tyre of each one covers the end of its mark.
             TrailRenderer left = CreateSkidMark(car.transform, "Skid L",
-                new Vector3(-0.82f, 0.04f, -1.35f), materials.Skid);
+                new Vector3(-0.62f, 0.04f, -1f), materials.Skid);
             TrailRenderer right = CreateSkidMark(car.transform, "Skid R",
-                new Vector3(0.82f, 0.04f, -1.35f), materials.Skid);
+                new Vector3(0.62f, 0.04f, -1f), materials.Skid);
 
             var effects = car.AddComponent<DriftEffects>();
             effects.Configure(car.GetComponent<CarController>(), smoke, left, right);

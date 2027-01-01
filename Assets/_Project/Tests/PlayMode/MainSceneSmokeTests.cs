@@ -2093,6 +2093,14 @@ namespace Unbounded.Tests.PlayMode
             }
 
             Assert.That(changes, Is.EqualTo(2), "One slide must smoke once, without flicker.");
+
+            Vector3 mark = car.transform.InverseTransformPoint(effects.Mark.transform.position);
+            foreach (WheelVisuals wheels in car.GetComponent<PlayerCarLook>().Bodies)
+            {
+                Vector3 tyre = car.transform.InverseTransformPoint(wheels.Wheels[2].SteerPivot.position);
+                Assert.That(Vector2.Distance(new Vector2(mark.x, mark.z), new Vector2(tyre.x, tyre.z)),
+                    Is.LessThan(wheels.Radius), $"The {wheels.name}'s skid mark must start under its rear tyre.");
+            }
         }
 
         /// <summary>
