@@ -330,8 +330,8 @@ appears a few metres in front of a fast opponent can still be hit. Catch-up is a
 small pace boost, at most 0.05, that helps every opponent but only while the
 player is more than 80 metres ahead, measured from where the cars are now, so a
 reset that drops the player back ends it. It never slows a leader and never
-teleports a car. In simulated races the winner needs about 314 seconds for
-three laps, and the last opponent about 18 seconds more. A scripted driver on the
+teleports a car. In simulated races the winner needs about 315 seconds for
+three laps, and the last opponent about 16 seconds more. A scripted driver on the
 keyboard takes between 332 seconds when careful and 298 when nearly perfect.
 
 Each opponent has its own usual pace and a form drawn for every race, with a
