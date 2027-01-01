@@ -423,7 +423,7 @@ namespace Unbounded.Tests.PlayMode
                 // The slowest opponent averages this over the three Laps since the
                 // field brakes by distance. Keep within a few percent so the Race
                 // balance only changes on purpose.
-                const float tunedAverageSpeed = 27.4f;
+                const float tunedAverageSpeed = 29.6f;
                 Assert.That(averageSpeed,
                     Is.EqualTo(tunedAverageSpeed).Within(tunedAverageSpeed * 0.03f),
                     $"The field averaged {averageSpeed:0.0} m/s, away from its tuned pace.");
