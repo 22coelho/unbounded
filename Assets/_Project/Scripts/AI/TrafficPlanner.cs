@@ -127,6 +127,9 @@ namespace Unbounded.AI
         /// <summary>How much faster the car in front may be for the driver to stay out beside it.</summary>
         private const float PullOutMargin = 2.5f;
 
+        /// <summary>Seconds to a slow car within which the driver no longer drifts.</summary>
+        private const float DriftClearSeconds = 1.5f;
+
         /// <summary>Extra closing speed allowed for while moving over, as the car in front may slow.</summary>
         private const float PassSpare = 1f;
 
@@ -232,6 +235,12 @@ namespace Unbounded.AI
         /// </summary>
         public bool IsPassingSlowCar => AnySlowCar(-AlongsideLength);
 
+        /// <summary>
+        /// Whether that slow car is so close that a drift would end beside it. One
+        /// further on leaves time to drift through the corner before it first.
+        /// </summary>
+        public bool IsCloseToSlowCar { get; private set; }
+
         /// <summary>The most speed the cars ahead allow, or infinity on a clear Road.</summary>
         public float SpeedLimit { get; private set; } = float.PositiveInfinity;
 
@@ -254,6 +263,7 @@ namespace Unbounded.AI
             _count = 0;
             SpeedLimit = float.PositiveInfinity;
             IsBlockedBehind = false;
+            IsCloseToSlowCar = false;
             IsChasing = false;
             IsClearToPass = true;
         }
@@ -263,6 +273,8 @@ namespace Unbounded.AI
         {
             float ownOffset = OffsetFrom(line, distance, situation.Position);
             ReadCars(situation, line, distance, speed, ownOffset);
+
+            IsCloseToSlowCar = AnySlowCar(-AlongsideLength, AlongsideLength + speed * DriftClearSeconds);
 
             // Changing place across the Road is turning too, so a car already
             // leaning on its tyres does it slowly.
@@ -364,11 +376,11 @@ namespace Unbounded.AI
             }
         }
 
-        private bool AnySlowCar(float beyond)
+        private bool AnySlowCar(float beyond, float within = float.PositiveInfinity)
         {
             for (int i = 0; i < _count; i++)
             {
-                if (_cars[i].Gap > beyond && _cars[i].IsSlow)
+                if (_cars[i].Gap > beyond && _cars[i].Gap < within && _cars[i].IsSlow)
                 {
                     return true;
                 }

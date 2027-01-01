@@ -245,7 +245,7 @@ namespace Unbounded.AI
         /// </summary>
         private int CornerToDrift(IRacingLine line, float distance, float speed, float pace)
         {
-            if (_traffic.IsPassingSlowCar)
+            if (_traffic.IsCloseToSlowCar)
             {
                 return 0;
             }
@@ -266,7 +266,7 @@ namespace Unbounded.AI
         /// </summary>
         private bool IsRunningWide(float steer, float speed, float gripUse) =>
             Mathf.Abs(steer) > WideSteer && gripUse >= WideGripUse && speed > WideSpeed &&
-            !_traffic.IsPassingSlowCar;
+            !_traffic.IsCloseToSlowCar;
 
         /// <summary>
         /// Driving while the car drifts. The steering then sets how hard the travel
