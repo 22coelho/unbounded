@@ -31,6 +31,7 @@ namespace Unbounded.App
         private Rigidbody _body;
         private LapProgressTracker _placement;
         private CinemachineRotationComposer _aim;
+        private float? _nose;
 
         /// <summary>The roll currently applied to the lens, for tests and tuning.</summary>
         public float LeanAngle => _feedback?.LeanAngle ?? 0f;
@@ -131,9 +132,14 @@ namespace Unbounded.App
                 return;
             }
 
+            float nose = _car.transform.eulerAngles.y;
+            float turned = Mathf.DeltaAngle(_nose ?? nose, nose);
+            _nose = nose;
+
             _feedback.StepView(
                 _car.SlipAngleDegrees,
                 Vector3.Dot(_body.linearVelocity, _car.transform.forward),
+                turned,
                 Time.deltaTime);
             ApplyView();
         }
@@ -160,6 +166,7 @@ namespace Unbounded.App
         {
             _feedback = new ChaseCameraFeedback(_settings);
             _shake = new CameraShake(_shakeSettings);
+            _nose = null;
             ApplyView();
             ComponentOwner.PreviousStateIsValid = false;
         }

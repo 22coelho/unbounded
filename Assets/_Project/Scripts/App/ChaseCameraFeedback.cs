@@ -20,7 +20,7 @@ namespace Unbounded.App
     public sealed class ChaseCameraFeedback
     {
         /// <summary>The chase camera's authored lens angle, shared with the scene builder.</summary>
-        public const float DefaultFieldOfView = 56f;
+        public const float DefaultFieldOfView = 54f;
 
         /// <summary>
         /// Tuning for the camera feedback. Speeds are metres per second,
@@ -99,7 +99,7 @@ namespace Unbounded.App
             public static Settings Default => new Settings
             {
                 BaseFieldOfView = DefaultFieldOfView,
-                SpeedFieldOfViewGain = 12f,
+                SpeedFieldOfViewGain = 9f,
                 FieldOfViewFullSpeed = 60f,
                 FieldOfViewDamping = 0.25f,
                 NitroFieldOfViewGain = 5f,
@@ -116,8 +116,8 @@ namespace Unbounded.App
                 MaxViewAngle = 38f,
                 ViewStartSpeed = 3f,
                 ViewFullSpeed = 8f,
-                ViewDamping = 0.08f,
-                InsideAimPerDegree = 0.045f,
+                ViewDamping = 0.06f,
+                InsideAimPerDegree = 0.035f,
                 InsideAimDamping = 0.2f
             };
         }
@@ -183,15 +183,21 @@ namespace Unbounded.App
         /// <summary>
         /// Advances where the camera looks by one frame. <paramref name="forwardSpeed"/>
         /// is along the nose, so a car that reverses or has been stopped is seen from behind.
+        /// <paramref name="noseTurnDegrees"/> is how far the nose has turned since the
+        /// last frame. The view does not turn with it, so a nose that swings in or out
+        /// of a drift swings in front of a steady camera.
         /// </summary>
-        public void StepView(float slipAngleDegrees, float forwardSpeed, float deltaTime)
+        public void StepView(float slipAngleDegrees, float forwardSpeed, float noseTurnDegrees, float deltaTime)
         {
             float dt = Math.Max(0f, deltaTime);
             float span = Math.Max(0.01f, _settings.ViewFullSpeed - _settings.ViewStartSpeed);
             float target = Clamp01((forwardSpeed - _settings.ViewStartSpeed) / span) *
                            Math.Max(-_settings.MaxViewAngle, Math.Min(_settings.MaxViewAngle, slipAngleDegrees));
 
-            _viewAngle = Ease(_viewAngle, target, _settings.ViewDamping, dt);
+            float held = Math.Max(-_settings.MaxViewAngle,
+                Math.Min(_settings.MaxViewAngle, _viewAngle - noseTurnDegrees));
+
+            _viewAngle = Ease(held, target, _settings.ViewDamping, dt);
             _insideAim = Ease(_insideAim, -target * _settings.InsideAimPerDegree, _settings.InsideAimDamping, dt);
         }
 

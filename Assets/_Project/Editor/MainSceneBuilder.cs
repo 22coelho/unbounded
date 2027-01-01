@@ -1546,8 +1546,8 @@ namespace Unbounded.Editor
             {
                 var cameraObject = new GameObject("Main Camera");
                 cameraObject.tag = "MainCamera";
-                cameraObject.transform.position = new Vector3(0f, 1.9f, -6f);
-                cameraObject.transform.rotation = Quaternion.Euler(7f, 0f, 0f);
+                cameraObject.transform.position = new Vector3(0f, 1.8f, -4.5f);
+                cameraObject.transform.rotation = Quaternion.Euler(9f, 0f, 0f);
                 camera = cameraObject.AddComponent<Camera>();
                 cameraObject.AddComponent<AudioListener>();
                 CinemachineBrain brain = cameraObject.AddComponent<CinemachineBrain>();
@@ -1596,11 +1596,13 @@ namespace Unbounded.Editor
             aim.Damping = new Vector2(0.12f, 0.22f);
 
             var follow = cameraObjectRoot.AddComponent<CinemachineThirdPersonFollow>();
-            follow.CameraDistance = 6f;
-            follow.ShoulderOffset = new Vector3(0f, 1.1f, 0f);
-            follow.VerticalArmLength = 0.8f;
+            follow.CameraDistance = 4.8f;
+            follow.ShoulderOffset = new Vector3(0f, 1.05f, 0f);
+            follow.VerticalArmLength = 0.75f;
             follow.CameraSide = 0.5f;
-            follow.Damping = new Vector3(0.08f, 0.2f, 0.15f);
+
+            // Any more along the Road and the car runs away from the camera at speed.
+            follow.Damping = new Vector3(0.08f, 0.2f, 0.05f);
 
             // Pull the camera in instead of letting a Barrier come between it and
             // the car. The car carries the Player tag so it never occludes itself.

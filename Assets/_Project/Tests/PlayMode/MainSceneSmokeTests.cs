@@ -634,7 +634,7 @@ namespace Unbounded.Tests.PlayMode
 
             Assert.That(body.linearVelocity.magnitude, Is.GreaterThan(12f),
                 "The test failed to get the car up to speed.");
-            Assert.That(camera.fieldOfView, Is.GreaterThan(restFieldOfView + 2f),
+            Assert.That(camera.fieldOfView, Is.GreaterThan(restFieldOfView + 1.5f),
                 "The lens must widen with speed.");
             Assert.That(Mathf.Abs(CameraRoll(camera)), Is.LessThan(0.5f),
                 "Speed alone must not lean the camera.");
@@ -912,7 +912,7 @@ namespace Unbounded.Tests.PlayMode
             DisablePlayerInput();
 
             // Park on the road facing across it, so the natural chase
-            // position (6 m behind the car) is beyond the right Barrier.
+            // position (4.8 m behind the car) is beyond the right Barrier.
             Pose pose = track.SamplePose(90f);
             Vector3 right = pose.rotation * Vector3.right;
             Rigidbody body = car.GetComponent<Rigidbody>();
@@ -974,14 +974,14 @@ namespace Unbounded.Tests.PlayMode
             }
 
             float natural = CameraBehind(car);
-            Assert.That(natural, Is.GreaterThan(5f),
+            Assert.That(natural, Is.GreaterThan(3.8f),
                 "The chase camera should sit well behind the car when nothing is in the way (" +
                 natural.ToString("0.0") + " m).");
 
             // A wall just beyond where the camera wants to be. The obstacles are
             // low enough on the real Track that the avoidance rarely has to fire,
             // so this temporary wall is what proves it is wired up.
-            const float wallOffset = 4.75f;
+            const float wallOffset = 3.55f;
             GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
             wall.name = "Test Wall";
             wall.transform.SetPositionAndRotation(
@@ -1205,9 +1205,9 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(maxCameraLateral, Is.LessThan(shape.BarrierOffset),
                 $"The chase camera swung {maxCameraLateral:0.0}m from the Centreline, out past the Barrier.");
 
-            Assert.That(minCameraDistance, Is.GreaterThan(4f),
+            Assert.That(minCameraDistance, Is.GreaterThan(2.8f),
                 "The chase camera dived into the car at some point on the lap.");
-            Assert.That(maxCameraDistance, Is.LessThan(12f),
+            Assert.That(maxCameraDistance, Is.LessThan(10.8f),
                 "The chase camera fell too far behind the car at some point on the lap.");
 
             float seconds = steps * Time.fixedDeltaTime;

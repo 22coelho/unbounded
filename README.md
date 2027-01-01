@@ -339,7 +339,7 @@ player's place, and restarting draws a new one. Automated runs always use the
 same draws.
 
 The chase camera is a Cinemachine rig: a damped third-person follow holds it low
-and six metres behind the car, a rotation composer points the lens, and obstacle
+and 4.8 metres behind the car, a rotation composer points the lens, and obstacle
 avoidance pulls the camera in rather than letting a Barrier block the view. It
 looks along the car's travel, not its nose, so in a drift the Road stays ahead
 while the car shows its side and swings to the outside of the corner.

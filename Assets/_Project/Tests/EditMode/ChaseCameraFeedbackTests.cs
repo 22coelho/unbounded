@@ -122,21 +122,41 @@ namespace Unbounded.Tests.EditMode
             ChaseCameraFeedback feedback = Feedback();
             for (int i = 0; i < 60; i++)
             {
-                feedback.StepView(-27f, 25f, Step);
+                feedback.StepView(-27f, 25f, 0f, Step);
             }
 
             // A right-hand drift: the travel is to the left of the nose, and aiming
             // to the right of the car puts the car on the left, outside the corner.
             Assert.That(feedback.ViewAngle, Is.EqualTo(-27f).Within(0.1f));
-            Assert.That(feedback.InsideAim, Is.InRange(0.8f, 1.6f));
+            Assert.That(feedback.InsideAim, Is.InRange(0.6f, 1.4f));
 
             for (int i = 0; i < 48; i++)
             {
-                feedback.StepView(0f, 25f, Step);
+                feedback.StepView(0f, 25f, 0f, Step);
             }
 
             Assert.That(feedback.ViewAngle, Is.Zero.Within(0.5f), "The view must come back quickly.");
             Assert.That(feedback.InsideAim, Is.Zero.Within(0.05f));
+        }
+
+        [Test]
+        public void TheViewHoldsStillWhileTheNoseSwings()
+        {
+            ChaseCameraFeedback feedback = Feedback();
+            float nose = 0f;
+            float furthest = 0f;
+            for (int i = 0; i < 40; i++)
+            {
+                float next = Math.Min(27f, i * 1.35f);
+                feedback.StepView(next - 27f, 25f, i == 0 ? 0f : -(next - nose), Step);
+                nose = next;
+                if (i > 20)
+                {
+                    furthest = Math.Max(furthest, Math.Abs(27f - nose + feedback.ViewAngle));
+                }
+            }
+
+            Assert.That(furthest, Is.LessThan(1f), "The view must stay on the travel while the nose comes back.");
         }
 
         [Test]
@@ -145,13 +165,13 @@ namespace Unbounded.Tests.EditMode
             ChaseCameraFeedback feedback = Feedback();
             for (int i = 0; i < 60; i++)
             {
-                feedback.StepView(170f, -5f, Step);
+                feedback.StepView(170f, -5f, 0f, Step);
                 Assert.That(feedback.ViewAngle, Is.Zero);
             }
 
             for (int i = 0; i < 60; i++)
             {
-                feedback.StepView(85f, 9f, Step);
+                feedback.StepView(85f, 9f, 0f, Step);
             }
 
             Assert.That(feedback.ViewAngle, Is.LessThan(40f), "The camera must never end up beside the car.");
@@ -176,7 +196,7 @@ namespace Unbounded.Tests.EditMode
                 feedback.Step(0f, 60f, Step);
             }
 
-            Assert.That(feedback.FieldOfView, Is.GreaterThan(baseFieldOfView + 10f),
+            Assert.That(feedback.FieldOfView, Is.GreaterThan(baseFieldOfView + 8f),
                 "Speed must widen the lens enough to feel.");
 
             for (int i = 0; i < 300; i++)
