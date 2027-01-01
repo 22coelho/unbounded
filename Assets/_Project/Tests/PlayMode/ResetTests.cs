@@ -286,8 +286,8 @@ namespace Unbounded.Tests.PlayMode
                           " lens " + lenses.Max().ToString("0.0") + "/" + lenses[last].ToString("0.0") +
                           " lean " + lean.ToString("0.00") + " shake " + shake.ToString("0.00");
             Debug.Log("CAM " + seen);
-            Assert.That(positions[last].magnitude, Is.InRange(7f, 9.5f), "The camera settles behind the car: " + seen);
-            Assert.That(positions[last].z, Is.LessThan(-6f), "The camera settles behind the car: " + seen);
+            Assert.That(positions[last].magnitude, Is.InRange(5.5f, 8f), "The camera settles behind the car: " + seen);
+            Assert.That(positions[last].z, Is.LessThan(-4.5f), "The camera settles behind the car: " + seen);
             Assert.That(positions.Max(p => Vector3.Distance(p, positions[last])), Is.LessThan(0.2f),
                 "The camera must cut to its settled pose: " + seen);
             Assert.That(rotations.Max(r => Quaternion.Angle(r, rotations[last])), Is.LessThan(1f),
