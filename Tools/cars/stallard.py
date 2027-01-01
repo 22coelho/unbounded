@@ -63,7 +63,9 @@ def build(path=None):
     c.surface(c.body, c.upper, *lip)
     c.panel('top', [(.075, 2.56), (.255, 2.56), (.255, 3.04), (.075, 3.04)], .005, 'stripe', (2, 5))
     c.panel('top', [(.075, 4.32), (.255, 4.32), (.255, L - .06), (.075, L - .06)], .007, 'stripe', (3, 30), .03)
-    c.panel('rear', [(.075, .902), (.255, .902), (.255, .972), (.075, .972)], .006, 'stripe', (3, 1), .02)  # down the edge of the lip
+    # The stripes turn down over the edge of the lip.
+    c.hull([(.075, L - .075, .94), (.255, L - .075, .94), (.255, L - .034, .94), (.075, L - .030, .94),
+            (.075, L - .075, .982), (.255, L - .075, .978), (.255, L - .048, .984), (.075, L - .046, .988)], 'stripe')
     c.surface(c.body)
     c.mirrors(.965, 2.28, .995, .95, 'rim')
     c.wheel(.235, 5, .44, .22, hub=.065, dish=.02)
