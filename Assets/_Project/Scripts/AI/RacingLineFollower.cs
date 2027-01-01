@@ -20,7 +20,7 @@ namespace Unbounded.AI
         /// The most pace catch-up can bring any opponent to. It sits above the
         /// fastest car's own pace, so every opponent gains from it.
         /// </summary>
-        public const float CatchUpCeiling = 1.04f;
+        public const float CatchUpCeiling = 1.18f;
 
         private const float ThrottleDeadband = 0.4f;
 
@@ -65,9 +65,9 @@ namespace Unbounded.AI
 
         /// <summary>
         /// Nitro charge a chasing driver saves up before it tries to pass with it:
-        /// about what two good drifts earn.
+        /// a little over what one good drift earns.
         /// </summary>
-        private const float PassCharge = 0.4f;
+        private const float PassCharge = 0.25f;
 
         /// <summary>Metres of straight it waits for to do so.</summary>
         private const float PassStraight = 60f;
@@ -89,6 +89,11 @@ namespace Unbounded.AI
 
         /// <summary>The least steering that still holds a drift.</summary>
         private const float DriftHoldSteer = 0.22f;
+
+        /// <summary>Steering, share of the grip, and speed beyond which the car is running wide.</summary>
+        private const float WideSteer = 0.6f;
+        private const float WideGripUse = 0.95f;
+        private const float WideSpeed = 22f;
 
         private readonly AiConfig _config;
         private readonly TrafficPlanner _traffic;
@@ -173,6 +178,12 @@ namespace Unbounded.AI
             }
 
             int corner = CornerToDrift(line, distance, speed, pace);
+            if (corner == 0 && target > speed - StraightenError &&
+                IsRunningWide(steer, speed, situation.CorneringGripUse))
+            {
+                corner = (int)Mathf.Sign(steer);
+            }
+
             if (corner != 0)
             {
                 return new AiControls { Steer = corner, Throttle = 1f, Drift = true };
@@ -248,6 +259,14 @@ namespace Unbounded.AI
                            _config.LateralAccelerationBudget * pace * pace * DriftWorthShare;
             return worthIt ? (int)Mathf.Sign(curvature) : 0;
         }
+
+        /// <summary>
+        /// Whether the tyres hold no more and the line still falls away to the inside.
+        /// Only a drift turns tighter then, and keeping on would end on the Grass.
+        /// </summary>
+        private bool IsRunningWide(float steer, float speed, float gripUse) =>
+            Mathf.Abs(steer) > WideSteer && gripUse >= WideGripUse && speed > WideSpeed &&
+            !_traffic.IsPassingSlowCar;
 
         /// <summary>
         /// Driving while the car drifts. The steering then sets how hard the travel
@@ -375,7 +394,8 @@ namespace Unbounded.AI
         {
             float probe = Mathf.Max(1f, _config.CurvatureProbe);
             float deceleration = Mathf.Max(1f, _config.BrakingDeceleration);
-            float budget = _config.LateralAccelerationBudget * pace * pace;
+            float gripPace = Mathf.Min(pace, _config.MostGripPace);
+            float budget = _config.LateralAccelerationBudget * gripPace * gripPace;
             if (_traffic.IsPassingSlowCar)
             {
                 budget *= SlowCarGripShare;

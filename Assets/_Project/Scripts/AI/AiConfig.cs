@@ -29,6 +29,12 @@ namespace Unbounded.AI
         /// <summary>Cornering acceleration the driver budgets for, below what the car can hold.</summary>
         public float LateralAccelerationBudget;
 
+        /// <summary>
+        /// The most pace that still raises the speed of a corner taken on grip. The
+        /// tyres hold no more than this asks, so beyond it the car would only run wide.
+        /// </summary>
+        public float MostGripPace;
+
         /// <summary>Sideways acceleration the car makes in a drift held on full steering.</summary>
         public float DriftAcceleration;
 
@@ -119,23 +125,24 @@ namespace Unbounded.AI
             LookaheadPerSpeed = 0.25f,
             FullLockAngle = 28f,
             LateralAccelerationBudget = 10.5f,
+            MostGripPace = 1.1f,
             DriftAcceleration = 24f,
             DriftWideShare = 0.3f,
-            DriftBudgetShare = 0.8f,
-            DriftCurvature = 0.016f,
+            DriftBudgetShare = 0.95f,
+            DriftCurvature = 0.0135f,
             BrakingDeceleration = 8f,
-            BrakingMargin = 4f,
+            BrakingMargin = 2f,
             BrakeGripShare = 0.7f,
             BrakeMinimum = 0.08f,
             CurvatureProbe = 8f,
             MinCornerSpeed = 8f,
             TrafficSeconds = 2.5f,
             PassClearance = 3.4f,
-            CatchUpGap = 80f,
-            CatchUpRange = 120f,
-            CatchUpBoost = 0.05f,
+            CatchUpGap = 10f,
+            CatchUpRange = 75f,
+            CatchUpBoost = 0.03f,
             NitroStraightCurvature = 0.008f,
-            NitroStraightLookahead = 30f,
+            NitroStraightLookahead = 15f,
             NitroMinSpeed = 25f,
             NitroMinCharge = 0.1f,
             NitroTopSpeed = 74f,
