@@ -156,8 +156,9 @@ screen, leads back and gives up that race. The menu stops at its ends and only
 Enter, A, or the Quit button ends the game, so the driving keys never do.
 
 **Changing car.** YOUR CAR on the main screen, CHANGE CAR in the pause menu, or C
-on the finish screen opens the car screen: three cars (Testarossa, R35, and C63) in eight colours, shown on
-the real car while the race waits. RACE saves the choice and starts a new race in
+on the finish screen opens the car screen: six cars (Velarca, Kamuro, Kronwald, Neuner, Stallard, and
+Picco) in eight colours, shown on the real car while the race waits. The opponents
+drive the last five. RACE saves the choice and starts a new race in
 it, or DONE saves it and returns to the main screen; going back leaves the race and the car as they were. The cars differ in looks
 only and share one handling model, so a best lap counts for all of them.
 
@@ -372,11 +373,24 @@ and blades. The effects are drawn once, too small to see, as the main screen ope
 so the first burst and the first drift do not stall the picture. The effect
 clears itself on a reset or a restart instead of drawing a line across the map.
 
+## The cars
+
+The six bodies are our own, each modelled by a script in `Tools/cars`. To change
+one, edit its script, install Blender's Python module with `pip install bpy`, and
+write the model again, then rebuild the scene with `./verify.sh scene`:
+
+```bash
+python Tools/cars/kronwald.py Assets/_Project/Art/Cars/Kronwald.fbx
+```
+
+A model names each material after what it covers (`paint`, `glass`, `rim`), and
+`Editor/CarModels` gives those names the game's own materials.
+
 ## Layout
 
 ```
 Assets/_Project/
-├── Art/          imported cars, kits, sky, surfaces, and materials
+├── Art/          cars, kits, sky, surfaces, and materials
 ├── Audio/        reserved for imported clips; current sounds are synthesised
 ├── Editor/       project tooling and the build script (not shipped)
 ├── Prefabs/
