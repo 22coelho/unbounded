@@ -58,14 +58,16 @@ namespace Unbounded.Editor
             Linear(0x9B, 0x6C, 0xD0)
         };
 
-        // The cars' glazing and window trim. The vendored glass is
-        // semi-transparent, which shows the stripped, hollow cabin behind it,
-        // so every car renders opaque dark glass instead. A paint slot on a
-        // glazed part falls back to this black gloss rather than the livery:
-        // the R35's Windows part and the Ferrari's windscreen both carry the
-        // body material on a pane.
+        // The parts of a car that never take its paint. The bodies are hollow, so
+        // their glass is opaque and dark.
         public static readonly Color CarGlassDark = Linear(0x12, 0x16, 0x1B);
         public static readonly Color CarTrimDark = Linear(0x0E, 0x10, 0x13);
+        public static readonly Color CarRim = Linear(0xB4, 0xB8, 0xBE);
+        public static readonly Color CarLamp = Linear(0xF4, 0xF2, 0xE6);
+        public static readonly Color CarTailLamp = Linear(0xC8, 0x14, 0x12);
+        public static readonly Color CarAmberLamp = Linear(0xF0, 0x8A, 0x1E);
+        public static readonly Color CarBadge = Linear(0xE0, 0xE0, 0xE4);
+        public static readonly Color CarStripe = Linear(0xEC, 0xEA, 0xE2);
 
         // Light and air. The sun sits low and warm, the sky answers with a
         // cooler zenith, and the fog takes the horizon colour so the ground

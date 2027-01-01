@@ -108,7 +108,7 @@ namespace Unbounded.Tests.PlayMode
             yield return Open();
             AssertOnMainScreen(MainScreenPanel.StartRow);
             Assert.That(_look.Choice, Is.EqualTo(new CarChoice(1, 4)), "The player's own car must be on show.");
-            Assert.That(Line("Row 1 Value"), Is.EqualTo("R35"));
+            Assert.That(Line("Row 1 Value"), Is.EqualTo("KAMURO"));
             Assert.That(Object.FindAnyObjectByType<RaceHud>().GetComponent<Canvas>().enabled, Is.False);
 
             float countdown = _race.Race.CountdownRemaining;

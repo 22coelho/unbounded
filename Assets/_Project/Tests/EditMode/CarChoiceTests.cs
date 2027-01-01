@@ -10,9 +10,9 @@ namespace Unbounded.Tests.EditMode
     public sealed class CarChoiceTests
     {
         [Test]
-        public void TheDefaultIsTheTealTestarossa()
+        public void TheDefaultIsTheTealVelarca()
         {
-            Assert.That(CarChoice.Default.BodyName, Is.EqualTo("TESTAROSSA"));
+            Assert.That(CarChoice.Default.BodyName, Is.EqualTo("VELARCA"));
             Assert.That(CarChoice.Default.PaintName, Is.EqualTo("TEAL"));
             Assert.That((Color32)CarChoice.Default.Color, Is.EqualTo(new Color32(0x1F, 0xBE, 0xB0, 0xFF)));
         }

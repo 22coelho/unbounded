@@ -39,8 +39,8 @@ namespace Unbounded.Editor
         private const float TerrainBlend = 90f;
         private static readonly Vector3 GroundCentre = new Vector3(-125f, 0f, 25f);
 
-        /// <summary>The car's painted body is this long, against a 4 m collider.</summary>
-        private const float CarVisualLength = 3.55f;
+        /// <summary>How far behind the car's centre every body ends, so the Nitro flames leave its tail.</summary>
+        private const float CarTail = 1.775f;
 
         [MenuItem("Unbounded/Build Main Scene")]
         public static void Build()
@@ -126,6 +126,9 @@ namespace Unbounded.Editor
             public Material Glass;
             public Material GlassDark;
             public Material TrimDark;
+
+            /// <summary>What covers each part of a car except its paint, by the name its model uses.</summary>
+            public Dictionary<string, Material> Car;
             public Material Nitro;
             public Material PlayerPaint;
             public Material[] OpponentPaint;
@@ -225,6 +228,19 @@ namespace Unbounded.Editor
                 materials.OpponentPaint[i] = ArtPalette.Lit(
                     "CarPaintOpponent" + (i + 1), ArtPalette.OpponentPaint[i], 0.72f, 0.2f);
             }
+
+            materials.Car = new Dictionary<string, Material>
+            {
+                ["glass"] = materials.GlassDark,
+                ["trim"] = materials.TrimDark,
+                ["tyre"] = materials.Tyre,
+                ["rim"] = ArtPalette.Lit("CarRim", ArtPalette.CarRim, 0.7f, 0.75f),
+                ["lamp"] = ArtPalette.Lit("CarLamp", ArtPalette.CarLamp, 0.9f),
+                ["tail"] = ArtPalette.Lit("CarTailLamp", ArtPalette.CarTailLamp, 0.85f),
+                ["amber"] = ArtPalette.Lit("CarAmberLamp", ArtPalette.CarAmberLamp, 0.85f),
+                ["badge"] = ArtPalette.Lit("CarBadge", ArtPalette.CarBadge, 0.85f, 0.8f),
+                ["stripe"] = ArtPalette.Lit("CarStripe", ArtPalette.CarStripe, 0.72f, 0.1f)
+            };
 
             return materials;
         }
@@ -983,12 +999,6 @@ namespace Unbounded.Editor
             return new Vector3(x, y, z);
         }
 
-        /// <summary>The bodies the player chooses from, in the order of <see cref="CarChoice.Bodies"/>.</summary>
-        private static readonly ImportedCars.CarBody[] PlayerBodies =
-        {
-            ImportedCars.Ferrari, ImportedCars.R35, ImportedCars.C63
-        };
-
         private static GameObject CreatePlayerCar(
             Materials materials,
             InputActionAsset actions,
@@ -1000,7 +1010,7 @@ namespace Unbounded.Editor
                 track.SamplePose(LapProgressTracker.StartDistance),
                 materials,
                 materials.PlayerPaint,
-                PlayerBodies,
+                CarModels.All,
                 physicMaterial,
                 track,
                 out CarController controller);
@@ -1043,14 +1053,13 @@ namespace Unbounded.Editor
                 float distance = RaceGrid.DistanceFor(slot);
                 float lateral = RaceGrid.LateralFor(slot);
 
-                // The imported bodies alternate so the field never forms one
-                // block of identical silhouettes: R35, C63, R35, C63, R35.
+                // Each opponent drives its own body, and none the player's first one.
                 GameObject car = CreateCar(
                     "Opponent " + (slot + 1),
                     track.SamplePose(distance, lateral),
                     materials,
                     materials.OpponentPaint[slot],
-                    new[] { slot % 2 == 0 ? ImportedCars.R35 : ImportedCars.C63 },
+                    new[] { CarModels.All[slot + 1] },
                     physicMaterial,
                     track,
                     out CarController controller);
@@ -1077,7 +1086,7 @@ namespace Unbounded.Editor
             Pose spawn,
             Materials materials,
             Material paint,
-            ImportedCars.CarBody[] bodies,
+            CarModels.CarBody[] bodies,
             PhysicsMaterial physicMaterial,
             TrackRoot track,
             out CarController controller)
@@ -1106,12 +1115,14 @@ namespace Unbounded.Editor
             var surface = car.AddComponent<CarSurfaceAdapter>();
             surface.Configure(track);
 
+            var carMaterials = new Dictionary<string, Material>(materials.Car) { ["paint"] = paint };
+
             // Each body has its wheels beneath it, so hiding one hides all of it.
             for (int i = 0; i < bodies.Length; i++)
             {
                 var root = new GameObject("Body " + bodies[i].Name);
                 root.transform.SetParent(car.transform, false);
-                GameObject visual = AddCarVisual(root, bodies[i], paint, materials.GlassDark, materials.TrimDark);
+                GameObject visual = AddCarVisual(root, bodies[i], carMaterials);
                 AddWheelVisuals(root, bodies[i].Name, visual.transform);
                 root.SetActive(i == 0);
             }
@@ -1120,33 +1131,29 @@ namespace Unbounded.Editor
         }
 
         /// <summary>
-        /// The imported body, scaled to the collider and laid on the Track.
-        /// The body panels follow the car's livery; the imported glass, tyres,
-        /// lights, and trim stay as they came, except that every glazed part is
-        /// opaque and dark so the stripped cabin never shows through.
+        /// A body at its drawn length, laid on the Track with its tail where the
+        /// Nitro flames start.
         /// </summary>
         private static GameObject AddCarVisual(
             GameObject car,
-            ImportedCars.CarBody body,
-            Material paint,
-            Material glass,
-            Material trim)
+            CarModels.CarBody body,
+            IReadOnlyDictionary<string, Material> materials)
         {
-            GameObject visual = ImportedCars.Spawn(body, car.transform, paint, glass, trim);
+            GameObject visual = CarModels.Spawn(body, car.transform, materials);
 
             Bounds bounds = KitAssets.BoundsIn(visual, car.transform);
-            float scale = bounds.size.z > 0.001f ? CarVisualLength / bounds.size.z : 1f;
+            float scale = bounds.size.z > 0.001f ? body.Length / bounds.size.z : 1f;
             visual.transform.localScale = Vector3.one * scale;
 
             Bounds scaled = KitAssets.BoundsIn(visual, car.transform);
-            visual.transform.localPosition -= new Vector3(scaled.center.x, scaled.min.y, scaled.center.z);
+            visual.transform.localPosition -= new Vector3(scaled.center.x, scaled.min.y, scaled.min.z + CarTail);
             return visual;
         }
 
         /// <summary>
-        /// Mounts the four imported wheels on car-space pivots. Steering turns
+        /// Mounts the four wheels on car-space pivots. Steering turns
         /// the front pivots around the car's up axis, and every wheel's spin
-        /// pivot turns around the car's right axis, so the source model's import
+        /// pivot turns around the car's right axis, so the model's import
         /// rotation never leaks into the animation. The left pair is yawed to
         /// face its rim outward, and the right-front wheel's measured radius is
         /// serialized on the component for the runtime roll.
@@ -1156,13 +1163,13 @@ namespace Unbounded.Editor
             bool[] steers = { true, true, false, false };
             bool[] mirrors = { true, false, true, false };
             string[] labels = { "LF", "RF", "LB", "RB" };
-            var wheels = new WheelVisuals.Wheel[ImportedCars.WheelDummies.Length];
-            var mounts = new Transform[ImportedCars.WheelDummies.Length];
+            var wheels = new WheelVisuals.Wheel[CarModels.WheelDummies.Length];
+            var mounts = new Transform[CarModels.WheelDummies.Length];
 
-            for (int i = 0; i < ImportedCars.WheelDummies.Length; i++)
+            for (int i = 0; i < CarModels.WheelDummies.Length; i++)
             {
-                Transform dummy = ImportedCars.FindWheelDummy(
-                    visual, ImportedCars.WheelDummies[i], carName);
+                Transform dummy = CarModels.FindWheelDummy(
+                    visual, CarModels.WheelDummies[i], carName);
                 Transform steer = CreateWheelPivot(
                     car.transform, "Wheel " + labels[i] + " Steer", dummy.position);
                 Transform spin = CreateWheelPivot(
@@ -1196,13 +1203,13 @@ namespace Unbounded.Editor
             if (float.IsNaN(radius) || float.IsInfinity(radius) || radius < WheelRoll.MinRadius)
             {
                 throw new IOException(
-                    "The imported " + carName + " has no measurable wheel (radius " + radius + ").");
+                    "The " + carName + " has no measurable wheel (radius " + radius + ").");
             }
 
             if (wheelBounds.size.x >= diameter)
             {
                 throw new IOException(
-                    "The imported " + carName + " wheel's axle is not along the car's right axis.");
+                    "The " + carName + " wheel's axle is not along the car's right axis.");
             }
 
             var visuals = car.AddComponent<WheelVisuals>();

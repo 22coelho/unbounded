@@ -11,7 +11,10 @@ namespace Unbounded.Core
     /// </summary>
     public readonly struct CarChoice : IEquatable<CarChoice>
     {
-        private static readonly string[] BodyNames = { "TESTAROSSA", "R35", "C63" };
+        private static readonly string[] BodyNames = 
+        {
+            "VELARCA", "KAMURO", "KRONWALD", "NEUNER", "STALLARD", "PICCO"
+        };
 
         // Apart from each other and from the five opponents, as they are drawn
         // in the evening light, and never as dark as the windows.
@@ -39,7 +42,7 @@ namespace Unbounded.Core
             Paint = paint >= 0 && paint < Paints.Length ? paint : 0;
         }
 
-        /// <summary>The teal Testarossa.</summary>
+        /// <summary>The teal Velarca.</summary>
         public static CarChoice Default => default;
 
         public int Body { get; }

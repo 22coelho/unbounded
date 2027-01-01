@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Unbounded.Vehicle
 {
     /// <summary>
-    /// Animates the imported wheels: every wheel rolls with the car's forward
+    /// Animates the car's wheels: every wheel rolls with the car's forward
     /// speed, and the front pair yaws with the steering angle the handling
     /// model is already applying. The scene builder places the pivots in car
     /// space, so the spin axis is the car's right and the steer axis is its up,

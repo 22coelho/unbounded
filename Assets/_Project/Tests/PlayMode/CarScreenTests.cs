@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Unbounded.App;
 using Unbounded.Core;
@@ -148,7 +147,7 @@ namespace Unbounded.Tests.PlayMode
             yield return Tap(Key.DownArrow);
             yield return Press(confirm);
 
-            var chosen = new CarChoice(2, 2);
+            var chosen = new CarChoice(CarChoice.Bodies.Count - 1, 2);
             Assert.That(_race.IsChoosingCar, Is.False);
             Assert.That(_race.IsPaused, Is.False);
             Assert.That(Time.timeScale, Is.EqualTo(1f));
@@ -291,30 +290,16 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator NoCarWearsTwoVersionsOfOnePart()
+        public IEnumerator EveryBodyIsTheOneItsNameSaysAndTheFieldDrivesTheOthers()
         {
             yield return Load();
-            var version = new Regex(@"^(Bonnets|Boot|Diffusor|Exhaust|FrontBump|FrontFends|FrontLights|FrontSpliters|RearBump|RearFends|RearLights|Roof|SideSkirts|Spoilers)\d$");
-            foreach (CarController car in Object.FindObjectsByType<CarController>())
-            {
-                string[] kinds = car.GetComponentsInChildren<MeshRenderer>(true)
-                    .Select(part => version.Match(part.name)).Where(match => match.Success)
-                    .Select(match => match.Groups[1].Value).ToArray();
-                Assert.That(kinds, Is.Unique, car.name);
+            string[] names = CarChoice.Bodies.Select(body => "BODY " + body).ToArray();
+            Assert.That(_look.Bodies.Select(body => body.name.ToUpperInvariant()), Is.EqualTo(names));
 
-                foreach (MeshRenderer part in car.GetComponentsInChildren<MeshRenderer>(true))
-                {
-                    int painted = part.sharedMaterials.Count(slot => slot.name.StartsWith("CarPaint"));
-                    if (part.name == "setka" || part.name == "dvorniki" || part.name == "shiny_black")
-                    {
-                        Assert.That(painted, Is.Zero, part.name + " is black on the real car.");
-                    }
-                    else if (part.name == "bumer_pered")
-                    {
-                        Assert.That(painted, Is.EqualTo(1), "The grille in the bumper is black on the real car.");
-                    }
-                }
-            }
+            string[] field = Object.FindObjectsByType<CarController>()
+                .Where(car => car.gameObject != _look.gameObject)
+                .Select(car => car.GetComponentInChildren<WheelVisuals>().name.ToUpperInvariant()).ToArray();
+            Assert.That(field, Is.EquivalentTo(names.Skip(1)));
         }
 
         [UnityTest]
