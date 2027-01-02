@@ -6,6 +6,7 @@ using Unbounded.Track;
 using Unbounded.UI;
 using Unbounded.Vehicle;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Unbounded.App
 {
@@ -22,6 +23,10 @@ namespace Unbounded.App
         private const float VolumeStep = 0.05f;
         private const float SensitivityStep = 0.05f;
         private const float HintSeconds = 6f;
+
+        /// <summary>How long a Track stays chosen in the main menu before its scene is loaded.</summary>
+        private const float TrackSettleSeconds = 0.6f;
+
         private const string ControlHint = "SPACE / B  DRIFT    |    R / Y  RESET";
 
         [SerializeField] private LapProgressTracker _lapProgress;
@@ -31,6 +36,7 @@ namespace Unbounded.App
         [SerializeField] private PlayerCarLook _look;
         [SerializeField] private CarScreen _carScreen;
         [SerializeField] private MainScreen _mainScreen;
+        [SerializeField] private int _track;
         [SerializeField] private int _totalLaps = RaceState.DefaultLaps;
         [SerializeField] private float _countdownSeconds = RaceState.DefaultCountdown;
 
@@ -80,8 +86,18 @@ namespace Unbounded.App
         private CarChoice _car;
         private bool _skipMainMenu;
 
+        // The main menu may show another Track than the one this scene holds,
+        // until its scene takes over and opens the menu on the same row.
+        private static int _arrivalRow = MainScreenPanel.StartRow;
+        private TrackChoice _chosenTrack;
+        private float _trackSettling;
+        private bool _leaving;
+
         /// <summary>The best Lap in the car the Race is driven in.</summary>
         private BestLapRecord BestLap => _records[_car.Body];
+
+        /// <summary>The Track this scene holds.</summary>
+        public TrackChoice Track => new TrackChoice(_track);
 
         /// <summary>The Race being run.</summary>
         public RaceState Race => _race;
@@ -131,6 +147,9 @@ namespace Unbounded.App
 
         /// <summary>Wires the screen the game opens on when the scene is built from the editor.</summary>
         public void ConfigureMainScreen(MainScreen mainScreen) => _mainScreen = mainScreen;
+
+        /// <summary>Tells the Race which Track it is on when the scene is built from the editor.</summary>
+        public void ConfigureTrack(TrackChoice track) => _track = track.Index;
 
         /// <summary>
         /// Goes straight to the Countdown, for runs without a player. Called before
@@ -214,7 +233,7 @@ namespace Unbounded.App
             {
                 var car = new CarChoice(body, 0);
                 _records[body] = new BestLapRecord(
-                    PlayerSettingsStore.LoadBestLap(car), PlayerSettingsStore.LoadBestLapSplits(car));
+                    PlayerSettingsStore.LoadBestLap(car, Track), PlayerSettingsStore.LoadBestLapSplits(car, Track));
             }
 
             if (_lapProgress == null)
@@ -261,9 +280,11 @@ namespace Unbounded.App
 
         private void Start()
         {
+            int row = _arrivalRow;
+            _arrivalRow = MainScreenPanel.StartRow;
             if (!_skipMainMenu)
             {
-                OpenMainMenu();
+                OpenMainMenu(row);
             }
         }
 
@@ -396,6 +417,7 @@ namespace Unbounded.App
             }
 
             IsInMainMenu = true;
+            _chosenTrack = Track;
             AudioListener.pause = true;
             _input.IgnoreHeldMenuControls();
             _hud?.SetVisible(false);
@@ -428,6 +450,11 @@ namespace Unbounded.App
 
         private void RunMainMenu()
         {
+            if (_leaving)
+            {
+                return;
+            }
+
             if (IsChoosingCar)
             {
                 ChooseCar();
@@ -445,6 +472,10 @@ namespace Unbounded.App
                     _input.IgnoreHeldMenuControls();
                     _carScreen.Open(_look);
                     return;
+                case MainScreen.Outcome.StepTrack:
+                    _chosenTrack = _chosenTrack.Step(_mainScreen.Direction);
+                    _trackSettling = TrackSettleSeconds;
+                    break;
                 case MainScreen.Outcome.Quit:
                     Quit();
                     return;
@@ -457,10 +488,46 @@ namespace Unbounded.App
             }
 
             ShowMainScreen();
+            GoToTheChosenTrack();
         }
 
-        private void ShowMainScreen() =>
-            _mainScreen.Show(_car, _settings, BestLap.HasTime, BestLap.Time);
+        private void ShowMainScreen()
+        {
+            float best = _chosenTrack.Equals(Track)
+                ? BestLap.Time
+                : PlayerSettingsStore.LoadBestLap(_car, _chosenTrack);
+            _mainScreen.Show(_car, _chosenTrack, _settings, best > 0f, best);
+        }
+
+        /// <summary>
+        /// Loads the chosen Track's scene once the choice has settled, or at once
+        /// when the player moves on to another row, so every other row acts on the
+        /// Track that is shown.
+        /// </summary>
+        private void GoToTheChosenTrack()
+        {
+            if (_chosenTrack.Equals(Track))
+            {
+                return;
+            }
+
+            _trackSettling -= Time.unscaledDeltaTime;
+            if (_trackSettling > 0f && _mainScreen.Row == MainScreenPanel.TrackRow)
+            {
+                return;
+            }
+
+            _leaving = true;
+            _arrivalRow = _mainScreen.Row;
+            SaveSettings();
+            if (SavesProgress)
+            {
+                PlayerSettingsStore.SaveTrack(_chosenTrack);
+            }
+
+            _mainScreen.ShowLoading();
+            SceneManager.LoadScene(_chosenTrack.Scene);
+        }
 
         private void ChooseCar()
         {
@@ -517,7 +584,7 @@ namespace Unbounded.App
                 _bestLapImprovedThisRace = true;
                 if (SavesProgress)
                 {
-                    PlayerSettingsStore.SaveBestLap(BestLap.Time, BestLap.Splits, _car);
+                    PlayerSettingsStore.SaveBestLap(BestLap.Time, BestLap.Splits, _car, Track);
                 }
             }
         }
@@ -1095,7 +1162,7 @@ namespace Unbounded.App
 
             if (SavesProgress)
             {
-                PlayerSettingsStore.ClearBestLap(_car);
+                PlayerSettingsStore.ClearBestLap(_car, Track);
             }
 
             _hud?.HideSplit();

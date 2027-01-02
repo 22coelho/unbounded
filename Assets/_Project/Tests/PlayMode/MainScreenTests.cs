@@ -199,6 +199,7 @@ namespace Unbounded.Tests.PlayMode
             yield return Open();
             yield return Tap(Key.DownArrow);
             yield return Tap(Key.DownArrow);
+            yield return Tap(Key.DownArrow);
             yield return Hold(key);
             yield return new WaitForSecondsRealtime(0.6f);
             Assert.That(_screen.ShowsSettings, Is.True);
@@ -223,6 +224,7 @@ namespace Unbounded.Tests.PlayMode
             PlayerSettingsStore.SaveBestLap(61.5f);
             yield return Open();
             Assert.That(Line("Best Lap"), Does.Contain(RaceClock.Format(61.5f)));
+            yield return Tap(Key.DownArrow);
             yield return Tap(Key.DownArrow);
             yield return Tap(Key.DownArrow);
             yield return Tap(Key.Enter);
@@ -261,6 +263,7 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(_look.Choice, Is.EqualTo(other));
             Assert.That(Line("Best Lap"), Does.Contain(RaceClock.Format(72.25f)));
 
+            yield return Tap(Key.DownArrow);
             yield return Tap(Key.DownArrow);
             yield return Tap(Key.Enter);
             yield return Tap(Key.DownArrow);

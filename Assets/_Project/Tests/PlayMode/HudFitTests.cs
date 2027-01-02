@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using Unbounded.App;
 using Unbounded.Core;
@@ -154,7 +155,7 @@ namespace Unbounded.Tests.PlayMode
                 {
                     if (view < MainScreenPanel.Rows)
                     {
-                        menu.ShowMain(look.Choice, view);
+                        menu.ShowMain(look.Choice, new TrackChoice(body % TrackChoice.All.Count()), view);
                     }
                     else
                     {

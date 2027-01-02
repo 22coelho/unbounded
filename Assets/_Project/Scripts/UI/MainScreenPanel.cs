@@ -10,8 +10,9 @@ namespace Unbounded.UI
     {
         public const int StartRow = 0;
         public const int CarRow = 1;
-        public const int SettingsRow = 2;
-        public const int QuitRow = 3;
+        public const int TrackRow = 2;
+        public const int SettingsRow = 3;
+        public const int QuitRow = 4;
 
         // The first two match the rows of the pause menu.
         public const int VolumeRow = 0;
@@ -19,10 +20,12 @@ namespace Unbounded.UI
         public const int ClearBestRow = 2;
         public const int BackRow = 3;
 
-        /// <summary>How many rows each page has.</summary>
-        public const int Rows = 4;
+        /// <summary>How many rows the main page has, which is the longer one.</summary>
+        public const int Rows = 5;
 
-        private static readonly string[] MainLabels = { "START RACE", "YOUR CAR", "SETTINGS", "QUIT" };
+        public const int SettingsRows = 4;
+
+        private static readonly string[] MainLabels = { "START RACE", "YOUR CAR", "TRACK", "SETTINGS", "QUIT" };
         private static readonly string[] SettingsLabels = { "VOLUME", "STEERING", "CLEAR BEST LAP", "BACK" };
 
         [SerializeField] private Text _title;
@@ -43,25 +46,30 @@ namespace Unbounded.UI
             _swatch = swatch;
             _bestLap = bestLap;
             _hint = hint;
-            ShowMain(CarChoice.Default, StartRow);
+            ShowMain(CarChoice.Default, default, StartRow);
             ShowBestLap(false, 0f);
         }
 
-        public void ShowMain(CarChoice car, int selected)
+        public void ShowMain(CarChoice car, TrackChoice track, int selected)
         {
             _title.text = "UNBOUNDED";
-            _hint.text = "UP / DOWN SELECT\nENTER / A CONFIRM    Q / SELECT QUIT";
-            ShowRows(MainLabels, selected, -1);
+            _hint.text = selected == TrackRow
+                ? "UP / DOWN SELECT\nLEFT / RIGHT CHANGE TRACK"
+                : "UP / DOWN SELECT\nENTER / A CONFIRM    Q / SELECT QUIT";
+            ShowRows(MainLabels, selected, TrackRow);
             _values[CarRow].text = car.BodyName;
+            _values[TrackRow].text = Between(track.Name, selected == TrackRow);
             _swatch.color = car.Color;
             _swatch.enabled = true;
         }
+
+        public void ShowLoading() => _hint.text = "LOADING...";
 
         public void ShowSettings(GameSettings settings, int selected)
         {
             _title.text = "SETTINGS";
             _hint.text = "UP / DOWN SELECT\nLEFT / RIGHT CHANGE\nENTER / A CONFIRM    ESC / B BACK";
-            ShowRows(SettingsLabels, selected, SteeringRow);
+            ShowRows(SettingsLabels, selected, VolumeRow, SteeringRow);
             _values[VolumeRow].text =
                 Between(Mathf.RoundToInt(settings.MasterVolume * 100f) + "%", selected == VolumeRow);
             _values[SteeringRow].text = Between(
@@ -73,12 +81,14 @@ namespace Unbounded.UI
         public void ShowBestLap(bool hasBestLap, float seconds) =>
             _bestLap.text = "BEST LAP   " + (hasBestLap ? RaceClock.Format(seconds) : "--:--.--");
 
-        /// <summary>Rows up to the last value are changed sideways; an arrow marks the others when selected.</summary>
-        private void ShowRows(string[] labels, int selected, int lastValue)
+        /// <summary>The rows that hold a value are changed sideways; an arrow marks the others when selected.</summary>
+        private void ShowRows(string[] labels, int selected, params int[] valueRows)
         {
-            for (int i = 0; i < labels.Length; i++)
+            for (int i = 0; i < _labels.Length; i++)
             {
-                _labels[i].text = i == selected && i > lastValue ? "> " + labels[i] : labels[i];
+                string label = i < labels.Length ? labels[i] : string.Empty;
+                bool holdsValue = System.Array.IndexOf(valueRows, i) >= 0;
+                _labels[i].text = i == selected && !holdsValue ? "> " + label : label;
                 _labels[i].color = i == selected ? SelectedColor : Color.white;
                 _values[i].color = _labels[i].color;
                 _values[i].text = string.Empty;

@@ -16,6 +16,7 @@ namespace Unbounded.App
             StillChoosing,
             StartRace,
             ChooseCar,
+            StepTrack,
             Adjust,
             ClearBestLap,
             Quit
@@ -25,9 +26,9 @@ namespace Unbounded.App
         [SerializeField] private CarPreviewCamera _preview;
 
         // The throttle key is Up too, so neither page wraps round to its last row.
-        private readonly MenuCursor _main = new MenuCursor(MainScreenPanel.Rows, _ => true, false);
+        private readonly MenuCursor _main = new MenuCursor(MainScreenPanel.Rows, row => row != MainScreenPanel.TrackRow, false);
         private readonly MenuCursor _settings =
-            new MenuCursor(MainScreenPanel.Rows, row => row > MainScreenPanel.SteeringRow, false);
+            new MenuCursor(MainScreenPanel.SettingsRows, row => row > MainScreenPanel.SteeringRow, false);
 
         public bool IsOpen { get; private set; }
 
@@ -37,7 +38,8 @@ namespace Unbounded.App
         /// <summary>The selected row of the page that is up.</summary>
         public int Row => ShowsSettings ? _settings.Row : _main.Row;
 
-        /// <summary>Which way the setting on the selected row goes, after <see cref="Outcome.Adjust"/>.</summary>
+        /// <summary>Which way the value on the selected row goes, after <see cref="Outcome.Adjust"/> or
+        /// <see cref="Outcome.StepTrack"/>.</summary>
         public int Direction { get; private set; }
 
         /// <summary>Wires the screen when the scene is built from the editor.</summary>
@@ -65,7 +67,7 @@ namespace Unbounded.App
         }
 
         /// <summary>Writes the page that is up.</summary>
-        public void Show(CarChoice car, GameSettings settings, bool hasBestLap, float bestLap)
+        public void Show(CarChoice car, TrackChoice track, GameSettings settings, bool hasBestLap, float bestLap)
         {
             if (ShowsSettings)
             {
@@ -73,11 +75,14 @@ namespace Unbounded.App
             }
             else
             {
-                _panel.ShowMain(car, _main.Row);
+                _panel.ShowMain(car, track, _main.Row);
             }
 
             _panel.ShowBestLap(hasBestLap, bestLap);
         }
+
+        /// <summary>Says that another Track is on its way. Its own main screen takes over from this one.</summary>
+        public void ShowLoading() => _panel.ShowLoading();
 
         /// <summary>Reads one frame of input and moves the camera on.</summary>
         public Outcome Step(PlayerInputReader input)
@@ -93,7 +98,8 @@ namespace Unbounded.App
                 return Outcome.Quit;
             }
 
-            bool sideways = _main.Step(input.MenuNavigate, Time.unscaledDeltaTime) != 0;
+            Direction = _main.Step(input.MenuNavigate, Time.unscaledDeltaTime);
+            bool sideways = Direction != 0;
 
             // Steering keys are sideways too, so only Confirm ends the game.
             if (!input.ConfirmPressed && (!sideways || _main.Row == MainScreenPanel.QuitRow))
@@ -107,6 +113,9 @@ namespace Unbounded.App
                     return Outcome.StartRace;
                 case MainScreenPanel.CarRow:
                     return Outcome.ChooseCar;
+                case MainScreenPanel.TrackRow:
+                    Direction = sideways ? Direction : 1;
+                    return Outcome.StepTrack;
                 case MainScreenPanel.SettingsRow:
                     TurnTo(true, input);
                     return Outcome.StillChoosing;

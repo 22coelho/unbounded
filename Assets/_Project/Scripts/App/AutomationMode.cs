@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using Unbounded.AI;
+using Unbounded.Core;
 using Unbounded.Race;
 using Unbounded.Track;
 using Unbounded.Vehicle;
@@ -20,6 +21,7 @@ namespace Unbounded.App
     ///
     /// -autopilot        drive the player's car with the AI racing line
     /// -fpsLog           log frame-time averages every ten seconds and at exit
+    /// -track N          run on Track N, numbered from 0 as in the main menu
     /// -sessionMinutes N quit after N minutes, so a soak run ends by itself
     ///
     /// Unattended runs are silenced: these play out on someone's desktop while
@@ -31,6 +33,7 @@ namespace Unbounded.App
         private const string AutopilotFlag = "-autopilot";
         private const string FrameLogFlag = "-fpsLog";
         private const string SessionMinutesFlag = "-sessionMinutes";
+        private const string TrackFlag = "-track";
         private const string CaptureFlag = "-captureClip";
         private const string CapturePathFlag = "-capturePath";
         private const string CaptureSecondsFlag = "-captureSeconds";
@@ -54,14 +57,21 @@ namespace Unbounded.App
         private int _racesStarted;
         private bool _finished;
 
-        /// <summary>
-        /// Installs the harness after the scene has wired itself, so every
-        /// component it needs already exists and the Track has built its path.
-        /// </summary>
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void Install() => Begin(Environment.GetCommandLineArgs());
+        /// <summary>The Track an automated run drives, or null when a player opened the game.</summary>
+        public static TrackChoice? TrackFor(string[] args) =>
+            IsAutomated(args) || ReadValue(args, TrackFlag) != null
+                ? new TrackChoice((int)ReadNumber(args, TrackFlag, 0f))
+                : (TrackChoice?)null;
 
-        /// <summary>Starts the run these flags ask for, or returns null when they ask for none.</summary>
+        private static bool IsAutomated(string[] args) =>
+            HasFlag(args, CaptureFlag) || HasFlag(args, AutopilotFlag) || HasFlag(args, FrameLogFlag) ||
+            ReadMinutes(args) > 0f;
+
+        /// <summary>
+        /// Starts the run these flags ask for, or returns null when they ask for
+        /// none. The scene has wired itself by then, so every component it needs
+        /// already exists and the Track has built its path.
+        /// </summary>
         public static AutomationMode Begin(string[] args)
         {
             bool capture = HasFlag(args, CaptureFlag);
@@ -69,7 +79,7 @@ namespace Unbounded.App
             bool logFrames = HasFlag(args, FrameLogFlag);
             float minutes = ReadMinutes(args);
 
-            if (!autopilot && !logFrames && minutes <= 0f)
+            if (!IsAutomated(args))
             {
                 return null;
             }

@@ -18,7 +18,7 @@ namespace Unbounded.App
 
         /// <summary>Runs once per session: what it builds outlives the scene.</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void Install()
+        internal static void Install()
         {
             DriftEffects player = FindAnyObjectByType<DriftEffects>();
             if (player != null)

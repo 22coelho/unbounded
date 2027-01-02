@@ -5,10 +5,10 @@ using UnityEngine;
 
 namespace Unbounded.Tests.PlayMode
 {
-    /// <summary>Every car's saved best Lap and its Checkpoint times, put back as they were after a test.</summary>
+    /// <summary>Every car's saved best Lap on every Track and its Checkpoint times, put back as they were after a test.</summary>
     internal sealed class BestLapBackup
     {
-        // The first car's; each of the others has its number behind them.
+        // The first car's on the first Track; the others have their numbers behind them.
         public const string TimeKey = "race.bestLapTime.v3";
         public const string SplitsKey = "race.bestLapSplits.v3";
 
@@ -42,6 +42,8 @@ namespace Unbounded.Tests.PlayMode
         }
 
         private static IEnumerable<string> Keys(string first) =>
-            Enumerable.Range(0, CarChoice.Bodies.Count).Select(body => body == 0 ? first : first + "." + body);
+            from track in TrackChoice.All
+            from body in Enumerable.Range(0, CarChoice.Bodies.Count)
+            select first + (body == 0 ? "" : "." + body) + (track.Index == 0 ? "" : ".track" + track.Index);
     }
 }
