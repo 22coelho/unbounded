@@ -2143,7 +2143,9 @@ namespace Unbounded.Editor
             for (int i = 0; i < labels.Length; i++)
             {
                 labels[i] = side.Line("Row " + i, 34, 32f, 138f + i * 66f, 210f);
-                values[i] = side.Line("Row " + i + " Value", 34, 252f, 138f + i * 66f, 290f);
+                // The names of the Tracks are long, and get arrows around them.
+                int size = i == MainScreenPanel.TrackRow ? 28 : 34;
+                values[i] = side.Line("Row " + i + " Value", size, 252f, 138f + i * 66f, 290f);
             }
 
             Image swatch = side.Swatch(500f, 214f);
