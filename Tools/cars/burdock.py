@@ -1,4 +1,6 @@
-"""BURDOCK: our take on the American desert truck, standing high on big tyres with its spare in the bed."""
+"""BURDOCK: our take on the American desert truck, standing high on big tyres with its spare on the tailgate."""
+import math
+
 from carkit import Shaped, main
 
 L = 4.60
@@ -50,23 +52,28 @@ def build(path=None):
     c.hull([(0, 1.86, 1.69), (.58, 1.90, 1.68), (.58, 1.98, 1.68), (0, 1.94, 1.69), (0, 1.86, 1.735), (.58, 1.90, 1.725), (.58, 1.98, 1.725), (0, 1.94, 1.735)], 'trim')
     for x in (-.44, -.15, .15, .44):
         c.keep(c.tube('spot', (x, c.y(1.89), 1.79), (0, 1, 0), [(-.06, .045), (0, .080), (.030, .080), (.034, .064), (.036, .001)], ['trim', 'lamp'], [0, 0, 0, 1], 18), 'lamp')
-    # Bed: a roll bar, and the spare leaning on it.
+    # Bed: a roll bar.
     for q in (-1, 1):
         rod(c, (q * .66, 3.06, .95), (q * .58, 3.06, 1.66), .034)
         rod(c, (q * .58, 3.06, 1.64), (q * .66, 4.20, 1.14), .030)
     rod(c, (-.60, 3.06, 1.64), (.60, 3.06, 1.64), .034)
-    d = (0, .62, .78)
-    c.keep(c.tube('spare', (0, c.y(3.66), 1.26), d, [(-.12, .24), (-.12, .395), (-.09, .42), (.09, .42), (.12, .395), (.12, .24)], ['tyre'], k=28, caps=False), 'tyre')
-    c.keep(c.tube('sparerim', (0, c.y(3.66), 1.26), d, [(-.10, .245), (.09, .245), (.05, .20), (.06, .06), (.07, .001)], ['rim'], k=24), 'rim')
     # Tail: standing lamps beside a plain gate.
     c.panel('rear', [(.735, .76), (.845, .76), (.845, 1.08), (.735, 1.08)], .006, n=(2, 4))
     c.panel('rear', [(.747, .90), (.833, .90), (.833, 1.068), (.747, 1.068)], .014, 'tail', (1, 2), .015)
     c.panel('rear', [(.747, .84), (.833, .84), (.833, .89), (.747, .89)], .014, 'amber', (1, 1), .015)
     c.panel('rear', [(.747, .772), (.833, .772), (.833, .83), (.747, .83)], .014, 'lamp', (1, 1), .015)
     c.gap('rear', [(.69, 1.12), (.69, .73), (0, .73)])
-    c.panel('rear', [(-.12, 1.00), (.12, 1.00), (.12, 1.05), (-.12, 1.05)], .006, n=(2, 1), both=False)
+    c.panel('rear', [(.49, .99), (.63, .99), (.63, 1.03), (.49, 1.03)], .006, n=(2, 1), both=False)
     c.hull([(0, L - .06, .56), (.86, L - .06, .56), (.86, L + .09, .56), (0, L + .12, .56), (0, L - .06, .68), (.86, L - .06, .68), (.86, L + .09, .68), (0, L + .12, .68)], 'trim')
-    c.emblem('rear', .85, HORNS, .06)
+    # The spare hangs on the gate, just clear of the bumper.
+    at, back = (0, c.y(L + .135), 1.115), (0, -1, 0)
+    c.hull([(0, L - .02, .90), (.16, L - .02, .90), (.16, L + .10, 1.00), (0, L + .10, 1.00), (0, L - .02, 1.12), (.16, L - .02, 1.12), (.16, L + .10, 1.20), (0, L + .10, 1.20)], 'trim')
+    c.keep(c.tube('spare', at, back, [(-.10, .24), (-.10, .385), (-.075, .41), (.075, .41), (.10, .385), (.10, .255), (.08, .245)], ['tyre'], k=32, caps=False), 'tyre')
+    c.keep(c.tube('sparerim', at, back, [(-.09, .245), (.088, .250), (.088, .225), (.045, .205), (.060, .09), (.085, .075), (.090, .001)], ['rim'], k=32), 'rim')
+    for i in range(8):
+        a = math.pi * i / 4
+        c.keep(c.tube('hole', (.150 * math.cos(a), at[1], at[2] + .150 * math.sin(a)), back, [(.02, .034), (.058, .034), (.060, .001)], ['trim'], k=12, caps=False), 'trim')
+    c.emblem('top', .22, HORNS, .05)
     c.pipes((.50,), .48, .045, .12)
     c.mirrors(.985, 1.78, 1.22, 1.25, 'trim')
     c.wheel(.250, 8, .24, .15, hub=.085, dish=.0, wide=.145)
