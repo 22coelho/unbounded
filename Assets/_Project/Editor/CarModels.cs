@@ -43,7 +43,7 @@ namespace Unbounded.Editor
             new CarBody("Neuner", 3.4f),
             new CarBody("Stallard", 3.55f),
             new CarBody("Picco", 2.95f),
-            new CarBody("Burdock", 3.25f),
+            new CarBody("Grindle", 3.3f),
             new CarBody("Orvanne", 3.5f),
             new CarBody("Ashcombe", 3.5f),
             new CarBody("Isvind", 3.5f)

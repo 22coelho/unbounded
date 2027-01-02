@@ -156,7 +156,7 @@ screen, leads back and gives up that race. The menu stops at its ends and only
 Enter, A, or the Quit button ends the game, so the driving keys never do.
 
 **Changing car.** YOUR CAR on the main screen opens the car screen: ten cars
-(Velarca, Kamuro, Kronwald, Neuner, Stallard, Picco, Burdock, Orvanne, Ashcombe,
+(Velarca, Kamuro, Kronwald, Neuner, Stallard, Picco, Grindle, Orvanne, Ashcombe,
 and Isvind) in eight colours, shown on the real car. DONE saves the choice, and
 going back leaves the car as it was.
 The car cannot be changed during a race, nor from the pause menu or the finish

@@ -266,8 +266,7 @@ class Shaped(Car):
     The shape holds: length, axles, radius, arches, curves `width`, `crease`, `shoulder`, `deck`
     and `floor` by distance from the nose, corner `radii`, the section's `tuck`, `rocker`, `edge`
     and `inner` as shares of the width, `nose` (sweep, chin, top) and `tail` (sweep, chin, from
-    which height), `flare` (width, lift, material) and `flare_from`, where round the arch it
-    starts in half turns, and the cabin's `front`, `back`, `w`, `z` and `bow`, each at belt and roof."""
+    which height), and the cabin's `front`, `back`, `w`, `z` and `bow`, each at belt and roof."""
 
     def __init__(self, name, **s):
         super().__init__(name, s['length'])
@@ -309,10 +308,10 @@ class Shaped(Car):
     def _flares(self):
         s = self.s
         wide, lift, material = s.get('flare', (.022, .012, 'paint'))
-        low, steps = s.get('flare_from', -.06), 14
+        steps = 14
         for u, r in zip(s['axles'], s['arches']):
             for i in range(steps):
-                a0, a1 = (math.pi * (low + (1 - 2 * low) * (i + k) / steps) for k in (0, 1))
+                a0, a1 = (math.pi * (-.06 + 1.12 * (i + k) / steps) for k in (0, 1))
                 q = [(u + math.cos(a) * d, s['radius'] + .005 + math.sin(a) * d)
                      for a, d in ((a0, r + .003), (a1, r + .003), (a1, r + wide), (a0, r + wide))]
                 q = [(a, min(z, self.f['shoulder'](a) - .012)) for a, z in q]

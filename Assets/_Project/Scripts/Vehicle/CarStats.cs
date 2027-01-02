@@ -43,7 +43,7 @@ namespace Unbounded.Vehicle
             // PICCO
             new CarStats(1.18f, 0.78f, 1.09f, 1.05f, 1.35f, 1.10f, engine: 11881f, drag: 2.875f,
                 steering: 0.94f, yawInertia: 1.02f, rearTyre: 1.15f),
-            // BURDOCK
+            // GRINDLE
             new CarStats(1.28f, 0.90f, 0.93f, 1.40f, 0.80f, 1.60f, engine: 11790f, drag: 1.430f),
             // ORVANNE
             new CarStats(0.85f, 1.20f, 1.08f, 0.80f, 0.90f, 0.80f, engine: 7147f, drag: 0.048f),
