@@ -1,10 +1,11 @@
 using System.Collections.Generic;
+using Unbounded.Core;
 using UnityEngine;
 
 namespace Unbounded.Track
 {
     /// <summary>
-    /// The authored Track, written as the corners between its straights. Each is
+    /// The authored Tracks, written as the corners between its straights. Each is
     /// the point where two straights would meet and the radius that rounds it
     /// off, so a corner's real radius is read here rather than guessed from a
     /// cloud of points.
@@ -31,7 +32,7 @@ namespace Unbounded.Track
 
         // In the direction of travel, from the start/finish seam at the origin.
         // No radius comes near the Barriers' offset, or the inner one would fold.
-        private static readonly Corner[] Corners =
+        private static readonly Corner[] GreenValley =
         {
             // The long start straight into two fast left sweepers and a right.
             new Corner(0f, 420f, 100f),
@@ -59,19 +60,143 @@ namespace Unbounded.Track
             new Corner(0f, -400f, 60f)
         };
 
+        // Square city corners, one long sweep along the quay, and the container yard.
+        private static readonly Corner[] NeonHarbour =
+        {
+            new Corner(0f, 420f, 45f),
+            new Corner(190f, 420f, 40f),
+            new Corner(190f, 570f, 40f),
+            new Corner(400f, 570f, 45f),
+            new Corner(400f, 700f, 40f),
+            new Corner(720f, 700f, 50f),
+            new Corner(720f, 540f, 42f),
+            new Corner(540f, 540f, 40f),
+            new Corner(540f, 390f, 40f),
+            new Corner(800f, 390f, 50f),
+            new Corner(800f, 210f, 42f),
+            new Corner(420f, 210f, 40f),
+            new Corner(420f, 60f, 40f),
+            new Corner(700f, 60f, 60f),
+            new Corner(860f, -130f, 150f),
+            new Corner(840f, -330f, 110f),
+            new Corner(700f, -400f, 60f),
+            new Corner(660f, -600f, 60f),
+            new Corner(460f, -600f, 42f),
+            new Corner(460f, -400f, 42f),
+            new Corner(300f, -400f, 42f),
+            new Corner(300f, -600f, 42f),
+            new Corner(150f, -600f, 42f),
+            new Corner(150f, -420f, 40f),
+            new Corner(0f, -420f, 42f)
+        };
+
+        // Fast bends through the gorge, with one slow double corner.
+        private static readonly Corner[] RedCanyon =
+        {
+            new Corner(0f, 560f, 130f),
+            new Corner(-220f, 760f, 100f),
+            new Corner(-430f, 640f, 90f),
+            new Corner(-640f, 800f, 100f),
+            new Corner(-900f, 690f, 110f),
+            new Corner(-820f, 440f, 90f),
+            new Corner(-1120f, 330f, 110f),
+            new Corner(-1230f, 20f, 120f),
+            new Corner(-1030f, -130f, 80f),
+            new Corner(-1240f, -370f, 110f),
+            new Corner(-1080f, -720f, 140f),
+            new Corner(-800f, -640f, 90f),
+            new Corner(-620f, -760f, 90f),
+            new Corner(-500f, -420f, 80f),
+            new Corner(-700f, -240f, 46f),
+            new Corner(-610f, -90f, 46f),
+            new Corner(-330f, -230f, 80f),
+            new Corner(-310f, -470f, 80f),
+            new Corner(-180f, -700f, 80f),
+            new Corner(0f, -600f, 80f)
+        };
+
+        // Five switchbacks up the mountain, then quick bends through the forest.
+        private static readonly Corner[] FrostPass =
+        {
+            new Corner(0f, 480f, 110f),
+            new Corner(-230f, 640f, 90f),
+            new Corner(-420f, 520f, 70f),
+            new Corner(-600f, 680f, 90f),
+            new Corner(-880f, 640f, 90f),
+            new Corner(-930f, 370f, 60f),
+            new Corner(-340f, 310f, 46f),
+            new Corner(-330f, 185f, 46f),
+            new Corner(-820f, 160f, 46f),
+            new Corner(-830f, 35f, 46f),
+            new Corner(-340f, 10f, 46f),
+            new Corner(-330f, -115f, 46f),
+            new Corner(-700f, -160f, 80f),
+            new Corner(-960f, -60f, 90f),
+            new Corner(-1080f, -330f, 110f),
+            new Corner(-880f, -470f, 70f),
+            new Corner(-900f, -700f, 80f),
+            new Corner(-600f, -760f, 90f),
+            new Corner(-480f, -560f, 70f),
+            new Corner(-260f, -620f, 70f),
+            new Corner(-170f, -440f, 70f),
+            new Corner(0f, -500f, 70f)
+        };
+
+        // Medium bends that flow into each other, past the old town and the beach.
+        private static readonly Corner[] PalmCoast =
+        {
+            new Corner(0f, 380f, 60f),
+            new Corner(180f, 520f, 80f),
+            new Corner(140f, 760f, 90f),
+            new Corner(380f, 900f, 100f),
+            new Corner(600f, 780f, 80f),
+            new Corner(820f, 860f, 90f),
+            new Corner(1000f, 680f, 90f),
+            new Corner(900f, 470f, 60f),
+            new Corner(640f, 520f, 60f),
+            new Corner(560f, 330f, 60f),
+            new Corner(760f, 210f, 70f),
+            new Corner(1010f, 260f, 80f),
+            new Corner(1130f, 20f, 120f),
+            new Corner(960f, -180f, 80f),
+            new Corner(1010f, -420f, 100f),
+            new Corner(780f, -560f, 90f),
+            new Corner(620f, -360f, 70f),
+            new Corner(430f, -400f, 60f),
+            new Corner(400f, -620f, 70f),
+            new Corner(180f, -700f, 80f),
+            new Corner(0f, -480f, 80f)
+        };
+
+        private static Corner[] CornersOf(TrackChoice track)
+        {
+            switch (track.Index)
+            {
+                case 1: return NeonHarbour;
+                case 2: return RedCanyon;
+                case 3: return FrostPass;
+                case 4: return PalmCoast;
+                default: return GreenValley;
+            }
+        }
+
+        /// <summary>The control points of the first Track.</summary>
+        public static Vector3[] Default() => For(default);
+
         /// <summary>
         /// Control points in metres, ordered along the direction of travel, with
         /// the start/finish seam at the origin on a northbound straight.
         /// </summary>
-        public static Vector3[] Default()
+        public static Vector3[] For(TrackChoice track)
         {
+            Corner[] corners = CornersOf(track);
             var points = new List<Vector3> { Vector3.zero };
 
-            for (int i = 0; i < Corners.Length; i++)
+            for (int i = 0; i < corners.Length; i++)
             {
-                Vector3 before = Corners[(i - 1 + Corners.Length) % Corners.Length].Point;
-                Vector3 after = Corners[(i + 1) % Corners.Length].Point;
-                AddCorner(points, before, Corners[i], after);
+                Vector3 before = corners[(i - 1 + corners.Length) % corners.Length].Point;
+                Vector3 after = corners[(i + 1) % corners.Length].Point;
+                AddCorner(points, before, corners[i], after);
             }
 
             AddStraight(points, Vector3.zero);
