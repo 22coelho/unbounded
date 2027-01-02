@@ -17,7 +17,7 @@ namespace Unbounded.Tests.EditMode
 
         [Test]
         public void TheEngineAndDragGiveTheAccelerationAndTopSpeedTheStatsSay(
-            [Range(0, 5)] int body)
+            [Range(0, 9)] int body)
         {
             CarStats car = CarStats.For(new CarChoice(body, 0));
             (float toHundred, float top) = Launch(car.ToHandling());
@@ -28,7 +28,7 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
-        public void TheNitroLastsPushesAndRefillsAsTheStatsSay([Range(0, 5)] int body)
+        public void TheNitroLastsPushesAndRefillsAsTheStatsSay([Range(0, 9)] int body)
         {
             CarStats car = CarStats.For(new CarChoice(body, 0));
             HandlingConfig usual = HandlingConfig.Default;
@@ -61,7 +61,7 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
-        public void EveryCarIsAheadOfMostInSomethingAndBehindMostInSomethingElse([Range(0, 5)] int body)
+        public void EveryCarIsAheadOfMostInSomethingAndBehindMostInSomethingElse([Range(0, 9)] int body)
         {
             CarStats car = CarStats.For(new CarChoice(body, 0));
             int[] better = Enumerable.Range(0, CarStats.Count)
@@ -69,8 +69,8 @@ namespace Unbounded.Tests.EditMode
                     .Count(other => CarStats.For(new CarChoice(other, 0)).Get(stat) > car.Get(stat)))
                 .ToArray();
 
-            Assert.That(better.Min(), Is.LessThan(2), "It needs something it is good at.");
-            Assert.That(better.Max(), Is.GreaterThan(2), "It needs something it is bad at.");
+            Assert.That(better.Min(), Is.LessThan(3), "It needs something it is good at.");
+            Assert.That(better.Max(), Is.GreaterThan(4), "It needs something it is bad at.");
         }
 
         [Test]
@@ -101,7 +101,7 @@ namespace Unbounded.Tests.EditMode
         public void EachOpponentDrivesAnotherCarAndKnowsWhatItCanDo()
         {
             CarChoice[] cars = Enumerable.Range(0, RaceGrid.OpponentCount).Select(RaceGrid.CarFor).ToArray();
-            Assert.That(cars.Select(car => car.Body), Is.EqualTo(Enumerable.Range(1, CarChoice.Bodies.Count - 1)));
+            Assert.That(cars.Select(car => car.Body), Is.EqualTo(Enumerable.Range(1, RaceGrid.OpponentCount)));
 
             for (int slot = 0; slot < cars.Length; slot++)
             {

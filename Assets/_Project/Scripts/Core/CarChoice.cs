@@ -13,7 +13,8 @@ namespace Unbounded.Core
     {
         private static readonly string[] BodyNames = 
         {
-            "VELARCA", "KAMURO", "KRONWALD", "NEUNER", "STALLARD", "PICCO"
+            "VELARCA", "KAMURO", "KRONWALD", "NEUNER", "STALLARD", "PICCO",
+            "BURDOCK", "ORVANNE", "ASHCOMBE", "ISVIND"
         };
 
         // Apart from each other and from the five opponents, as they are drawn

@@ -42,7 +42,15 @@ namespace Unbounded.Vehicle
                 steering: 0.92f, yawInertia: 0.78f, rearTyre: 1.14f),
             // PICCO
             new CarStats(1.18f, 0.78f, 1.09f, 1.05f, 1.35f, 1.10f, engine: 11881f, drag: 2.875f,
-                steering: 0.94f, yawInertia: 1.02f, rearTyre: 1.15f)
+                steering: 0.94f, yawInertia: 1.02f, rearTyre: 1.15f),
+            // BURDOCK
+            new CarStats(1.28f, 0.90f, 0.93f, 1.40f, 0.80f, 1.60f, engine: 11790f, drag: 1.430f),
+            // ORVANNE
+            new CarStats(0.85f, 1.20f, 1.08f, 0.80f, 0.90f, 0.80f, engine: 7147f, drag: 0.048f),
+            // ASHCOMBE
+            new CarStats(1.02f, 1.14f, 0.95f, 0.85f, 1.15f, 1.50f, engine: 8635f, drag: 0.202f),
+            // ISVIND
+            new CarStats(1.45f, 0.92f, 1.03f, 0.65f, 1.75f, 0.75f, engine: 13421f, drag: 1.940f)
         };
 
         /// <summary>What the stats are called, in the order <see cref="Get"/> numbers them.</summary>
@@ -106,7 +114,7 @@ namespace Unbounded.Vehicle
         }
 
         /// <summary>
-        /// How full to draw a stat's bar, from 0 to 1. The best of the six cars
+        /// How full to draw a stat's bar, from 0 to 1. The best of all the cars
         /// fills it and the worst still shows some, because a few per cent of
         /// grip or speed decides a Race but would not be seen on a bar from zero.
         /// </summary>

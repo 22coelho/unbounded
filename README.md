@@ -155,15 +155,15 @@ and clearing the best lap. MAIN MENU in the pause menu, or Escape on the finish
 screen, leads back and gives up that race. The menu stops at its ends and only
 Enter, A, or the Quit button ends the game, so the driving keys never do.
 
-**Changing car.** YOUR CAR on the main screen opens the car screen: six cars
-(Velarca, Kamuro, Kronwald, Neuner, Stallard, and Picco) in eight colours, shown
-on the real car. DONE saves the choice, and going back leaves the car as it was.
+**Changing car.** YOUR CAR on the main screen opens the car screen: ten cars
+(Velarca, Kamuro, Kronwald, Neuner, Stallard, Picco, Burdock, Orvanne, Ashcombe,
+and Isvind) in eight colours, shown on the real car. DONE saves the choice, and going back leaves the car as it was.
 The car cannot be changed during a race, nor from the pause menu or the finish
-screen: go back to the main screen first. The opponents drive the last five. Each
+screen: go back to the main screen first. The opponents drive the second to the sixth. Each
 car drives in its own way, so each keeps its own best lap. The colour changes
 nothing but the look.
 
-**The six cars.** The car screen shows a bar for each stat. The numbers are
+**The ten cars.** The car screen shows a bar for each stat. The numbers are
 multiples of the reference car, `HandlingConfig.Default`:
 
 | Car | Acceleration | Top speed | Handling | Nitro power | Nitro refill | Nitro tank | Without nitro |
@@ -176,7 +176,7 @@ multiples of the reference car, `HandlingConfig.Default`:
 | Picco | 1.18 | 0.78 | 1.09 | 1.05 | 1.35 | 1.10 | 129 km/h |
 
 They live in `Vehicle/CarStats`, which turns them into a `HandlingConfig`. Each
-bar runs from the worst of the six to the best. Nitro power is the push at
+bar runs from the worst of the ten to the best. Nitro power is the push at
 108 km/h, and the speed nitro can reach follows the top speed. Handling has the
 smallest gaps, because a few per cent of grip already decides a race. The
 opponents drive with their cars' stats too, and `App/RaceGrid` adjusts each
@@ -398,7 +398,7 @@ second after the release, so an opponent feathering the brake does not flicker.
 
 ## The cars
 
-The six bodies are our own, each modelled by a script in `Tools/cars`. To change
+The ten bodies are our own, each modelled by a script in `Tools/cars`. To change
 one, edit its script, install Blender's Python module with `pip install bpy`, and
 write the model again, then rebuild the scene with `./verify.sh scene`:
 

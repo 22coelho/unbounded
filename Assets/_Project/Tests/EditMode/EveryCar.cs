@@ -6,7 +6,7 @@ using Unbounded.Vehicle;
 namespace Unbounded.Tests.EditMode
 {
     /// <summary>
-    /// The names of the six cars, for a fixture that must hold in each of them,
+    /// The names of all the cars, for a fixture that must hold in each of them,
     /// and of the car their stats are measured against.
     /// </summary>
     public sealed class EveryCar : IEnumerable
