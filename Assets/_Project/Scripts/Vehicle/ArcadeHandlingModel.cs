@@ -280,7 +280,7 @@ namespace Unbounded.Vehicle
 
             if (MathF.Abs(forwardSpeed) > 0.05f)
             {
-                driveForce -= MathF.Sign(forwardSpeed) * Resistance(forwardSpeed, surface);
+                driveForce -= MathF.Sign(forwardSpeed) * Resistance(forwardSpeed, _config.DragCoefficient, surface);
             }
 
             return new HandlingForces
@@ -313,8 +313,9 @@ namespace Unbounded.Vehicle
 
             float along = slowing
                 ? 0f
-                : WheelForce(speed, throttle, 0f, surface) * _config.DriftEngineShare;
-            along -= _drift.Drag(speed, brake, input.Handbrake) + Resistance(speed, surface);
+                : WheelForce(speed, throttle, 0f, surface) * _config.DriftEngineForce / _config.EngineForce;
+            along -= _drift.Drag(speed, brake, input.Handbrake) +
+                     Resistance(speed, _config.DriftDragCoefficient, surface);
             if (IsNitroActive)
             {
                 along += ComputeNitroForce(speed);
@@ -350,9 +351,9 @@ namespace Unbounded.Vehicle
         }
 
         /// <summary>Rolling resistance and the air, in newtons against the motion.</summary>
-        private float Resistance(float speed, HandlingSurface surface) =>
+        private float Resistance(float speed, float drag, HandlingSurface surface) =>
             _config.RollingResistance * surface.RollingResistanceMultiplier +
-            _config.DragCoefficient * speed * speed;
+            drag * speed * speed;
 
         /// <summary>
         /// The force the wheels are asked to make, before resistance. Positive

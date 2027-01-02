@@ -22,6 +22,13 @@ namespace Unbounded.Vehicle
         // Nitro is compared at this speed, where its push still counts in every car.
         private const float NitroSpeed = 30f;
 
+        // The speed at which a drift's push is made the same in every car.
+        private const float DriftSpeed = 30f;
+
+        // How steeply a drift's loss of speed falls with Handling. A few per cent of
+        // grip cannot be felt at the wheel, but what a drift costs can be read off the HUD.
+        private const float DriftScrubPower = 5f;
+
         // In the order of CarChoice.Bodies. The engine and drag follow from the
         // first two stats: change those, and CarStatsTests says what is off. The
         // strongest and the fastest cars also need their own balance, or the
@@ -29,19 +36,19 @@ namespace Unbounded.Vehicle
         private static readonly CarStats[] Cars =
         {
             // VELARCA
-            new CarStats(0.95f, 1.28f, 0.98f, 1.20f, 0.70f, 0.95f, engine: 7750f, drag: 0.0572f,
+            new CarStats(0.95f, 1.28f, 0.96f, 1.20f, 0.70f, 0.95f, engine: 7750f, drag: 0.0572f,
                 steering: 0.97f, yawInertia: 0.97f, rearTyre: 1.03f),
             // KAMURO
-            new CarStats(0.92f, 0.84f, 0.97f, 1.45f, 1.70f, 1.10f, engine: 8931f, drag: 1.372f),
+            new CarStats(0.92f, 0.88f, 0.99f, 1.45f, 1.70f, 1.10f, engine: 8721f, drag: 1.015f),
             // KRONWALD
-            new CarStats(0.90f, 1.00f, 1.01f, 0.95f, 0.95f, 1.75f, engine: 8157f, drag: 0.284f),
+            new CarStats(0.90f, 1.00f, 1.03f, 0.95f, 0.95f, 1.75f, engine: 8157f, drag: 0.284f),
             // NEUNER
-            new CarStats(1.15f, 0.95f, 1.06f, 0.70f, 0.85f, 0.90f, engine: 10430f, drag: 0.827f),
+            new CarStats(1.15f, 0.95f, 1.10f, 0.70f, 0.85f, 0.90f, engine: 10430f, drag: 0.827f),
             // STALLARD
-            new CarStats(1.35f, 1.00f, 0.94f, 1.20f, 0.65f, 0.55f, engine: 11951f, drag: 0.697f,
+            new CarStats(1.35f, 1.12f, 0.92f, 1.20f, 0.75f, 0.70f, engine: 11328f, drag: 0.452f,
                 steering: 0.92f, yawInertia: 0.78f, rearTyre: 1.14f),
             // PICCO
-            new CarStats(1.18f, 0.78f, 1.09f, 1.05f, 1.35f, 1.10f, engine: 11881f, drag: 2.875f,
+            new CarStats(1.18f, 0.82f, 1.16f, 1.30f, 1.35f, 1.10f, engine: 11464f, drag: 2.207f,
                 steering: 0.94f, yawInertia: 1.02f, rearTyre: 1.15f)
         };
 
@@ -138,6 +145,12 @@ namespace Unbounded.Vehicle
             config.FrontLateralGrip *= Handling;
             config.RearLateralGrip *= Handling;
             config.DriftTurnForce *= Handling;
+
+            // In a drift Handling alone decides how much speed is lost, or a strong
+            // engine would hide it. The same push and air for every car, then, and
+            // tyres that scrub off far more the worse the car handles.
+            config.DriftEngineForce *= Authority(HandlingConfig.Default) / Authority(config);
+            config.DriftScrub *= MathF.Pow(Handling, -DriftScrubPower);
             config.MaxSteeringAngle *= _steering;
             config.SteeringRate *= _steering;
             config.YawInertia *= _yawInertia;
@@ -154,5 +167,8 @@ namespace Unbounded.Vehicle
             config.NitroDuration *= NitroTank;
             return config;
         }
+
+        /// <summary>The share of its engine a car still has at a usual drifting speed.</summary>
+        private static float Authority(HandlingConfig config) => 1f - DriftSpeed / config.MaxSpeed;
     }
 }
