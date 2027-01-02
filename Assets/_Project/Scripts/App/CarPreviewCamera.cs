@@ -33,7 +33,7 @@ namespace Unbounded.App
         // The car is smaller, but its near end looks larger, and it has to fit in
         // what the menu leaves free. Seen from above, its length takes height too.
         private const float VisibleWidth = 6.6f;
-        private const float VisibleHeight = 1.7f;
+        private const float VisibleHeight = 2.1f;
         private const float VisibleLength = 4.6f;
         private const float NarrowestLens = 40f;
         private const float WidestLens = 90f;

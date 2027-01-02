@@ -34,6 +34,8 @@ namespace Unbounded.Editor
         [MenuItem("Unbounded/Take Track Pictures")]
         public static void Take()
         {
+            // Otherwise what is drawn for the first time may still be a stand-in.
+            ShaderUtil.allowAsyncCompilation = false;
             foreach (TrackChoice choice in TrackChoice.All)
             {
                 EditorSceneManager.OpenScene("Assets/_Project/Scenes/" + choice.Scene + ".unity", OpenSceneMode.Single);
@@ -57,6 +59,12 @@ namespace Unbounded.Editor
                     road.position + Vector3.up * (cars[i].transform.position.y - road.position.y), road.rotation);
             }
 
+            // Moving the cars would draw a skid mark all the way from the Grid.
+            foreach (TrailRenderer mark in Object.FindObjectsByType<TrailRenderer>())
+            {
+                mark.enabled = false;
+            }
+
             Camera camera = Camera.main;
             Pose stand = track.SamplePose(distance, side);
             Pose target = track.SamplePose(distance + ahead, 0f);
@@ -69,6 +77,8 @@ namespace Unbounded.Editor
                 antiAliasing = 4
             };
             camera.targetTexture = screen;
+            // The first time loads the textures, and the second is the picture.
+            camera.Render();
             camera.Render();
             RenderTexture.active = screen;
             var picture = new Texture2D(Width, Height, TextureFormat.RGB24, false);
