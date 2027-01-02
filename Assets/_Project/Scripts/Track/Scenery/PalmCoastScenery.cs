@@ -8,7 +8,7 @@ namespace Unbounded.Track
     {
         private const float BeachFrom = 2890f;
         private const float BeachTo = 3370f;
-        private const float WaterLine = 48f;
+        private const float WaterLine = 36f;
 
         private static readonly SceneryColor[] Walls =
         {
@@ -55,10 +55,10 @@ namespace Unbounded.Track
             site.AddStrip(SceneryPart.Water, BeachFrom, BeachTo, -300f, 0.15f, -3200f, 0.15f, SceneryColor.White, 24f);
 
             SceneryMesh mesh = site.Mesh;
-            for (int i = 0; i < 40; i++)
+            for (int i = 0; i < 18; i++)
             {
                 float distance = site.Range(BeachFrom + 25f, BeachTo - 25f);
-                Vector3 at = site.Point(distance, -site.Range(27f, 43f));
+                Vector3 at = site.Point(distance, -site.Range(26f, 33f));
                 if (!site.IsFree(at, 2.5f))
                 {
                     continue;
