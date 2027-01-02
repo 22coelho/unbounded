@@ -37,8 +37,8 @@ flag once with `xattr -dr com.apple.quarantine Unbounded.app`.
 - Unity **6000.6.9f1** (the only version this project targets)
 - URP 17.6, Input System 1.20, Cinemachine 6.6, Test Framework 1.8
 
-Open the repo root in Unity Hub. `Assets/_Project/Scenes/Main.unity` is the
-entry scene and the only one in build settings. Press Play.
+Open the repo root in Unity Hub. Each track has a scene of
+its own in `Assets/_Project/Scenes`; `Main.unity` is the entry scene. Press Play.
 
 ### Building the players
 
@@ -64,14 +64,14 @@ new icon only needs to replace that file.
 ## Verification
 
 `./verify.sh` is the definition of done in one command: it rebuilds
-`Assets/_Project/Scenes/Main.unity` from `MainSceneBuilder`, then runs the
+every scene in `Assets/_Project/Scenes` from `MainSceneBuilder`, then runs the
 EditMode and PlayMode suites, shows the status, and exits 0 only if that status
 is valid. Results and logs land in `Logs/verify/`, which is ignored by git.
 These runs are silent: `Editor/SilentBatchRuns` mutes every batch-mode editor.
 
 ```sh
 ./verify.sh            # scene build + both suites + status
-./verify.sh scene      # rebuild the generated scene only
+./verify.sh scene      # rebuild the generated scenes only
 ./verify.sh tests      # both suites only
 ./verify.sh editmode   # fast suite; the pre-push hook runs this
 ./verify.sh playmode   # the suite that drives the circuit
@@ -91,10 +91,10 @@ suite commands also refuse to start while the Unity editor has the project open:
 close the editor, or use `status` to inspect the last run.
 
 The pre-push hook runs the EditMode suite. The scene build and PlayMode suite
-stay manual: the builder rewrites the generated scene, and PlayMode takes
-minutes. A scene build gives `Main.unity` thousands of renumbered lines. A full
-`./verify.sh` puts the committed scene back when nothing else changed, and never
-when the file had uncommitted edits. `./verify.sh scene` leaves the rebuilt scene
+stay manual: the builder rewrites the generated scenes, and PlayMode takes
+minutes. A scene build gives each scene thousands of renumbered lines. A full
+`./verify.sh` puts a committed scene back when nothing else changed, and never
+when the file had uncommitted edits. `./verify.sh scene` leaves the rebuilt scenes
 in place; this shows only the real changes, and `git checkout --` discards them:
 
 ```sh
@@ -150,10 +150,15 @@ Race. Q and Select do nothing while racing.
 
 **The main screen.** The game opens here, with your car circling beside the menu
 and the whole field waiting on the Grid. START RACE runs the Countdown, YOUR CAR
-opens the car screen and comes back, and SETTINGS holds the volume, the steering,
+opens the car screen and comes back, TRACK steps through the five tracks with left
+and right, and SETTINGS holds the volume, the steering,
 and clearing the best lap. MAIN MENU in the pause menu, or Escape on the finish
 screen, leads back and gives up that race. The menu stops at its ends and only
 Enter, A, or the Quit button ends the game, so the driving keys never do.
+
+**Changing track.** The track named in the menu opens a moment after you stop on it,
+or at once when you move to another row. The choice is saved, and the game opens
+there next time. Every car has its own best lap on every track.
 
 **Changing car.** YOUR CAR on the main screen opens the car screen: ten cars
 (Velarca, Kamuro, Kronwald, Neuner, Stallard, Picco, Grindle, Orvanne, Ashcombe,
@@ -286,14 +291,33 @@ derives everything else at load:
   least, in wide, past the inside, and out wide again. The AI follows it and leaves it to go round slower cars, and the same projection is used for
   grid placement, standings, wrong-way detection, and reset points.
 
-The generated circuit is about 3.7 km per lap, so a race of three laps takes about
-five minutes. `TrackLayout` lists its fifteen corners, each a point and a radius:
+There are five tracks, each raced over three laps:
+
+| Track | Lap | Corners | Where |
+| --- | --- | --- | --- |
+| Green Valley | 3.7 km | 15 | a green valley in the evening |
+| Neon Harbour | 5.2 km | 25 | a port city at night, past the quay and a container yard |
+| Red Canyon | 6.0 km | 20 | a desert, through two gorges and under a stone arch |
+| Frost Pass | 6.4 km | 22 | snowy mountains, two villages, and a cable car |
+| Palm Coast | 5.5 km | 21 | a beach, a white town, and palm groves |
+
+`Core/TrackChoice` names them and their scenes, and `TrackLayout` lists the corners
+of each, a point and a radius. Green Valley takes about five minutes:
 three fast sweepers, two tight lefts, the infield hairpin, a quick run down the far
 side, and four tight corners back to the start straight. The scene builder saves the
-result into `Main.unity`; nothing about the road, kerbs, barriers, or checkpoints
+result into the scene; nothing about the road, kerbs, barriers, or checkpoints
 is hand-placed.
 
-The circuit sits in a raised venue rather than on a flat billiard table. The
+The four newer tracks get their scenery when their scene opens.
+`Track/Scenery/TrackScenery` runs one plan per track (`NeonHarbourScenery` and so
+on), which places buildings, rock, trees, and lamps with a seeded generator and
+merges them into a few dozen meshes. `ScenerySite` keeps everything clear of the
+Barriers, the paddock, and the billboards, and `TrackSceneryTests` measures it. The
+scenery has no colliders. Light, sky, fog, and colours are in `Editor/TrackTheme`,
+and `Tools/sky/paint_skies.py` paints the four skies. To change any of it, edit the
+code and run `./verify.sh scene`.
+
+Green Valley sits in a raised venue rather than on a flat billiard table. The
 ground inside a 55 m corridor and the paddock beside the opening straight stay
 flat, so every prop and the Road keep their authored heights; beyond that the
 ground rolls with deterministic waves and the treeline follows the terrain. The
@@ -426,11 +450,11 @@ Assets/_Project/
 ├── Audio/        reserved for imported clips; current sounds are synthesised
 ├── Editor/       project tooling and the build script (not shipped)
 ├── Prefabs/
-├── Scenes/       Main.unity
+├── Scenes/       one per track, all generated
 ├── Scripts/
 │   ├── Core/     shared contracts and pure data types
 │   ├── Vehicle/  arcade handling model and its Rigidbody adapter
-│   ├── Track/    centreline spline, generated road, checkpoints
+│   ├── Track/    centreline spline, generated road and scenery, checkpoints
 │   ├── AI/       racing-line follower
 │   ├── Race/     countdown, laps, standings, restart
 │   ├── UI/       HUD, menus, and finish screen
