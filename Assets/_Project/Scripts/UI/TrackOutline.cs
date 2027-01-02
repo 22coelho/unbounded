@@ -21,10 +21,14 @@ namespace Unbounded.UI
 
         private static readonly Color BackingColor = new Color(0.02f, 0.03f, 0.05f, 0.75f);
 
+        [SerializeField] private Color _startColor = Color.white;
+
         private Vector2[] _points = new Vector2[0];
 
         /// <summary>The points of the outline in order, from the start line, for tests.</summary>
         public Vector2[] Points => _points;
+
+        public void SetStartColor(Color color) => _startColor = color;
 
         /// <summary>Draws a closed outline that begins at the start line.</summary>
         public void Show(Vector2[] points)
@@ -46,7 +50,7 @@ namespace Unbounded.UI
 
             Vector2 along = (_points[1] - _points[_points.Length - 1]).normalized;
             AddBar(mesh, along, HalfStartLine + 2.5f, HalfStartThickness + 2.5f, BackingColor);
-            AddBar(mesh, along, HalfStartLine, HalfStartThickness, Color.white);
+            AddBar(mesh, along, HalfStartLine, HalfStartThickness, _startColor);
         }
 
         private void AddLoop(VertexHelper mesh, float half, Color line)

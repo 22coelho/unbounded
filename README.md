@@ -134,38 +134,44 @@ frames.
 | Reset to track | Y / Triangle | R |
 | Pause / resume | Start | Escape |
 | Quit from the main screen, the pause menu, or the finish screen | Select | Q |
-| Menu select | D-pad or left stick up/down | Up / Down or W / S |
-| Menu adjust | D-pad or left stick left/right | Left / Right or A / D |
-| Confirm a menu row | A / Cross | Enter |
-| Leave the car screen without changing, or the settings page | B / Circle or Start | Escape |
+| Menu select | D-pad or left stick left/right | Left / Right or A / D |
+| Menu change a value | D-pad or left stick up/down | Up / Down or W / S |
+| Confirm a menu tile | A / Cross | Enter |
+| Leave the car or track screen without changing, or the settings page | B / Circle or Start | Escape |
 | Main menu from the finish screen | Start | Escape |
 | Clear best lap and its splits in the pause menu | X / Square | Backspace |
 | Restart after the finish | Y / Triangle | R |
-| Restart from the pause menu, on any row | Y / Triangle | R |
+| Restart from the pause menu, on any tile | Y / Triangle | R |
 
 A key or stick still held from driving does nothing in the pause menu until it
-is released, even when two opposite keys are held. A push that selects a row does
-nothing else until it returns to centre, so a diagonal push never restarts the
-Race. Q and Select do nothing while racing.
+is released, even when two opposite keys are held. A push that selects a tile does
+nothing else until it returns to centre, so a diagonal push never changes a value.
+Q and Select do nothing while racing. The tiles of the finish screen listen after a
+second and a half, because A is also Nitro.
 
-**The main screen.** The game opens here, with your car circling beside the menu
-and the whole field waiting on the Grid. START RACE runs the Countdown, YOUR CAR
-opens the car screen and comes back, TRACK steps through the five tracks with left
-and right, and SETTINGS holds the volume, the steering,
-and clearing the best lap. MAIN MENU in the pause menu, or Escape on the finish
-screen, leads back and gives up that race. The menu stops at its ends and only
-Enter, A, or the Quit button ends the game, so the driving keys never do.
+**The menus.** All of them look like the graphics of a race on television, in the
+red and black of the icon: a strip at the top left, a row of tiles, and the keys
+along the bottom. The game opens on the main screen, with the camera circling your
+car and the whole field waiting on the Grid. START RACE runs the Countdown, the next
+two tiles choose the car and the track, and SETTINGS holds the volume, the steering,
+and clearing the best lap. MAIN MENU in the pause menu or on the finish screen leads
+back and gives up that race. The row stops at its ends and only Enter, A, or the Quit
+button ends the game, so the driving keys never do. `Editor/MenuBuilder` lays the
+menus out. `Editor/TrackPictures` takes the pictures of the tracks: run it from the
+Unbounded menu after changing one. The letters are Saira Condensed, under the SIL Open
+Font License in `Art/Menus/Fonts`.
 
-**Changing track.** The track named in the menu opens a moment after you stop on it,
-or at once when you move to another row. The choice is saved, and the game opens
-there next time. Every car has its own best lap on every track.
+**Changing track.** TRACK opens the track screen, with a picture, the map, and the
+facts of each. Left and right look at them, and nothing loads until DONE. The choice
+is saved, and the game opens there next time. Every car has its own best lap on every
+track.
 
-**Changing car.** YOUR CAR on the main screen opens the car screen: ten cars
-(Velarca, Kamuro, Kronwald, Neuner, Stallard, Picco, Grindle, Orvanne, Ashcombe,
-and Isvind) in eight colours, shown on the real car. DONE saves the choice, and
-going back leaves the car as it was. The car cannot be changed during a race, nor
-from the pause menu or the finish screen: go back to the main screen first. The
-opponents drive the Kamuro to the Picco. Each car drives in its own way, so each
+**Changing car.** The second tile opens the car screen: ten cars (Velarca, Kamuro,
+Kronwald, Neuner, Stallard, Picco, Grindle, Orvanne, Ashcombe, and Isvind) with left
+and right, in eight colours with up and down, shown on the real car. DONE saves the
+choice, and going back leaves the car as it was. The car cannot be changed during a
+race, nor from the pause menu or the finish screen: go back to the main screen first.
+The opponents drive the Kamuro to the Picco. Each car drives in its own way, so each
 keeps its own best lap. The colour changes nothing but the look.
 
 **The ten cars.** The car screen shows a bar for each stat. The numbers are

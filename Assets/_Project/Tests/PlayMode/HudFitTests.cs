@@ -69,13 +69,14 @@ namespace Unbounded.Tests.PlayMode
                 results.Add(new RaceResult(longest, false, i == RaceGrid.OpponentCount ? 0f : 4400f + i, 1200f));
             }
 
-            hud.ShowFinish(3599.99f, 1199.99f, true, new[] { 1200f, 1200f, 1199.99f }, true, results);
+            hud.ShowFinish("NEON HARBOUR", 3599.99f, 1199.99f, new[] { 1200f, 1200f, 1199.99f }, true, results, 1);
             yield return AssertAllTextFits(hud, "finish screen at " + size);
             AssertTheFinishScreenIsTidy(hud, size);
             hud.HideFinish();
 
-            hud.ShowPauseMenu(GameSettings.Default, 2, true, 1199.99f);
+            hud.ShowPauseMenu("NEON HARBOUR", new GameSettings(1f, 2f), 2, true, 1199.99f);
             yield return AssertAllTextFits(hud, "pause screen at " + size);
+            AssertTextStaysInItsBox(hud, hud.transform.Find("Pause Screen"), "pause screen at " + size);
         }
 
         /// <summary>Every line stays in the panel, the panel on the screen, and the car beside it in full view.</summary>
@@ -107,17 +108,17 @@ namespace Unbounded.Tests.PlayMode
                 for (int view = 0; view < 12; view++)
                 {
                     // Once round the car, whatever the frame rate.
-                    menu.Show(look.Choice, view % CarScreenPanel.Rows);
-                    preview.Step(30f / CarPreviewCamera.DegreesPerSecond, menu.Share);
+                    menu.Show(look.Choice);
+                    preview.Step(30f / CarPreviewCamera.DegreesPerSecond, menu.Free);
                     for (int i = 0; i < 2; i++)
                     {
                         yield return null;
                     }
 
                     AssertTheMenuAndTheCarFit(menu, look.Choice.BodyName + " in view " + view + " at " + size);
-                    if (view < CarScreenPanel.Rows)
+                    if (view == 0)
                     {
-                        AssertNoLineCoversAnother(menu, look.Choice.BodyName + " on row " + view + " at " + size);
+                        AssertNoLineCoversAnother(menu, look.Choice.BodyName + " at " + size);
                         AssertTheBarsShow(menu, look.Choice);
                     }
                 }
@@ -145,7 +146,7 @@ namespace Unbounded.Tests.PlayMode
             canvas.worldCamera = Camera.main;
             canvas.planeDistance = 0.5f;
             screen.Open(look);
-            menu.ShowBestLap(true, 1199.99f);
+            menu.ShowBestLap(new CarChoice(2, 0), TrackChoice.NeonHarbour, true, 1199.99f);
 
             var preview = Object.FindAnyObjectByType<CarPreviewCamera>();
             for (int body = 0; body < CarChoice.Bodies.Count; body++)
@@ -162,7 +163,7 @@ namespace Unbounded.Tests.PlayMode
                         menu.ShowSettings(new GameSettings(1f, 2f), view - MainScreenPanel.Rows);
                     }
 
-                    preview.Step(45f / CarPreviewCamera.DegreesPerSecond, menu.Share);
+                    preview.Step(45f / CarPreviewCamera.DegreesPerSecond, menu.Free);
                     for (int i = 0; i < 2; i++)
                     {
                         yield return null;
@@ -174,26 +175,61 @@ namespace Unbounded.Tests.PlayMode
             }
         }
 
-        private static void AssertTheMenuAndTheCarFit(SideMenuPanel menu, string where)
+        /// <summary>Every Track's picture fills the screen, and its facts and map stay in the panel.</summary>
+        [UnityTest]
+        public IEnumerator TheTrackScreenShowsItsTextAndItsMap(
+            [Values("1024x768", "1280x1024", "1280x720", "3840x1080")] string size)
         {
-            Rect screenBox = ((RectTransform)menu.transform).rect;
-            Rect panel = BoxOf(menu.transform, (RectTransform)menu.transform.Find("Panel"));
-            AssertInside(panel, screenBox, "The panel, " + where);
-            foreach (Text text in menu.GetComponentsInChildren<Text>())
-            {
-                if (text.text.Length > 0)
-                {
-                    AssertInside(DrawnBox(menu.transform, text), panel, text.name + ", " + where);
-                }
-            }
+            string[] sides = size.Split('x');
+            yield return MainScene.LoadRace();
 
+            RaceHud hud = Object.FindAnyObjectByType<RaceHud>();
+            Object.FindAnyObjectByType<RaceController>().enabled = false;
+            ShowOnAScreenOf(hud, int.Parse(sides[0]), int.Parse(sides[1]));
+            TrackScreen screen = Object.FindAnyObjectByType<TrackScreen>();
+            TrackScreenPanel menu = screen.GetComponentInChildren<TrackScreenPanel>(true);
+            Canvas canvas = menu.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = Camera.main;
+            canvas.planeDistance = 0.5f;
+
+            foreach (TrackChoice track in TrackChoice.All)
+            {
+                screen.Open(track, _ => 1199.99f);
+                for (int i = 0; i < 3; i++)
+                {
+                    yield return null;
+                }
+
+                string where = track.Name + " at " + size;
+                AssertTextStaysInItsBox(menu, menu.transform, where);
+                AssertNoLineCoversAnother(menu, where);
+                RawImage picture = menu.transform.Find("Picture Frame/Picture").GetComponent<RawImage>();
+                Assert.That(picture.texture.width, Is.GreaterThan(1000), where + " has no picture.");
+                AssertInside(BoxOf(menu, (RectTransform)picture.transform.parent),
+                    Grown(BoxOf(menu, picture.rectTransform)), where);
+
+                var map = menu.GetComponentInChildren<TrackOutline>();
+                Rect room = map.rectTransform.rect;
+                Assert.That(map.Points.Length, Is.GreaterThan(100));
+                Assert.That(map.Points.All(room.Contains), Is.True, where + ": the map leaves its place.");
+            }
+        }
+
+        private static void AssertTheMenuAndTheCarFit(MenuPanel menu, string where)
+        {
+            AssertTextStaysInItsBox(menu, menu.transform, where);
             Rect car = CarBox(menu.transform);
-            AssertInside(car, screenBox, where);
-            Assert.That(car.Overlaps(panel), Is.False, where + ": " + car + " is behind the panel " + panel);
+            AssertInside(car, ((RectTransform)menu.transform).rect, where);
+            foreach (Image box in menu.GetComponentsInChildren<Image>())
+            {
+                Rect taken = BoxOf(menu.transform, box.rectTransform);
+                Assert.That(car.Overlaps(taken), Is.False, where + ": " + car + " is behind " + box.name + " " + taken);
+            }
         }
 
         /// <summary>Each bar stands beside its name, inside the panel, and as long as the car is good at it.</summary>
-        private static void AssertTheBarsShow(SideMenuPanel menu, CarChoice car)
+        private static void AssertTheBarsShow(MenuPanel menu, CarChoice car)
         {
             Rect panel = BoxOf(menu.transform, (RectTransform)menu.transform.Find("Panel"));
             for (int i = 0; i < CarStats.Count; i++)
@@ -211,7 +247,7 @@ namespace Unbounded.Tests.PlayMode
             }
         }
 
-        private static void AssertNoLineCoversAnother(SideMenuPanel menu, string where)
+        private static void AssertNoLineCoversAnother(MenuPanel menu, string where)
         {
             var boxes = new List<(string Name, Rect Box)>();
             foreach (Text text in menu.GetComponentsInChildren<Text>())
@@ -222,10 +258,12 @@ namespace Unbounded.Tests.PlayMode
                 }
             }
 
-            Image swatch = menu.transform.Find("Panel/Swatch").GetComponent<Image>();
-            if (swatch.enabled)
+            foreach (Image beside in menu.GetComponentsInChildren<Image>())
             {
-                boxes.Add((swatch.name, BoxOf(menu.transform, swatch.rectTransform)));
+                if (beside.name == "Swatch" || beside.name == "Bar 0")
+                {
+                    boxes.Add((beside.name, BoxOf(menu.transform, beside.rectTransform)));
+                }
             }
 
             for (int a = 0; a < boxes.Count; a++)
@@ -237,6 +275,27 @@ namespace Unbounded.Tests.PlayMode
                 }
             }
         }
+
+        /// <summary>Every line stays in the box it is written on, and every box on the screen.</summary>
+        private static void AssertTextStaysInItsBox(Component canvas, Transform part, string where)
+        {
+            foreach (Text text in part.GetComponentsInChildren<Text>())
+            {
+                if (text.text.Length == 0)
+                {
+                    continue;
+                }
+
+                Image box = text.transform.parent.GetComponentInParent<Image>();
+                Rect around = BoxOf(canvas, box.rectTransform);
+                string what = box.name + "/" + text.name + ", " + where;
+                AssertInside(DrawnBox(canvas, text), around, what);
+                AssertInside(around, Grown(((RectTransform)canvas.transform).rect), what);
+            }
+        }
+
+        private static Rect Grown(Rect rect) =>
+            Rect.MinMaxRect(rect.xMin - 0.1f, rect.yMin - 0.1f, rect.xMax + 0.1f, rect.yMax + 0.1f);
 
         private static void AssertInside(Rect inner, Rect outer, string what) =>
             Assert.That(inner.xMin >= outer.xMin && inner.xMax <= outer.xMax &&
@@ -349,7 +408,6 @@ namespace Unbounded.Tests.PlayMode
             {
                 Rect box = DrawnBox(hud, text);
                 boxes.Add((text.transform.parent.name + "/" + text.name, box));
-                Assert.That(box.Overlaps(BoxOf(hud, (RectTransform)hud.transform.Find("Nitro Meter"))), Is.False);
                 if (text.transform.parent.parent.name == "Results")
                 {
                     Rect row = BoxOf(hud, (RectTransform)text.transform.parent);
@@ -368,7 +426,11 @@ namespace Unbounded.Tests.PlayMode
                 }
             }
 
-            Assert.That(hud.transform.Find("Track Map").gameObject.activeSelf, Is.False);
+            AssertTextStaysInItsBox(hud, screen, "finish screen at " + size);
+            foreach (string name in new[] { "Track Map", "Nitro Meter", "Race Timer" })
+            {
+                Assert.That(hud.transform.Find(name).GetComponent<CanvasGroup>().alpha, Is.Zero, name + " shows through.");
+            }
         }
 
         /// <summary>Where the letters of a text are drawn, in HUD units; its own box may be larger or smaller.</summary>

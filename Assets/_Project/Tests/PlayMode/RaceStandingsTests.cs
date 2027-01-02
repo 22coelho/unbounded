@@ -346,14 +346,15 @@ namespace Unbounded.Tests.PlayMode
             }));
             Assert.That(Hundredths(Cell(1, "Time")), Is.EqualTo(Hundredths(winner)).Within(1));
             Assert.That(Cell(2, "Time"), Does.StartWith("+0."));
-            Assert.That(Cell(3, "Time"), Is.EqualTo("STILL RACING"));
+            Assert.That(Cell(3, "Time"), Is.EqualTo("Still racing"));
             Assert.That(Cell(3, "Best Lap"), Does.Not.Contain("-"), "It has two Laps already.");
             Assert.That(Cell(2, "Best Lap"), Is.EqualTo(RaceClock.Format(_race.Race.BestLapTime)));
 
-            float[] alpha = Enumerable.Range(1, _field.Length + 1).Select(place => _hud.transform
-                .Find("Finish Screen/Results/Row " + place).GetComponent<Image>().color.a).ToArray();
-            Assert.That(alpha[1], Is.GreaterThan(alpha.Where((_, i) => i != 1).Max() * 3f),
-                "The player's row must stand out.");
+            bool[] red = Enumerable.Range(1, _field.Length + 1).Select(place => _hud.transform
+                .Find("Finish Screen/Results/Row " + place).GetComponent<Image>().color == MenuPanel.Red).ToArray();
+            Assert.That(red, Is.EqualTo(red.Select((_, i) => i == 1)), "Only the player's row must stand out.");
+            Assert.That(_hud.transform.Find("Finish Screen/Your Race/Place").GetComponent<Text>().text, Is.EqualTo("2"));
+            Assert.That(_hud.transform.Find("Finish Screen/Your Race/Ending").GetComponent<Text>().text, Is.EqualTo("ND"));
 
             yield return CarryAll((BodyOf(2), end + 5f));
             yield return CarryAll((BodyOf(1), end + 5f));
@@ -367,7 +368,7 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(float.Parse(Cell(3, "Time"), System.Globalization.CultureInfo.InvariantCulture),
                 Is.EqualTo(gap).Within(0.015f));
             Assert.That(Cell(4, "Time"), Does.StartWith("+"));
-            Assert.That(Cell(5, "Time"), Is.EqualTo("STILL RACING"));
+            Assert.That(Cell(5, "Time"), Is.EqualTo("Still racing"));
             Assert.That(_field[1].Stopping, Is.True, "A car stops after its own finish.");
             Assert.That(_field[3].ControlsEnabled && !_field[3].Stopping, Is.True, "The others race on.");
 

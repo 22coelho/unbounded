@@ -57,52 +57,63 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator TheTrackRowOpensTheTrackItNames()
+        public IEnumerator TheTrackScreenOpensTheChosenTrack()
         {
             PlayerSettingsStore.SaveBestLap(81.5f);
             PlayerSettingsStore.SaveBestLap(132.25f, null, default, TrackChoice.RedCanyon);
             yield return MainScene.Open();
             AddPump();
-            Assert.That(Line("Row 2 Value"), Does.Contain("GREEN VALLEY"));
-            Assert.That(Line("Best Lap"), Does.Contain(RaceClock.Format(81.5f)));
+            Assert.That(Line("Main/Row/Track/Value"), Is.EqualTo("GREEN VALLEY"));
+            Assert.That(Line("Main/Strip/Best lap/Value"), Is.EqualTo(RaceClock.Format(81.5f)));
 
-            yield return Tap(Key.DownArrow);
-            yield return Tap(Key.DownArrow);
+            yield return Tap(Key.RightArrow);
+            yield return Tap(Key.RightArrow);
             Assert.That(Screen.Row, Is.EqualTo(MainScreenPanel.TrackRow));
+            yield return Tap(Key.Enter);
+            Assert.That(Race.IsChoosingTrack, Is.True);
 
-            // Passing a Track on the way must not open it.
+            // Looking at a Track must not open it.
             yield return Tap(Key.RightArrow);
-            Assert.That(Line("Row 2 Value"), Does.Contain("NEON HARBOUR"));
             yield return Tap(Key.RightArrow);
-            Assert.That(Line("Row 2 Value"), Does.Contain("RED CANYON"));
+            Assert.That(Object.FindAnyObjectByType<TrackScreen>().Choice, Is.EqualTo(TrackChoice.RedCanyon));
+            Assert.That(Fact("Best lap"), Is.EqualTo(RaceClock.Format(132.25f)));
+            Assert.That(Fact("Lap"), Is.EqualTo("6.0 km"));
+            Assert.That(Fact("Corners"), Is.EqualTo("20"));
+            yield return new WaitForSecondsRealtime(0.8f);
             Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo("Main"));
 
+            yield return Tap(Key.Enter);
             yield return WaitForScene("RedCanyon");
             AddPump();
             Assert.That(Race.Track, Is.EqualTo(TrackChoice.RedCanyon));
             Assert.That(Race.IsInMainMenu, Is.True);
-            Assert.That(Screen.Row, Is.EqualTo(MainScreenPanel.TrackRow), "The player must still be on the same row.");
-            Assert.That(Line("Best Lap"), Does.Contain(RaceClock.Format(132.25f)));
+            Assert.That(Screen.Row, Is.EqualTo(MainScreenPanel.TrackRow), "The player must still be on the same tile.");
+            Assert.That(Line("Main/Strip/Best lap/Value"), Is.EqualTo(RaceClock.Format(132.25f)));
             Assert.That(PlayerSettingsStore.LoadTrack(), Is.EqualTo(TrackChoice.RedCanyon));
 
-            yield return Tap(Key.UpArrow);
-            yield return Tap(Key.UpArrow);
+            yield return Tap(Key.LeftArrow);
+            yield return Tap(Key.LeftArrow);
             yield return Tap(Key.Enter);
             Assert.That(Race.IsInMainMenu, Is.False);
             Assert.That(Race.Race.Phase, Is.EqualTo(RacePhase.Countdown));
         }
 
         [UnityTest]
-        public IEnumerator LeavingTheRowOpensTheTrackAtOnce()
+        public IEnumerator BackKeepsTheTrack()
         {
             yield return MainScene.Open();
             AddPump();
-            yield return Tap(Key.DownArrow);
-            yield return Tap(Key.DownArrow);
+            yield return Tap(Key.RightArrow);
+            yield return Tap(Key.RightArrow);
+            yield return Tap(Key.Enter);
             yield return Tap(Key.LeftArrow);
-            yield return Tap(Key.UpArrow);
-            yield return WaitForScene("PalmCoast");
-            Assert.That(Race.Track, Is.EqualTo(TrackChoice.PalmCoast));
+            Assert.That(Object.FindAnyObjectByType<TrackScreen>().Choice, Is.EqualTo(TrackChoice.PalmCoast));
+            yield return Tap(Key.Escape);
+            Assert.That(Race.IsChoosingTrack, Is.False);
+            Assert.That(Screen.IsOpen, Is.True);
+            Assert.That(Screen.Row, Is.EqualTo(MainScreenPanel.TrackRow));
+            Assert.That(Race.Track, Is.EqualTo(TrackChoice.GreenValley));
+            Assert.That(PlayerPrefs.HasKey(TrackKey), Is.False);
         }
 
         [UnityTest]
@@ -162,6 +173,9 @@ namespace Unbounded.Tests.PlayMode
         private static void AddPump() => new GameObject("Test Input Pump").AddComponent<TestInputPump>();
 
         private static string Line(string name) =>
-            GameObject.Find("Main Menu/Panel/" + name).GetComponent<Text>().text;
+            GameObject.Find("Main Menu/" + name).GetComponent<Text>().text;
+
+        private static string Fact(string name) =>
+            GameObject.Find("Track Menu/Panel/" + name).GetComponent<Text>().text;
     }
 }

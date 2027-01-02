@@ -149,7 +149,7 @@ namespace Unbounded.Tests.PlayMode
 
             yield return Pad(new GamepadState());
             yield return Pad(new GamepadState { leftStick = Vector2.right });
-            Assert.That(Volume, Is.EqualTo(0.55f).Within(0.001f), "A fresh stick push must adjust the volume.");
+            Assert.That(Selected, Is.EqualTo("Restart"), "A fresh stick push must move on.");
         }
 
         [UnityTest]
@@ -157,7 +157,7 @@ namespace Unbounded.Tests.PlayMode
         {
             yield return LoadRacing();
             yield return Tap(Key.Escape);
-            yield return Tap(Key.UpArrow);
+            yield return Tap(Key.RightArrow);
             yield return Tap(Key.Escape);
             Assert.That(_race.IsPaused, Is.False);
 
@@ -168,8 +168,7 @@ namespace Unbounded.Tests.PlayMode
 
             yield return Hold();
             yield return Tap(Key.D);
-            Assert.That(_race.IsPaused, Is.True, "The menu must not reopen on the restart row.");
-            Assert.That(Volume, Is.EqualTo(0.55f).Within(0.001f), "The menu must reopen on the volume row.");
+            AssertPausedAndUntouched("Restart");
         }
 
         [UnityTest]
@@ -183,7 +182,7 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(PlayerPrefs.GetFloat(BestLapKey, 0f), Is.EqualTo(30f),
                 "Opening the menu must not clear the best Lap.");
 
-            yield return Hold(Key.R, Key.Backspace, Key.UpArrow);
+            yield return Hold(Key.R, Key.Backspace, Key.RightArrow);
             Assert.That(_race.IsPaused, Is.True, "A held reset button must not restart the Race.");
 
             yield return Hold();
@@ -202,22 +201,28 @@ namespace Unbounded.Tests.PlayMode
             // throttle is still held.
             yield return Hold(Key.W);
             yield return Hold(Key.W, Key.D);
+            AssertPausedAndUntouched("Restart");
+
+            yield return Hold();
+            yield return Tap(Key.W);
+            AssertPausedAndUntouched("Restart");
+            yield return Tap(Key.D);
+            yield return Hold(Key.W);
             Assert.That(Volume, Is.EqualTo(0.55f).Within(0.001f), "A fresh press must adjust the volume.");
             yield return new WaitForSecondsRealtime(0.8f);
             Assert.That(Volume, Is.GreaterThan(0.6f), "Holding a fresh press must repeat.");
 
             yield return Hold();
-            yield return Tap(Key.S);
             yield return Tap(Key.D);
+            yield return Tap(Key.W);
             Assert.That(PlayerPrefs.GetFloat(SteeringKey), Is.EqualTo(1.05f).Within(0.001f),
-                "Down must reach the steering row.");
+                "Right must reach the steering.");
 
-            yield return Tap(Key.S);
-            Assert.That(_race.IsPaused, Is.True);
-            yield return Tap(Key.D);
+            yield return Tap(Key.A);
+            yield return Tap(Key.A);
+            yield return Tap(Key.Enter);
             Assert.That(_race.IsPaused, Is.False);
-            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown),
-                "Pressing right on the restart row must restart the Race.");
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown), "Enter on RESTART must restart the Race.");
         }
 
         [UnityTest]
@@ -233,7 +238,15 @@ namespace Unbounded.Tests.PlayMode
             yield return Hold(held);
             yield return new WaitForSecondsRealtime(0.6f);
             AssertPausedAndUntouched();
-            Assert.That(SelectedRow, Does.Contain("VOLUME"), "A key held from the Race must not move the row.");
+
+            // On to the volume, where each of the four keys does something.
+            for (int i = 0; i < 2; i++)
+            {
+                yield return Pad(new GamepadState().WithButton(GamepadButton.DpadRight));
+                yield return Pad(new GamepadState());
+            }
+
+            AssertPausedAndUntouched("Volume");
 
             // The released key works at once, against the one still held.
             yield return Hold(released, held);
@@ -241,7 +254,7 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator RollingBetweenThePedalsNeverRestartsTheRace()
+        public IEnumerator RollingBetweenThePedalsNeverChangesTheVolume()
         {
             yield return LoadRacing();
             yield return Hold(Key.W, Key.S, Key.D);
@@ -249,36 +262,38 @@ namespace Unbounded.Tests.PlayMode
             yield return Hold(Key.W, Key.D);
             yield return Hold(Key.W);
             yield return Hold(Key.W, Key.D);
-            Assert.That(_race.IsPaused, Is.True, "D was pressed on the volume row, not on the restart row.");
-            Assert.That(Volume, Is.EqualTo(0.55f).Within(0.001f));
+            AssertPausedAndUntouched("Restart");
+            yield return Hold(Key.W);
+            yield return Hold(Key.W, Key.D);
+            yield return Hold(Key.W);
+            AssertPausedAndUntouched("Volume");
         }
 
         [UnityTest]
         public IEnumerator AFreshPressWorksWhileAnotherControlIsHeld(
             [Values("same way", "opposite", "d-pad")] string press)
         {
+            Key held = press == "opposite" ? Key.A : Key.D;
             yield return LoadRacing();
-            yield return Hold(Key.D);
-            yield return Hold(Key.D, Key.Escape);
-            yield return Hold(Key.D);
+            yield return Hold(held);
+            yield return Hold(held, Key.Escape);
+            yield return Hold(held);
             AssertPausedAndUntouched();
 
-            float expected = 0.55f;
             switch (press)
             {
                 case "same way":
-                    yield return Hold(Key.D, Key.RightArrow);
+                    yield return Hold(held, Key.RightArrow);
                     break;
                 case "opposite":
-                    yield return Hold(Key.D, Key.A);
-                    expected = 0.45f;
+                    yield return Hold(held, Key.D);
                     break;
                 default:
                     yield return Pad(new GamepadState().WithButton(GamepadButton.DpadRight));
                     break;
             }
 
-            Assert.That(Volume, Is.EqualTo(expected).Within(0.001f));
+            AssertPausedAndUntouched("Restart");
         }
 
         [UnityTest]
@@ -292,7 +307,7 @@ namespace Unbounded.Tests.PlayMode
 
             TestInputPump.Pending.Enqueue(() => InputSystem.QueueStateEvent(_keyboard, new KeyboardState()));
             yield return Hold(Key.D);
-            Assert.That(Volume, Is.EqualTo(0.55f).Within(0.001f));
+            AssertPausedAndUntouched("Restart");
         }
 
         [UnityTest]
@@ -312,62 +327,99 @@ namespace Unbounded.Tests.PlayMode
             }
 
             // The D-pad is another control, so it works at once.
-            yield return Pad(new GamepadState { leftStick = Vector2.right }.WithButton(GamepadButton.DpadLeft));
-            Assert.That(Volume, Is.EqualTo(0.45f).Within(0.001f));
+            yield return Pad(new GamepadState { leftStick = Vector2.right }.WithButton(GamepadButton.DpadRight));
+            AssertPausedAndUntouched("Restart");
 
             // A worn stick rests a little off centre.
             yield return Pad(new GamepadState { leftStick = new Vector2(0.2f, 0f) });
             yield return Pad(new GamepadState { leftStick = Vector2.right });
-            Assert.That(Volume, Is.EqualTo(0.5f).Within(0.001f), "A fresh stick push must adjust the volume.");
+            AssertPausedAndUntouched("Volume");
         }
 
         [UnityTest]
-        public IEnumerator ADiagonalPushSelectsARowWithoutActingOnIt(
-            [Values("d-pad", "keys", "stick 50", "stick 55")] string push)
+        public IEnumerator ADiagonalPushSelectsATileWithoutChangingIt(
+            [Values("d-pad", "keys", "stick 40", "stick 35")] string push)
         {
             yield return LoadRacing();
             yield return Tap(Key.Escape);
+            yield return Tap(Key.RightArrow);
             yield return PushUpAndRight(push);
-            AssertPausedAndUntouched();
-            Assert.That(SelectedRow, Does.Contain("MAIN MENU"), "The push must still select a row.");
+            AssertPausedAndUntouched("Volume");
 
-            // Longer than the hold repeat, then rolled sideways without letting go.
+            // Longer than the hold repeat, then rolled upwards without letting go.
             yield return new WaitForSecondsRealtime(0.6f);
-            yield return PushRight(push);
+            yield return PushUp(push);
             yield return new WaitForSecondsRealtime(0.6f);
-            AssertPausedAndUntouched();
+            AssertPausedAndUntouched("Volume");
 
             yield return Hold();
             yield return Pad(new GamepadState());
-            yield return PushRight(push);
-            Assert.That(_race.IsPaused, Is.False);
-            Assert.That(_race.IsInMainMenu, Is.True, "A fresh push on the main menu row must act on it.");
+            yield return PushUp(push);
+            Assert.That(Volume, Is.EqualTo(0.55f).Within(0.001f), "A fresh push must change it.");
         }
 
         [UnityTest]
-        public IEnumerator ADiagonalPushNeverAdjustsTheRowItSelects()
+        public IEnumerator AMostlyUpwardPushAdjustsWithoutChangingTheTile()
         {
             yield return LoadRacing();
             yield return Tap(Key.Escape);
-            yield return Pad(new GamepadState().WithButton(GamepadButton.DpadDown).WithButton(GamepadButton.DpadRight));
-            yield return new WaitForSecondsRealtime(0.6f);
-            AssertPausedAndUntouched();
-            Assert.That(SelectedRow, Does.Contain("STEERING"));
-
-            yield return Pad(new GamepadState());
-            yield return Pad(new GamepadState().WithButton(GamepadButton.DpadRight));
-            Assert.That(PlayerPrefs.GetFloat(SteeringKey), Is.EqualTo(1.05f).Within(0.001f));
-        }
-
-        [UnityTest]
-        public IEnumerator AMostlySidewaysPushAdjustsWithoutChangingTheRow()
-        {
-            yield return LoadRacing();
-            yield return Tap(Key.Escape);
-            yield return Pad(new GamepadState { leftStick = new Vector2(0.8f, 0.6f) });
+            yield return Tap(Key.RightArrow);
+            yield return Tap(Key.RightArrow);
+            yield return Pad(new GamepadState { leftStick = new Vector2(0.6f, 0.8f) });
             Assert.That(_race.IsPaused, Is.True);
             Assert.That(Volume, Is.EqualTo(0.55f).Within(0.001f));
-            Assert.That(SelectedRow, Does.Contain("VOLUME"));
+            Assert.That(Selected, Is.EqualTo("Volume"));
+        }
+
+        [UnityTest]
+        public IEnumerator ResumeGoesOnWithoutSpendingNitro([Values] bool gamepad)
+        {
+            yield return LoadRacing();
+            CarController car = Object.FindAnyObjectByType<PlayerInputReader>().Car;
+            yield return Tap(Key.Escape);
+            var confirm = new GamepadState().WithButton(GamepadButton.A);
+            yield return gamepad ? Pad(confirm) : Hold(Key.Enter);
+            Assert.That(_race.IsPaused, Is.False);
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Racing));
+            Assert.That(car.CurrentInput.Nitro, Is.False, "The press that resumed is not one for Nitro.");
+            if (gamepad)
+            {
+                yield return Pad(new GamepadState());
+                yield return Pad(confirm);
+                Assert.That(car.CurrentInput.Nitro, Is.True);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheFinishTilesListenOnlyAfterAMoment([Values("Again", "Main Menu", "Quit")] string choice)
+        {
+            yield return LoadRacing();
+            int quits = 0;
+            _race.ExitGame = () => quits++;
+            for (int lap = 0; lap < _race.Race.TotalLaps; lap++)
+            {
+                _race.Race.CompleteLap();
+            }
+
+            yield return Tap(Key.D);
+            yield return Tap(Key.Enter);
+            yield return Hold(Key.D);
+            yield return new WaitForSecondsRealtime(1.7f);
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Finished), "A press for the car must choose nothing.");
+            Assert.That(Selected, Is.EqualTo("Again"));
+
+            yield return Hold();
+            while (Selected != choice)
+            {
+                string before = Selected;
+                yield return Tap(Key.RightArrow);
+                Assert.That(Selected, Is.Not.EqualTo(before));
+            }
+
+            yield return Tap(Key.Enter);
+            Assert.That(quits, Is.EqualTo(choice == "Quit" ? 1 : 0));
+            Assert.That(_race.IsInMainMenu, Is.EqualTo(choice == "Main Menu"));
+            Assert.That(_race.Race.Phase, Is.EqualTo(choice == "Quit" ? RacePhase.Finished : RacePhase.Countdown));
         }
 
         [UnityTest]
@@ -438,36 +490,33 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator TheLongestFinishTextFitsItsPanel()
+        public IEnumerator TheFinishScreenMarksANewBestLap([Values] bool newBest)
         {
             yield return LoadRacing();
             RaceHud hud = Object.FindAnyObjectByType<RaceHud>();
-            Text summary = hud.transform.Find("Finish Screen/Summary").GetComponent<Text>();
-            Text prompt = hud.transform.Find("Finish Screen/Prompt").GetComponent<Text>();
-
-            hud.ShowFinish(3599.99f, 1199.99f, true, new[] { 1200f, 1200f, 1199.99f }, true, null);
-
-            Assert.That(summary.text, Does.Contain("NEW BEST LAP!"));
-            Assert.That(prompt.text, Does.Contain("PRESS R / Y TO RESTART"));
-            Assert.That(prompt.text, Does.Contain("Q / SELECT TO QUIT"), "The finish screen must show how to quit.");
-            Assert.That(summary.preferredHeight, Is.LessThanOrEqualTo(summary.rectTransform.rect.height));
-            Assert.That(summary.preferredWidth, Is.LessThanOrEqualTo(summary.rectTransform.rect.width));
+            hud.ShowFinish("PALM COAST", 3599.99f, 1199.99f, new[] { 1200f, 1200f, 1199.99f }, newBest, null, 0);
+            Transform screen = hud.transform.Find("Finish Screen");
+            Assert.That(screen.Find("Strip/Track/Value").GetComponent<Text>().text, Is.EqualTo("Palm Coast"));
+            for (int lap = 1; lap <= 3; lap++)
+            {
+                Assert.That(screen.Find("Your Race/Tag " + lap).gameObject.activeSelf, Is.EqualTo(newBest && lap == 3));
+            }
         }
 
         [UnityTest]
-        public IEnumerator ResetRestartsFromEveryPauseRow([Values(0, 1, 2, 3)] int row)
+        public IEnumerator ResetRestartsFromEveryPauseRow([Values(0, 1, 2, 3, 4)] int row)
         {
             yield return LoadRacing();
             yield return Tap(Key.Escape);
             for (int i = 0; i < row; i++)
             {
-                yield return Tap(Key.DownArrow);
+                yield return Tap(Key.RightArrow);
             }
 
-            AssertPausedAndUntouched();
+            AssertPausedAndUntouched(new[] { "Resume", "Restart", "Volume", "Steering", "Main Menu" }[row]);
             yield return Tap(Key.R);
             Assert.That(_race.IsPaused, Is.False);
-            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown), "R must restart from row " + row + ".");
+            Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown), "R must restart from tile " + row + ".");
         }
 
         [UnityTest]
@@ -492,8 +541,10 @@ namespace Unbounded.Tests.PlayMode
             RaceHud hud = Object.FindAnyObjectByType<RaceHud>();
             Text timer = hud.transform.Find("Race Timer").GetComponent<Text>();
             Text best = hud.transform.Find("Best Lap").GetComponent<Text>();
-            Text finish = hud.transform.Find("Finish Screen/Summary").GetComponent<Text>();
-            Text pause = hud.transform.Find("Pause Screen/Summary").GetComponent<Text>();
+            Text finish = hud.transform.Find("Finish Screen/Your Race/Time").GetComponent<Text>();
+            Text finishLap = hud.transform.Find("Finish Screen/Your Race/Lap 1").GetComponent<Text>();
+            Text pauseTime = hud.transform.Find("Pause Screen/Strip/Time/Value").GetComponent<Text>();
+            Text pause = hud.transform.Find("Pause Screen/Strip/Best lap/Value").GetComponent<Text>();
 
             var cases = new (float seconds, string shown)[]
             {
@@ -506,23 +557,24 @@ namespace Unbounded.Tests.PlayMode
                 hud.SetRaceTime(seconds);
                 hud.SetBestLap(seconds, true);
                 hud.HideFinish();
-                hud.ShowFinish(seconds, seconds, true, new[] { seconds }, false, null);
-                hud.ShowPauseMenu(GameSettings.Default, 0, true, seconds);
+                hud.ShowFinish("PALM COAST", seconds, seconds, new[] { seconds }, false, null, 0);
+                hud.ShowPauseMenu("PALM COAST", GameSettings.Default, 0, true, seconds);
                 hud.SetPaused(false);
 
                 Assert.That(timer.text, Does.EndWith(shown), "timer");
-                Assert.That(finish.text, Does.StartWith("TIME   " + shown + "\n"), "finish time");
-                Assert.That(finish.text, Does.Contain("BEST LAP   " + shown + "\n"), "finish best Lap");
-                Assert.That(finish.text, Does.EndWith("LAP 1   " + shown + "   BEST"), "finish Lap");
+                Assert.That(finish.text, Is.EqualTo(shown), "finish time");
+                Assert.That(finishLap.text, Is.EqualTo(shown), "finish Lap");
+                Assert.That(pauseTime.text, Is.EqualTo(shown), "pause time");
                 Assert.That(best.text, Is.EqualTo("BEST " + shown), "best Lap");
-                Assert.That(pause.text, Does.Contain("BEST LAP   " + shown + "\n"), "pause best Lap");
+                Assert.That(pause.text, Is.EqualTo(shown), "pause best Lap");
             }
 
             // Two thousandths apart but shown a hundredth apart: only one is the best.
             hud.HideFinish();
-            hud.ShowFinish(125f, 62.349f, true, new[] { 62.351f, 62.349f }, false, null);
-            Assert.That(finish.text, Does.Contain("LAP 1   1:02.35\n"));
-            Assert.That(finish.text, Does.Contain("LAP 2   1:02.34   BEST"));
+            hud.ShowFinish("PALM COAST", 125f, 62.349f, new[] { 62.351f, 62.349f }, true, null, 0);
+            Assert.That(finishLap.text, Is.EqualTo("1:02.35"));
+            Assert.That(hud.transform.Find("Finish Screen/Your Race/Tag 1").gameObject.activeSelf, Is.False);
+            Assert.That(hud.transform.Find("Finish Screen/Your Race/Tag 2").gameObject.activeSelf, Is.True);
             hud.HideFinish();
         }
 
@@ -610,15 +662,15 @@ namespace Unbounded.Tests.PlayMode
 
         private static float Volume => PlayerPrefs.GetFloat(VolumeKey);
 
-        /// <summary>The pause menu line that carries the selection mark.</summary>
-        private static string SelectedRow => Object.FindAnyObjectByType<RaceHud>().transform
-            .Find("Pause Screen/Summary").GetComponent<Text>().text
-            .Split('\n').Single(line => line.StartsWith(">"));
+        /// <summary>The name of the selected tile of the pause or finish screen.</summary>
+        private static string Selected => Object.FindAnyObjectByType<RaceHud>()
+            .GetComponentsInChildren<MenuTile>().Single(tile => tile.IsSelected).name;
 
-        private void AssertPausedAndUntouched()
+        private void AssertPausedAndUntouched(string tile = "Resume")
         {
             Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Racing), "Pausing must not restart the Race.");
             Assert.That(_race.IsPaused, Is.True, "The pause menu must stay open.");
+            Assert.That(Selected, Is.EqualTo(tile));
             Assert.That(Volume, Is.EqualTo(0.5f).Within(0.001f), "Pausing must not change the volume.");
             Assert.That(PlayerPrefs.GetFloat(SteeringKey), Is.EqualTo(1f).Within(0.001f),
                 "Pausing must not change the steering.");
@@ -652,13 +704,13 @@ namespace Unbounded.Tests.PlayMode
 
         private static Key KeyOf(char letter) => (Key)System.Enum.Parse(typeof(Key), letter.ToString());
 
-        /// <summary>One fresh W, S, A or D press on the volume row had its usual effect.</summary>
+        /// <summary>One fresh W, S, A or D press on the volume tile had its usual effect.</summary>
         private void AssertFreshPress(Key key)
         {
             Assert.That(_race.IsPaused, Is.True);
-            string row = key == Key.W ? "MAIN MENU" : key == Key.S ? "STEERING" : "VOLUME";
-            float volume = key == Key.D ? 0.55f : key == Key.A ? 0.45f : 0.5f;
-            Assert.That(SelectedRow, Does.Contain(row));
+            string tile = key == Key.D ? "Steering" : key == Key.A ? "Restart" : "Volume";
+            float volume = key == Key.W ? 0.55f : key == Key.S ? 0.45f : 0.5f;
+            Assert.That(Selected, Is.EqualTo(tile));
             Assert.That(Volume, Is.EqualTo(volume).Within(0.001f));
         }
 
@@ -703,16 +755,16 @@ namespace Unbounded.Tests.PlayMode
             }
         }
 
-        private IEnumerator PushRight(string push)
+        private IEnumerator PushUp(string push)
         {
             switch (push)
             {
                 case "keys":
-                    return Hold(Key.RightArrow);
+                    return Hold(Key.UpArrow);
                 case "d-pad":
-                    return Pad(new GamepadState().WithButton(GamepadButton.DpadRight));
+                    return Pad(new GamepadState().WithButton(GamepadButton.DpadUp));
                 default:
-                    return Pad(new GamepadState { leftStick = Vector2.right });
+                    return Pad(new GamepadState { leftStick = Vector2.up });
             }
         }
 

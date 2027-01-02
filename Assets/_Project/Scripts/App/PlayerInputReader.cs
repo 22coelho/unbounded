@@ -37,6 +37,7 @@ namespace Unbounded.App
         private InputAction _throttle;
         private InputAction _brake;
         private InputAction _nitro;
+        private bool _nitroHeldFromMenu;
         private InputAction _handbrake;
         private InputAction _reset;
         private InputAction _pause;
@@ -94,7 +95,7 @@ namespace Unbounded.App
         public bool ResetPressed { get; private set; }
 
         /// <summary>
-        /// Menu movement this frame: X adjusts a value, Y changes the row. It
+        /// Menu movement this frame: X moves along the tiles, Y changes a value. It
         /// leaves out the controls <see cref="IgnoreHeldMenuControls"/> silenced.
         /// </summary>
         public Vector2 MenuNavigate { get; private set; }
@@ -138,6 +139,12 @@ namespace Unbounded.App
                 }
             }
         }
+
+        /// <summary>
+        /// Silences a held Nitro button until it is released: it is Confirm in
+        /// the menus, and the press that resumes the Race is not one for Nitro.
+        /// </summary>
+        public void IgnoreHeldNitro() => _nitroHeldFromMenu = true;
 
         private Vector2 ReadMenuNavigate()
         {
@@ -284,6 +291,8 @@ namespace Unbounded.App
                 _car.GetComponent<DriftEffects>()?.ClearMarks();
             }
 
+            _nitroHeldFromMenu &= _nitro.IsPressed();
+
             // Only a real reading changes the device, so a released key centres
             // the wheels at the rate it turned them.
             float steer = Mathf.Clamp(_steer.ReadValue<float>(), -1f, 1f);
@@ -300,7 +309,7 @@ namespace Unbounded.App
                 Throttle = Mathf.Clamp01(_throttle.ReadValue<float>()),
                 Brake = brake,
                 Drift = brake > DriftBrake,
-                Nitro = _nitro != null && _nitro.IsPressed(),
+                Nitro = _nitro.IsPressed() && !_nitroHeldFromMenu,
                 Handbrake = _handbrake != null && _handbrake.IsPressed()
             });
         }

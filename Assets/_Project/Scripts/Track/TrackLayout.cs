@@ -180,6 +180,9 @@ namespace Unbounded.Track
             }
         }
 
+        /// <summary>How many corners a Track has.</summary>
+        public static int CornerCount(TrackChoice track) => CornersOf(track).Length;
+
         /// <summary>The control points of the first Track.</summary>
         public static Vector3[] Default() => For(default);
 

@@ -146,8 +146,8 @@ namespace Unbounded.Editor
             race.Configure(lapProgress, input, hud, opponents: opponents);
             race.ConfigureTrack(choice);
             CarPreviewCamera preview = CreateCarPreview();
-            race.ConfigureCar(car.GetComponent<PlayerCarLook>(), CreateCarScreen(preview));
-            race.ConfigureMainScreen(CreateMainScreen(preview));
+            race.ConfigureCar(car.GetComponent<PlayerCarLook>(), MenuBuilder.CreateCarScreen(preview));
+            race.ConfigureMainScreen(MenuBuilder.CreateMainScreen(preview), MenuBuilder.CreateTrackScreen());
             EditorUtility.SetDirty(race);
 
             string path = SceneFolder + "/" + choice.Scene + ".unity";
@@ -1931,7 +1931,7 @@ namespace Unbounded.Editor
 
             // The map needs the cars, which are added to it later. It is drawn
             // first, so the overlays cover it.
-            GameObject trackMap = CreateTrackMapRoot(hudObject.transform);
+            CreateTrackMapRoot(hudObject.transform);
 
             Text lap = CreateText(hudObject.transform, "Lap Counter", font, 56, TextAnchor.MiddleLeft);
             RectTransform lapRect = lap.rectTransform;
@@ -2056,28 +2056,20 @@ namespace Unbounded.Editor
             countdown.color = new Color(1f, 0.93f, 0.55f);
             countdown.gameObject.SetActive(false);
 
-            GameObject finishScreen = CreatePanel(hudObject.transform, "Finish Screen", font,
-                "RACE COMPLETE", 86, out Text finishSummary);
-            finishSummary.text = "TIME   0:00.00";
-            ResultsTable results = LayOutFinishScreen(finishScreen, finishSummary, font);
+            // All that is there so far makes way for the two overlays.
+            var instruments = new List<CanvasGroup>();
+            foreach (Transform instrument in hudObject.transform)
+            {
+                instruments.Add(instrument.gameObject.AddComponent<CanvasGroup>());
+            }
 
-            GameObject pauseScreen = CreatePanel(hudObject.transform, "Pause Screen", font,
-                "PAUSED", 86, out Text pauseSummary);
-            pauseSummary.text =
-                "  MASTER VOLUME   [########--]   80%\n" +
-                "> STEERING        [#####-----]   1.00x\n" +
-                "  RESTART RACE\n" +
-                "  MAIN MENU\n\n" +
-                "BEST LAP   --:--.--\n\n" +
-                "UP / DOWN SELECT    LEFT / RIGHT ADJUST    ENTER / A CONFIRM\n" +
-                "R / Y RESTART RACE    BACKSPACE / X CLEAR BEST LAP\n" +
-                "ESC / START RESUME    Q / SELECT QUIT";
+            FinishPanel finish = MenuBuilder.CreateFinishScreen(hudObject.transform);
+            PausePanel pause = MenuBuilder.CreatePauseScreen(hudObject.transform);
 
             var hud = hudObject.AddComponent<RaceHud>();
             hud.Configure(lap, position, wrongWay);
             hud.ConfigureGaps(gapAhead, gapBehind);
-            hud.ConfigureRace(countdown, timer, finishScreen, finishSummary, pauseScreen, pauseSummary);
-            hud.ConfigureResults(results, new[] { gapAhead.gameObject, gapBehind.gameObject, trackMap });
+            hud.ConfigureRace(countdown, timer, finish, pause, instruments.ToArray());
             hud.ConfigureNitro(nitroFill, nitroFillImage, nitroLabel, car);
             hud.ConfigureSpeed(speedValue, speedUnit, car);
             hud.ConfigureStartLights(startLights);
@@ -2097,171 +2089,11 @@ namespace Unbounded.Editor
             return preview;
         }
 
-        private static CarScreen CreateCarScreen(CarPreviewCamera preview)
-        {
-            var screen = new GameObject("Car Screen").AddComponent<CarScreen>();
-            var side = new SideMenu(screen.transform, "Car Menu", 730f);
-            side.Title("CHOOSE YOUR CAR", 48);
-
-            string[] names = { "CAR", "COLOUR", "DONE" };
-            var labels = new Text[names.Length];
-            var values = new Text[names.Length];
-            for (int i = 0; i < names.Length; i++)
-            {
-                labels[i] = side.Line(names[i], 34, 32f, 138f + i * 66f, 180f);
-                labels[i].text = names[i];
-                values[i] = side.Line(names[i] + " Value", 34, 214f, 138f + i * 66f, 330f);
-            }
-
-            Image swatch = side.Swatch(484f, 210f);
-
-            var bars = new RectTransform[CarStats.Count];
-            for (int i = 0; i < bars.Length; i++)
-            {
-                float y = 342f + i * 38f;
-                side.Line(CarStats.Names[i], 26, 32f, y, 230f).text = CarStats.Names[i];
-                bars[i] = side.Bar(CarStats.Names[i] + " Bar", 270f, y + 19f, 258f);
-            }
-
-            side.Hint(594f).text = "UP / DOWN SELECT\nLEFT / RIGHT CHANGE\nENTER / A CONFIRM    ESC / B BACK";
-
-            var menu = side.Canvas.AddComponent<CarScreenPanel>();
-            menu.Configure(side.Panel, labels, values, swatch, bars);
-            side.Canvas.SetActive(false);
-
-            screen.Configure(menu, preview);
-            EditorUtility.SetDirty(screen);
-            return screen;
-        }
-
-        private static MainScreen CreateMainScreen(CarPreviewCamera preview)
-        {
-            var screen = new GameObject("Main Screen").AddComponent<MainScreen>();
-            var side = new SideMenu(screen.transform, "Main Menu", 666f);
-            Text title = side.Title("UNBOUNDED", 60);
-
-            var labels = new Text[MainScreenPanel.Rows];
-            var values = new Text[MainScreenPanel.Rows];
-            for (int i = 0; i < labels.Length; i++)
-            {
-                labels[i] = side.Line("Row " + i, 34, 32f, 138f + i * 66f, 210f);
-                // The names of the Tracks are long, and get arrows around them.
-                int size = i == MainScreenPanel.TrackRow ? 28 : 34;
-                values[i] = side.Line("Row " + i + " Value", size, 252f, 138f + i * 66f, 290f);
-            }
-
-            Image swatch = side.Swatch(500f, 214f);
-            Text bestLap = side.Line("Best Lap", 28, 32f, 480f, 500f);
-            Text hint = side.Hint(556f);
-
-            var menu = side.Canvas.AddComponent<MainScreenPanel>();
-            menu.Configure(side.Panel, title, labels, values, swatch, bestLap, hint);
-            side.Canvas.SetActive(false);
-
-            screen.Configure(menu, preview);
-            EditorUtility.SetDirty(screen);
-            return screen;
-        }
-
-        /// <summary>A menu panel at the left edge, on a canvas of its own. Places are from the panel's top left corner.</summary>
-        private sealed class SideMenu
-        {
-            private readonly Font _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            public readonly GameObject Canvas;
-            public readonly RectTransform Panel;
-
-            public SideMenu(Transform parent, string name, float height)
-            {
-                Canvas = new GameObject(name);
-                Canvas.transform.SetParent(parent, false);
-                Canvas.AddComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-                var scaler = Canvas.AddComponent<CanvasScaler>();
-                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-                scaler.referenceResolution = new Vector2(1920f, 1080f);
-                scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-                scaler.matchWidthOrHeight = 0.5f;
-
-                var background = new GameObject("Panel", typeof(RectTransform)).AddComponent<Image>();
-                background.transform.SetParent(Canvas.transform, false);
-                background.color = new Color(0.01f, 0.01f, 0.02f, 0.82f);
-                background.raycastTarget = false;
-                Panel = background.rectTransform;
-                Panel.anchorMin = new Vector2(0f, 0.5f);
-                Panel.anchorMax = new Vector2(0f, 0.5f);
-                Panel.pivot = new Vector2(0f, 0.5f);
-                Panel.anchoredPosition = new Vector2(48f, 0f);
-                Panel.sizeDelta = new Vector2(560f, height);
-            }
-
-            public Text Title(string text, int size)
-            {
-                Text title = Line("Title", size, 32f, 36f, 500f);
-                title.text = text;
-                title.fontStyle = FontStyle.Bold;
-                return title;
-            }
-
-            public Text Line(string name, int size, float x, float y, float width)
-            {
-                Text line = CreateText(Panel, name, _font, size, TextAnchor.MiddleLeft);
-                Place(line.rectTransform, x, y, width, 52f);
-                return line;
-            }
-
-            public Text Hint(float y)
-            {
-                Text hint = Line("Hint", 24, 32f, y, 500f);
-                hint.rectTransform.sizeDelta = new Vector2(500f, 120f);
-                hint.alignment = TextAnchor.UpperLeft;
-                hint.color = new Color(0.92f, 0.95f, 1f, 0.9f);
-                return hint;
-            }
-
-            public Image Swatch(float x, float y)
-            {
-                var swatch = new GameObject("Swatch", typeof(RectTransform)).AddComponent<Image>();
-                swatch.transform.SetParent(Panel, false);
-                swatch.raycastTarget = false;
-                Place(swatch.rectTransform, x, y, 40f, 32f);
-                return swatch;
-            }
-
-            /// <summary>A bar whose returned fill is as long as its anchors say.</summary>
-            public RectTransform Bar(string name, float x, float y, float width)
-            {
-                var track = new GameObject(name, typeof(RectTransform)).AddComponent<Image>();
-                track.transform.SetParent(Panel, false);
-                track.color = new Color(1f, 1f, 1f, 0.14f);
-                track.raycastTarget = false;
-                Place(track.rectTransform, x, y, width, 14f);
-
-                var fill = new GameObject("Fill", typeof(RectTransform)).AddComponent<Image>();
-                fill.transform.SetParent(track.transform, false);
-                fill.color = new Color(0.28f, 0.82f, 1f);
-                fill.raycastTarget = false;
-                fill.rectTransform.anchorMin = Vector2.zero;
-                fill.rectTransform.anchorMax = Vector2.one;
-                fill.rectTransform.offsetMin = Vector2.zero;
-                fill.rectTransform.offsetMax = Vector2.zero;
-                return fill.rectTransform;
-            }
-
-            private static void Place(RectTransform rect, float x, float y, float width, float height)
-            {
-                rect.anchorMin = new Vector2(0f, 1f);
-                rect.anchorMax = new Vector2(0f, 1f);
-                rect.pivot = new Vector2(0f, 1f);
-                rect.anchoredPosition = new Vector2(x, -y);
-                rect.sizeDelta = new Vector2(width, height);
-            }
-        }
-
         /// <summary>
         /// The Track map, above the Nitro meter on the left, where the Road and
         /// the car never are at any screen shape.
         /// </summary>
-        private static GameObject CreateTrackMapRoot(Transform parent)
+        private static void CreateTrackMapRoot(Transform parent)
         {
             var mapObject = new GameObject("Track Map", typeof(RectTransform));
             mapObject.transform.SetParent(parent, false);
@@ -2278,7 +2110,6 @@ namespace Unbounded.Editor
             background.raycastTarget = false;
 
             mapObject.AddComponent<TrackMap>();
-            return mapObject;
         }
 
         private static void FillTrackMap(TrackMap map, TrackRoot track, GameObject player, AiDriver[] opponents)
@@ -2417,138 +2248,6 @@ namespace Unbounded.Editor
             }
 
             return lights;
-        }
-
-        /// <summary>
-        /// A full-screen dark panel with a title and a body, for the finish and
-        /// pause screens. It blocks nothing: there is no EventSystem, and the
-        /// panels are toggled from the Race flow.
-        /// </summary>
-        private static GameObject CreatePanel(
-            Transform parent,
-            string name,
-            Font font,
-            string titleText,
-            int titleSize,
-            out Text body)
-        {
-            var panel = new GameObject(name, typeof(RectTransform));
-            panel.transform.SetParent(parent, false);
-            var rect = panel.GetComponent<RectTransform>();
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-
-            var background = panel.AddComponent<Image>();
-            background.color = new Color(0.01f, 0.01f, 0.02f, 0.82f);
-            background.raycastTarget = false;
-
-            Text title = CreateText(panel.transform, "Title", font, titleSize, TextAnchor.MiddleCenter);
-            RectTransform titleRect = title.rectTransform;
-            titleRect.anchorMin = new Vector2(0.5f, 0.5f);
-            titleRect.anchorMax = new Vector2(0.5f, 0.5f);
-            titleRect.pivot = new Vector2(0.5f, 0.5f);
-            titleRect.anchoredPosition = new Vector2(0f, 110f);
-            titleRect.sizeDelta = new Vector2(1400f, 180f);
-            title.text = titleText;
-            title.fontStyle = FontStyle.Bold;
-            title.color = new Color(1f, 0.93f, 0.55f);
-
-            body = CreateText(panel.transform, "Summary", font, 36, TextAnchor.UpperCenter);
-            RectTransform bodyRect = body.rectTransform;
-            bodyRect.anchorMin = new Vector2(0.5f, 0.5f);
-            bodyRect.anchorMax = new Vector2(0.5f, 0.5f);
-            bodyRect.pivot = new Vector2(0.5f, 1f);
-            bodyRect.anchoredPosition = new Vector2(0f, -10f);
-            bodyRect.sizeDelta = new Vector2(1400f, 520f);
-
-            panel.SetActive(false);
-            return panel;
-        }
-
-        /// <summary>
-        /// Lays the finish card out from the centre: the title, the results
-        /// table, the player's own times, and the prompt. Its height fits the
-        /// 1080 units that every screen shape has at least, and its width the
-        /// 1660 of a 4:3 screen.
-        /// </summary>
-        private static ResultsTable LayOutFinishScreen(GameObject screen, Text summary, Font font)
-        {
-            var title = (RectTransform)screen.transform.Find("Title");
-            title.anchoredPosition = new Vector2(0f, 400f);
-            title.sizeDelta = new Vector2(1400f, 110f);
-            title.GetComponent<Text>().fontSize = 76;
-
-            summary.fontSize = 30;
-            summary.rectTransform.anchoredPosition = new Vector2(0f, -56f);
-            summary.rectTransform.sizeDelta = new Vector2(1400f, 270f);
-
-            Text prompt = CreateText(screen.transform, "Prompt", font, 32, TextAnchor.MiddleCenter);
-            prompt.rectTransform.anchoredPosition = new Vector2(0f, -396f);
-            prompt.rectTransform.sizeDelta = new Vector2(1400f, 84f);
-            prompt.text = "PRESS R / Y TO RESTART\n" +
-                          "ESC / START FOR MAIN MENU    Q / SELECT TO QUIT";
-            prompt.color = new Color(1f, 0.93f, 0.55f);
-
-            var tableObject = new GameObject("Results", typeof(RectTransform));
-            tableObject.transform.SetParent(screen.transform, false);
-            var tableRect = (RectTransform)tableObject.transform;
-            tableRect.anchoredPosition = new Vector2(0f, 148f);
-            tableRect.sizeDelta = new Vector2(1180f, 360f);
-
-            ResultsTable.Row header = CreateResultsRow(tableObject.transform, "Header", font, 26, 158f);
-            header.Background.enabled = false;
-            header.Place.text = "POS";
-            header.Driver.text = "DRIVER";
-            header.Time.text = "TIME";
-            header.BestLap.text = "BEST LAP";
-            foreach (Text label in header.Background.GetComponentsInChildren<Text>())
-            {
-                label.color = new Color(0.72f, 0.78f, 0.84f);
-            }
-
-            var rows = new ResultsTable.Row[RaceGrid.OpponentCount + 1];
-            for (int i = 0; i < rows.Length; i++)
-            {
-                rows[i] = CreateResultsRow(tableObject.transform, "Row " + (i + 1), font, 34, 108f - i * 52f);
-            }
-
-            var table = tableObject.AddComponent<ResultsTable>();
-            table.Configure(rows);
-            return table;
-        }
-
-        /// <summary>
-        /// One line of the table. Every column is its own text, because the font
-        /// is not monospaced and spaces would not line the columns up.
-        /// </summary>
-        private static ResultsTable.Row CreateResultsRow(Transform parent, string name, Font font, int size, float y)
-        {
-            var rowObject = new GameObject(name, typeof(RectTransform));
-            rowObject.transform.SetParent(parent, false);
-            var rect = (RectTransform)rowObject.transform;
-            rect.anchoredPosition = new Vector2(0f, y);
-            rect.sizeDelta = new Vector2(1180f, 48f);
-            var background = rowObject.AddComponent<Image>();
-            background.raycastTarget = false;
-
-            return new ResultsTable.Row
-            {
-                Background = background,
-                Place = CreateCell("Place", -530f, 80f, TextAnchor.MiddleCenter),
-                Driver = CreateCell("Driver", -290f, 340f, TextAnchor.MiddleLeft),
-                Time = CreateCell("Time", 110f, 360f, TextAnchor.MiddleRight),
-                BestLap = CreateCell("Best Lap", 440f, 260f, TextAnchor.MiddleRight)
-            };
-
-            Text CreateCell(string column, float x, float width, TextAnchor alignment)
-            {
-                Text cell = CreateText(rowObject.transform, column, font, size, alignment);
-                cell.rectTransform.anchoredPosition = new Vector2(x, 0f);
-                cell.rectTransform.sizeDelta = new Vector2(width, 48f);
-                return cell;
-            }
         }
 
         private static Text CreateText(

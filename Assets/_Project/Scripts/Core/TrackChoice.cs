@@ -11,13 +11,13 @@ namespace Unbounded.Core
     /// </summary>
     public readonly struct TrackChoice : IEquatable<TrackChoice>
     {
-        private static readonly (string Name, string Scene)[] Tracks =
+        private static readonly (string Name, string Scene, string About)[] Tracks =
         {
-            ("GREEN VALLEY", "Main"),
-            ("NEON HARBOUR", "NeonHarbour"),
-            ("RED CANYON", "RedCanyon"),
-            ("FROST PASS", "FrostPass"),
-            ("PALM COAST", "PalmCoast")
+            ("GREEN VALLEY", "Main", "Fast bends through green hills at sunset."),
+            ("NEON HARBOUR", "NeonHarbour", "City streets and docks at night."),
+            ("RED CANYON", "RedCanyon", "A fast desert run between rock walls."),
+            ("FROST PASS", "FrostPass", "Mountain switchbacks past snowy forest."),
+            ("PALM COAST", "PalmCoast", "A sunny run past the beach and a white town.")
         };
 
         public TrackChoice(int index)
@@ -42,6 +42,9 @@ namespace Unbounded.Core
         public int Index { get; }
 
         public string Name => Tracks[Index].Name;
+
+        /// <summary>One line on what the Track is like.</summary>
+        public string About => Tracks[Index].About;
 
         /// <summary>The name of the Track's scene.</summary>
         public string Scene => Tracks[Index].Scene;

@@ -81,6 +81,13 @@ namespace Unbounded.UI
         private void Draw(TrackPath path)
         {
             _drawn = path;
+            _outline.Show(OutlineOf(
+                path, ((RectTransform)transform).rect.size - 2f * Margin * Vector2.one, out _centre, out _scale));
+        }
+
+        /// <summary>The Centreline from above, as large as fits in a room round the middle.</summary>
+        public static Vector2[] OutlineOf(TrackPath path, Vector2 room, out Vector2 centre, out float scale)
+        {
             var points = new Vector2[Mathf.Max(8, Mathf.CeilToInt(path.Length / SampleSpacing))];
             Vector2 min = Vector2.positiveInfinity;
             Vector2 max = Vector2.negativeInfinity;
@@ -92,16 +99,15 @@ namespace Unbounded.UI
                 max = Vector2.Max(max, points[i]);
             }
 
-            Vector2 room = ((RectTransform)transform).rect.size - 2f * Margin * Vector2.one;
             Vector2 size = max - min;
-            _centre = (min + max) * 0.5f;
-            _scale = Mathf.Min(room.x / size.x, room.y / size.y);
+            centre = (min + max) * 0.5f;
+            scale = Mathf.Min(room.x / size.x, room.y / size.y);
             for (int i = 0; i < points.Length; i++)
             {
-                points[i] = (points[i] - _centre) * _scale;
+                points[i] = (points[i] - centre) * scale;
             }
 
-            _outline.Show(points);
+            return points;
         }
     }
 }

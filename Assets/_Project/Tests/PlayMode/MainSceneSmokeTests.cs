@@ -1657,7 +1657,7 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(race.Race.Phase, Is.EqualTo(RacePhase.Racing));
 
             GameObject finishScreen = hud.transform.Find("Finish Screen").gameObject;
-            Text summary = finishScreen.transform.Find("Summary").GetComponent<Text>();
+            Transform own = finishScreen.transform.Find("Your Race");
             Assert.That(finishScreen.activeSelf, Is.False, "The finish screen must stay hidden during the Race.");
 
             // The Race flow records Laps from the validated Lap events; driving
@@ -1671,8 +1671,10 @@ namespace Unbounded.Tests.PlayMode
 
             Assert.That(race.Race.Phase, Is.EqualTo(RacePhase.Finished));
             Assert.That(finishScreen.activeSelf, Is.True, "The finish screen must appear once the Race ends.");
-            Assert.That(summary.text, Does.Contain("TIME"), "The finish screen must show the Race time.");
-            Assert.That(summary.text, Does.Contain("LAP 1"), "The finish screen must show every Lap time.");
+            foreach (string time in new[] { "Time", "Lap 1", "Lap 2", "Lap 3" })
+            {
+                Assert.That(own.Find(time).GetComponent<Text>().text, Does.Match(@"^\d+:\d\d\.\d\d$"), time);
+            }
 
             string[] drivers = finishScreen.GetComponentsInChildren<Text>()
                 .Where(text => text.name == "Driver" && text.transform.parent.name.StartsWith("Row"))

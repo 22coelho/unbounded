@@ -24,8 +24,11 @@ namespace Unbounded.App
         private const float SensitivityStep = 0.05f;
         private const float HintSeconds = 6f;
 
-        /// <summary>How long a Track stays chosen in the main menu before its scene is loaded.</summary>
-        private const float TrackSettleSeconds = 0.6f;
+        /// <summary>
+        /// How long after the finish its menu starts to listen. Nitro and Confirm
+        /// are one button, and a press meant for the car must not choose anything.
+        /// </summary>
+        private const float FinishMenuDelay = 1.5f;
 
         private const string ControlHint = "SPACE / B  DRIFT    |    R / Y  RESET";
 
@@ -36,6 +39,7 @@ namespace Unbounded.App
         [SerializeField] private PlayerCarLook _look;
         [SerializeField] private CarScreen _carScreen;
         [SerializeField] private MainScreen _mainScreen;
+        [SerializeField] private TrackScreen _trackScreen;
         [SerializeField] private int _track;
         [SerializeField] private int _totalLaps = RaceState.DefaultLaps;
         [SerializeField] private float _countdownSeconds = RaceState.DefaultCountdown;
@@ -79,18 +83,16 @@ namespace Unbounded.App
         private readonly BestLapRecord[] _records =
             CarChoice.Bodies.Select(_ => new BestLapRecord()).ToArray();
 
-        private readonly MenuCursor _pauseMenu =
-            new MenuCursor(RaceHud.PauseRows, row => row >= RaceHud.RestartRow);
+        private readonly MenuCursor _pauseMenu = new MenuCursor(PausePanel.Rows, false);
+        private readonly MenuCursor _finishMenu = new MenuCursor(FinishPanel.Rows, false);
+        private float _finishMenuIn = FinishMenuDelay;
 
         // The car the Race is driven in; the car screen may show another.
         private CarChoice _car;
         private bool _skipMainMenu;
 
-        // The main menu may show another Track than the one this scene holds,
-        // until its scene takes over and opens the menu on the same row.
+        // The next Track's scene opens its main menu on the tile the player left.
         private static int _arrivalRow = MainScreenPanel.StartRow;
-        private TrackChoice _chosenTrack;
-        private float _trackSettling;
         private bool _leaving;
 
         /// <summary>The best Lap in the car the Race is driven in.</summary>
@@ -106,13 +108,16 @@ namespace Unbounded.App
         public bool IsPaused => _paused;
 
         /// <summary>
-        /// Whether the main screen is up, or the car screen opened from it. The
+        /// Whether the main screen is up, or the car or Track screen opened from it. The
         /// cars stand on the Grid and the Countdown waits.
         /// </summary>
         public bool IsInMainMenu { get; private set; }
 
         /// <summary>Whether the player is choosing a car. The cars stand on the Grid then.</summary>
         public bool IsChoosingCar => _carScreen != null && _carScreen.IsOpen;
+
+        /// <summary>Whether the player is choosing a Track.</summary>
+        public bool IsChoosingTrack => _trackScreen != null && _trackScreen.IsOpen;
 
         /// <summary>
         /// Whether best Laps and settings are written to disk. Off while the
@@ -145,8 +150,12 @@ namespace Unbounded.App
             _carScreen = carScreen;
         }
 
-        /// <summary>Wires the screen the game opens on when the scene is built from the editor.</summary>
-        public void ConfigureMainScreen(MainScreen mainScreen) => _mainScreen = mainScreen;
+        /// <summary>Wires the screen the game opens on, and the one for the Track, when the scene is built from the editor.</summary>
+        public void ConfigureMainScreen(MainScreen mainScreen, TrackScreen trackScreen)
+        {
+            _mainScreen = mainScreen;
+            _trackScreen = trackScreen;
+        }
 
         /// <summary>Tells the Race which Track it is on when the scene is built from the editor.</summary>
         public void ConfigureTrack(TrackChoice track) => _track = track.Index;
@@ -205,6 +214,8 @@ namespace Unbounded.App
             _goRemaining = 0f;
             _hintRemaining = 0f;
             _bestLapImprovedThisRace = false;
+            _finishMenuIn = FinishMenuDelay;
+            _finishMenu.Reset();
             _lastPhase = _race.Phase;
             ForgetResults();
             ForgetGaps();
@@ -384,6 +395,11 @@ namespace Unbounded.App
                 _hintRemaining = Mathf.Max(0f, _hintRemaining - Time.deltaTime);
             }
 
+            if (_race.Phase == RacePhase.Finished && RunFinishMenu())
+            {
+                return;
+            }
+
             // The same button resets to the Track while racing and restarts the
             // Race when the finish screen is up, where there is nothing to reset.
             if (_race.Phase == RacePhase.Finished && _input != null && _input.ResetPressed)
@@ -417,7 +433,6 @@ namespace Unbounded.App
             }
 
             IsInMainMenu = true;
-            _chosenTrack = Track;
             AudioListener.pause = true;
             _input.IgnoreHeldMenuControls();
             _hud?.SetVisible(false);
@@ -440,6 +455,10 @@ namespace Unbounded.App
                 _carScreen.Close();
                 ShowCar(_car);
             }
+            else if (IsChoosingTrack)
+            {
+                _trackScreen.Close();
+            }
             else
             {
                 _mainScreen.Close();
@@ -461,6 +480,12 @@ namespace Unbounded.App
                 return;
             }
 
+            if (IsChoosingTrack)
+            {
+                ChooseTrack();
+                return;
+            }
+
             switch (_mainScreen.Step(_input))
             {
                 case MainScreen.Outcome.StartRace:
@@ -472,15 +497,18 @@ namespace Unbounded.App
                     _input.IgnoreHeldMenuControls();
                     _carScreen.Open(_look);
                     return;
-                case MainScreen.Outcome.StepTrack:
-                    _chosenTrack = _chosenTrack.Step(_mainScreen.Direction);
-                    _trackSettling = TrackSettleSeconds;
-                    break;
+                case MainScreen.Outcome.ChooseTrack:
+                    _mainScreen.Close();
+                    _input.IgnoreHeldMenuControls();
+                    _trackScreen.Open(Track, track => track.Equals(Track)
+                        ? BestLap.Time
+                        : PlayerSettingsStore.LoadBestLap(_car, track));
+                    return;
                 case MainScreen.Outcome.Quit:
                     Quit();
                     return;
                 case MainScreen.Outcome.Adjust:
-                    Adjust(_mainScreen.Row, _mainScreen.Direction);
+                    Adjust(_mainScreen.Row == MainScreenPanel.VolumeRow, _mainScreen.Direction);
                     break;
                 case MainScreen.Outcome.ClearBestLap:
                     ClearBestLap();
@@ -488,56 +516,47 @@ namespace Unbounded.App
             }
 
             ShowMainScreen();
-            GoToTheChosenTrack();
         }
 
-        private void ShowMainScreen()
-        {
-            float best = _chosenTrack.Equals(Track)
-                ? BestLap.Time
-                : PlayerSettingsStore.LoadBestLap(_car, _chosenTrack);
-            _mainScreen.Show(_car, _chosenTrack, _settings, best > 0f, best);
-        }
+        private void ShowMainScreen() =>
+            _mainScreen.Show(_car, Track, _settings, BestLap.HasTime, BestLap.Time);
 
-        /// <summary>
-        /// Loads the chosen Track's scene once the choice has settled, or at once
-        /// when the player moves on to another row, so every other row acts on the
-        /// Track that is shown.
-        /// </summary>
-        private void GoToTheChosenTrack()
+        private void ChooseTrack()
         {
-            if (_chosenTrack.Equals(Track))
+            ChoiceOutcome outcome = _trackScreen.Step(_input);
+            if (outcome == ChoiceOutcome.StillChoosing)
             {
                 return;
             }
 
-            _trackSettling -= Time.unscaledDeltaTime;
-            if (_trackSettling > 0f && _mainScreen.Row == MainScreenPanel.TrackRow)
+            if (outcome == ChoiceOutcome.Back || _trackScreen.Choice.Equals(Track))
             {
+                _trackScreen.Close();
+                OpenMainMenu(MainScreenPanel.TrackRow);
                 return;
             }
 
             _leaving = true;
-            _arrivalRow = _mainScreen.Row;
+            _arrivalRow = MainScreenPanel.TrackRow;
             SaveSettings();
             if (SavesProgress)
             {
-                PlayerSettingsStore.SaveTrack(_chosenTrack);
+                PlayerSettingsStore.SaveTrack(_trackScreen.Choice);
             }
 
-            _mainScreen.ShowLoading();
-            SceneManager.LoadScene(_chosenTrack.Scene);
+            _trackScreen.ShowLoading();
+            SceneManager.LoadScene(_trackScreen.Choice.Scene);
         }
 
         private void ChooseCar()
         {
-            CarScreen.Outcome outcome = _carScreen.Step(_input);
-            if (outcome == CarScreen.Outcome.StillChoosing)
+            ChoiceOutcome outcome = _carScreen.Step(_input);
+            if (outcome == ChoiceOutcome.StillChoosing)
             {
                 return;
             }
 
-            bool chosen = outcome == CarScreen.Outcome.Done;
+            bool chosen = outcome == ChoiceOutcome.Done;
             _carScreen.Close();
             ShowCar(chosen ? _look.Choice : _car);
             if (chosen && SavesProgress)
@@ -1053,7 +1072,7 @@ namespace Unbounded.App
 
             if (_paused)
             {
-                _hud.ShowPauseMenu(_settings, _pauseMenu.Row, BestLap.HasTime, BestLap.Time);
+                _hud.ShowPauseMenu(Track.Name, _settings, _pauseMenu.Row, BestLap.HasTime, BestLap.Time);
             }
 
             RefreshStandings();
@@ -1063,8 +1082,8 @@ namespace Unbounded.App
             if (_race.Phase == RacePhase.Finished)
             {
                 RefreshResults();
-                _hud.ShowFinish(_race.RaceTime, BestLap.Time, BestLap.HasTime,
-                    _race.LapTimes, _bestLapImprovedThisRace, _results);
+                _hud.ShowFinish(Track.Name, _race.RaceTime, BestLap.Time,
+                    _race.LapTimes, _bestLapImprovedThisRace, _results, _finishMenu.Row);
             }
             else
             {
@@ -1073,8 +1092,8 @@ namespace Unbounded.App
         }
 
         /// <summary>
-        /// Moves between the rows of the pause screen: nudges the selected
-        /// setting, restarts the Race, or leaves it.
+        /// Moves between the tiles of the pause screen: nudges the selected
+        /// setting, goes on with the Race, restarts it, or leaves it.
         /// </summary>
         private void HandlePauseMenu()
         {
@@ -1088,7 +1107,7 @@ namespace Unbounded.App
                 ClearBestLap();
             }
 
-            // The reset button restarts the Race whichever row is selected.
+            // The reset button restarts the Race whichever tile is selected.
             if (_input.ResetPressed)
             {
                 RestartRace();
@@ -1096,30 +1115,70 @@ namespace Unbounded.App
             }
 
             int direction = _pauseMenu.Step(_input.MenuNavigate, Time.unscaledDeltaTime);
-            if (_pauseMenu.Row < RaceHud.RestartRow)
+            switch (_pauseMenu.Row)
             {
-                if (direction != 0)
-                {
-                    Adjust(_pauseMenu.Row, direction);
-                }
-            }
-            else if (direction != 0 || _input.ConfirmPressed)
-            {
-                if (_pauseMenu.Row == RaceHud.RestartRow)
-                {
+                case PausePanel.VolumeRow:
+                case PausePanel.SteeringRow:
+                    if (direction != 0)
+                    {
+                        Adjust(_pauseMenu.Row == PausePanel.VolumeRow, direction);
+                    }
+
+                    break;
+                case PausePanel.ResumeRow when _input.ConfirmPressed:
+                    SetPaused(false);
+                    _input.IgnoreHeldNitro();
+                    break;
+                case PausePanel.RestartRow when _input.ConfirmPressed:
                     RestartRace();
-                }
-                else
-                {
+                    break;
+                case PausePanel.MainMenuRow when _input.ConfirmPressed:
                     ReturnToMainMenu();
-                }
+                    break;
             }
         }
 
-        /// <summary>Nudges the volume, on row 0, or the steering.</summary>
-        private void Adjust(int row, float direction)
+        /// <summary>Moves between the tiles of the finish screen. Returns whether one of them was chosen.</summary>
+        private bool RunFinishMenu()
         {
-            _settings = row == 0
+            if (_input == null)
+            {
+                return false;
+            }
+
+            if (_finishMenuIn > 0f)
+            {
+                _finishMenuIn -= Time.unscaledDeltaTime;
+                _input.IgnoreHeldMenuControls();
+                return false;
+            }
+
+            _finishMenu.Step(_input.MenuNavigate, Time.unscaledDeltaTime);
+            if (!_input.ConfirmPressed)
+            {
+                return false;
+            }
+
+            switch (_finishMenu.Row)
+            {
+                case FinishPanel.AgainRow:
+                    RestartRace();
+                    break;
+                case FinishPanel.MainMenuRow:
+                    ReturnToMainMenu();
+                    break;
+                default:
+                    Quit();
+                    break;
+            }
+
+            return true;
+        }
+
+        /// <summary>Nudges the volume or the steering.</summary>
+        private void Adjust(bool volume, float direction)
+        {
+            _settings = volume
                 ? _settings.WithMasterVolume(_settings.MasterVolume + direction * VolumeStep)
                 : _settings.WithSteeringSensitivity(
                     _settings.SteeringSensitivity + direction * SensitivityStep);

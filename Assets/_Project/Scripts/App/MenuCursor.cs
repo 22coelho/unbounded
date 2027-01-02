@@ -1,13 +1,12 @@
-using System;
 using UnityEngine;
 
 namespace Unbounded.App
 {
     /// <summary>
-    /// Moves through the rows of a menu. The vertical axis steps the row on each
-    /// push. The horizontal axis acts on the row at once, and repeats while held
-    /// if the row is a value. A push that selected a row does nothing sideways
-    /// until it is back at centre.
+    /// Moves along the tiles of a menu. Sideways steps to the next tile on each
+    /// push. Up and down change the value of the selected tile at once, and
+    /// repeat while held. A push that selected a tile changes nothing until it
+    /// is back at centre.
     /// </summary>
     public sealed class MenuCursor
     {
@@ -16,35 +15,33 @@ namespace Unbounded.App
         private const float RepeatInterval = 0.1f;
 
         private readonly int _rows;
-        private readonly Predicate<int> _isAction;
         private readonly bool _wraps;
-        private bool _axisHeld;
-        private bool _verticalHeld;
+        private bool _valueHeld;
+        private bool _selectHeld;
         private bool _pushSpent;
         private float _repeat;
 
-        /// <param name="isAction">Tells the rows that do something once from those that hold a value.</param>
-        /// <param name="wraps">Whether a step past the last row goes to the first, and the other way round.</param>
-        public MenuCursor(int rows, Predicate<int> isAction, bool wraps = true)
+        /// <param name="wraps">Whether a step past the last tile goes to the first, and the other way round.</param>
+        public MenuCursor(int rows, bool wraps = true)
         {
             _rows = rows;
-            _isAction = isAction;
             _wraps = wraps;
         }
 
+        /// <summary>The selected tile, counting from zero on the left.</summary>
         public int Row { get; private set; }
 
-        /// <summary>Goes to a row and forgets every push so far.</summary>
+        /// <summary>Goes to a tile and forgets every push so far.</summary>
         public void Reset(int row = 0)
         {
             Row = row;
-            _axisHeld = false;
-            _verticalHeld = false;
+            _valueHeld = false;
+            _selectHeld = false;
             _pushSpent = false;
             _repeat = 0f;
         }
 
-        /// <summary>Reads one frame of input. Returns -1 or 1 when the row is to act in that direction.</summary>
+        /// <summary>Reads one frame of input. Returns 1 when the value is to go up, -1 when it is to go down.</summary>
         public int Step(Vector2 navigate, float seconds)
         {
             if (navigate == Vector2.zero)
@@ -53,38 +50,38 @@ namespace Unbounded.App
             }
 
             // In a diagonal push the larger axis counts, and a tie selects,
-            // because moving a row loses nothing.
-            if (Mathf.Abs(navigate.y) > Threshold)
+            // because moving along loses nothing.
+            if (Mathf.Abs(navigate.x) > Threshold)
             {
-                if (!_verticalHeld && Mathf.Abs(navigate.y) >= Mathf.Abs(navigate.x))
+                if (!_selectHeld && Mathf.Abs(navigate.x) >= Mathf.Abs(navigate.y))
                 {
-                    _verticalHeld = true;
+                    _selectHeld = true;
                     _pushSpent = true;
-                    int next = Row + (navigate.y > 0f ? -1 : 1);
+                    int next = Row + (navigate.x > 0f ? 1 : -1);
                     Row = _wraps ? (next + _rows) % _rows : Mathf.Clamp(next, 0, _rows - 1);
                 }
             }
             else
             {
-                _verticalHeld = false;
+                _selectHeld = false;
             }
 
-            if (_pushSpent || Mathf.Abs(navigate.x) <= Threshold)
+            if (_pushSpent || Mathf.Abs(navigate.y) <= Threshold)
             {
-                _axisHeld = false;
+                _valueHeld = false;
                 return 0;
             }
 
-            int direction = navigate.x > 0f ? 1 : -1;
-            if (!_axisHeld)
+            int direction = navigate.y > 0f ? 1 : -1;
+            if (!_valueHeld)
             {
-                _axisHeld = true;
+                _valueHeld = true;
                 _repeat = RepeatDelay;
                 return direction;
             }
 
             _repeat -= seconds;
-            if (_isAction(Row) || _repeat > 0f)
+            if (_repeat > 0f)
             {
                 return 0;
             }

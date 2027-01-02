@@ -89,7 +89,7 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(_race.IsChoosingCar, Is.False, "No button may open it while racing.");
 
             yield return Tap(Key.Escape);
-            Assert.That(PauseText, Does.Contain("RESTART RACE").And.Not.Contain("CAR"));
+            Assert.That(Tiles, Does.Contain("RESTART").And.Not.Contain("CAR"));
             yield return Tap(Key.C);
             Assert.That(_race.IsChoosingCar, Is.False, "Nor from the pause screen.");
             yield return Tap(Key.Escape);
@@ -100,8 +100,7 @@ namespace Unbounded.Tests.PlayMode
             }
 
             yield return Frames();
-            Text prompt = GameObject.Find("Finish Screen/Prompt").GetComponent<Text>();
-            Assert.That(prompt.text, Does.Contain("MAIN MENU").And.Not.Contain("CAR"));
+            Assert.That(Tiles, Does.Contain("MAIN MENU").And.Not.Contain("CAR"));
             yield return Tap(Key.C);
             yield return Button(GamepadButton.X);
             Assert.That(_race.IsChoosingCar, Is.False, "Nor from the finish screen.");
@@ -124,7 +123,6 @@ namespace Unbounded.Tests.PlayMode
 
             yield return Tap(Key.RightArrow);
             yield return Tap(Key.DownArrow);
-            yield return Tap(Key.RightArrow);
             Assert.That(_look.Choice, Is.EqualTo(new CarChoice(1, 1)), "The preview must follow the menu.");
 
             Transform view = Camera.main.transform;
@@ -139,7 +137,7 @@ namespace Unbounded.Tests.PlayMode
             AssertShown(CarChoice.Default);
             Assert.That(Drawn(cars).SetEquals(drawn), Is.True, "The main screen must show what it did before.");
 
-            yield return Tap(Key.UpArrow);
+            yield return Tap(Key.LeftArrow);
             yield return Tap(Key.Enter);
             Assert.That(_race.IsInMainMenu, Is.False);
             string[] raced = Names(Drawn(cars));
@@ -149,17 +147,15 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator DoneSavesTheChoiceAndTheRaceIsDrivenInIt([Values("enter", "A", "right")] string confirm)
+        public IEnumerator DoneSavesTheChoiceAndTheRaceIsDrivenInIt([Values("enter", "A")] string confirm)
         {
             yield return LoadMainScreen();
             yield return OpenCarScreen();
             yield return Tap(Key.LeftArrow);
             yield return Tap(Key.DownArrow);
-            yield return Tap(Key.RightArrow);
-            yield return Tap(Key.RightArrow);
-            yield return Tap(Key.Enter);
-            Assert.That(_race.IsChoosingCar, Is.True, "Enter acts on the DONE row only.");
             yield return Tap(Key.DownArrow);
+            yield return Tap(Key.DownArrow);
+            yield return Tap(Key.UpArrow);
             yield return Press(confirm);
 
             var chosen = new CarChoice(CarChoice.Bodies.Count - 1, 2);
@@ -167,7 +163,7 @@ namespace Unbounded.Tests.PlayMode
             Assert.That(_race.IsInMainMenu, Is.True);
             Assert.That(PlayerSettingsStore.LoadCar(), Is.EqualTo(chosen));
 
-            yield return Tap(Key.UpArrow);
+            yield return Tap(Key.LeftArrow);
             yield return Tap(Key.Enter);
             Assert.That(_race.IsInMainMenu, Is.False);
             Assert.That(_race.Race.Phase, Is.EqualTo(RacePhase.Countdown));
@@ -181,9 +177,9 @@ namespace Unbounded.Tests.PlayMode
         public IEnumerator ThePressThatOpensTheScreenDoesNothingInIt()
         {
             yield return LoadMainScreen();
-            yield return Tap(Key.DownArrow);
             yield return Hold(Key.RightArrow);
-            Assert.That(_race.IsChoosingCar, Is.True, "Right must open it too, as on the other rows.");
+            yield return Hold(Key.RightArrow, Key.Enter);
+            Assert.That(_race.IsChoosingCar, Is.True);
             yield return new WaitForSecondsRealtime(0.6f);
             Assert.That(_look.Choice, Is.EqualTo(CarChoice.Default));
             yield return Hold();
@@ -339,7 +335,7 @@ namespace Unbounded.Tests.PlayMode
             var preview = Object.FindAnyObjectByType<CarPreviewCamera>();
             for (int i = 0; i < 180; i++)
             {
-                preview.Step(2f / 14f, 0.3f);
+                preview.Step(2f / 14f, Rect.MinMaxRect(0.3f, 0.2f, 1f, 1f));
                 Vector3 lens = preview.transform.position;
                 Vector3 car = _look.transform.position + Vector3.up * 0.7f;
                 Assert.That(Vector3.Distance(lens, car), Is.LessThan(CarPreviewCamera.Distance + 0.5f));
@@ -383,8 +379,9 @@ namespace Unbounded.Tests.PlayMode
             .Select(part => part.GetComponentInParent<CarController>().name + "/" + part.name)
             .OrderBy(name => name, System.StringComparer.Ordinal).ToArray();
 
-        private static string PauseText => Object.FindAnyObjectByType<RaceHud>().transform
-            .Find("Pause Screen/Summary").GetComponent<Text>().text;
+        /// <summary>What the tiles of the pause or finish screen say.</summary>
+        private static string Tiles => string.Join(" ", Object.FindAnyObjectByType<RaceHud>()
+            .GetComponentsInChildren<MenuTile>().Select(tile => tile.Value));
 
         private IEnumerator LoadMainScreen()
         {
@@ -396,7 +393,7 @@ namespace Unbounded.Tests.PlayMode
 
         private IEnumerator OpenCarScreen()
         {
-            yield return Tap(Key.DownArrow);
+            yield return Tap(Key.RightArrow);
             yield return Tap(Key.Enter);
             Assert.That(_race.IsChoosingCar, Is.True, "Enter on YOUR CAR must open the car screen.");
         }
@@ -405,7 +402,7 @@ namespace Unbounded.Tests.PlayMode
             how == "escape" ? Tap(Key.Escape) : Button(how == "B" ? GamepadButton.B : GamepadButton.Start);
 
         private IEnumerator Press(string confirm) =>
-            confirm == "A" ? Button(GamepadButton.A) : Tap(confirm == "enter" ? Key.Enter : Key.RightArrow);
+            confirm == "A" ? Button(GamepadButton.A) : Tap(Key.Enter);
 
         private IEnumerator Load()
         {

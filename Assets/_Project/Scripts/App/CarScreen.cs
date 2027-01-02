@@ -5,24 +5,17 @@ using UnityEngine;
 namespace Unbounded.App
 {
     /// <summary>
-    /// The screen for choosing a car. Every change shows on the player's own car
-    /// at once. It opens from the main screen only, where the cars stand on the
-    /// Grid, so nobody changes car in the middle of a Race.
+    /// The screen for choosing a car: sideways for the car, up and down for its
+    /// colour. Every change shows on the player's own car at once. It opens from
+    /// the main screen only, where the cars stand on the Grid, so nobody changes
+    /// car in the middle of a Race.
     /// </summary>
     public sealed class CarScreen : MonoBehaviour
     {
-        public enum Outcome
-        {
-            StillChoosing,
-            Back,
-            Done
-        }
-
         [SerializeField] private CarScreenPanel _panel;
         [SerializeField] private CarPreviewCamera _preview;
 
-        private readonly MenuCursor _cursor =
-            new MenuCursor(CarScreenPanel.Rows, row => row == CarScreenPanel.DoneRow);
+        private readonly MenuCursor _cars = new MenuCursor(CarChoice.Bodies.Count);
 
         private PlayerCarLook _look;
 
@@ -38,12 +31,12 @@ namespace Unbounded.App
         public void Open(PlayerCarLook look)
         {
             _look = look;
-            _cursor.Reset();
+            _cars.Reset(look.Choice.Body);
             IsOpen = true;
             _panel.gameObject.SetActive(true);
-            _panel.Show(_look.Choice, _cursor.Row);
+            _panel.Show(_look.Choice);
             _preview.Begin(_look);
-            _preview.Step(0f, _panel.Share);
+            _preview.Step(0f, _panel.Free);
         }
 
         public void Close()
@@ -54,29 +47,37 @@ namespace Unbounded.App
         }
 
         /// <summary>Reads one frame of input and moves the camera on.</summary>
-        public Outcome Step(PlayerInputReader input)
+        public ChoiceOutcome Step(PlayerInputReader input)
         {
             if (input.BackPressed || input.PausePressed)
             {
-                return Outcome.Back;
+                return ChoiceOutcome.Back;
             }
 
-            int direction = _cursor.Step(input.MenuNavigate, Time.unscaledDeltaTime);
-            if (_cursor.Row == CarScreenPanel.DoneRow && (direction != 0 || input.ConfirmPressed))
+            if (input.ConfirmPressed)
             {
-                return Outcome.Done;
+                return ChoiceOutcome.Done;
             }
 
-            if (direction != 0)
+            // Down goes on to the next colour, as it goes down a list.
+            int up = _cars.Step(input.MenuNavigate, Time.unscaledDeltaTime);
+            CarChoice choice = new CarChoice(_cars.Row, _look.Choice.Paint).StepPaint(-up);
+            if (!choice.Equals(_look.Choice))
             {
-                _look.Show(_cursor.Row == CarScreenPanel.CarRow
-                    ? _look.Choice.StepBody(direction)
-                    : _look.Choice.StepPaint(direction));
+                _look.Show(choice);
+                _panel.Show(choice);
             }
 
-            _panel.Show(_look.Choice, _cursor.Row);
-            _preview.Step(Time.unscaledDeltaTime, _panel.Share);
-            return Outcome.StillChoosing;
+            _preview.Step(Time.unscaledDeltaTime, _panel.Free);
+            return ChoiceOutcome.StillChoosing;
         }
+    }
+
+    /// <summary>What one frame on the car or Track screen came to.</summary>
+    public enum ChoiceOutcome
+    {
+        StillChoosing,
+        Back,
+        Done
     }
 }

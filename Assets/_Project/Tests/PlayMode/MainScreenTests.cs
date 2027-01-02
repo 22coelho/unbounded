@@ -108,7 +108,7 @@ namespace Unbounded.Tests.PlayMode
             yield return Open();
             AssertOnMainScreen(MainScreenPanel.StartRow);
             Assert.That(_look.Choice, Is.EqualTo(new CarChoice(1, 4)), "The player's own car must be on show.");
-            Assert.That(Line("Row 1 Value"), Is.EqualTo("KAMURO"));
+            Assert.That(Line("Main/Row/Car/Value"), Is.EqualTo("KAMURO"));
             Assert.That(Object.FindAnyObjectByType<RaceHud>().GetComponent<Canvas>().enabled, Is.False);
 
             float countdown = _race.Race.CountdownRemaining;
@@ -144,11 +144,11 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator StartRaceRunsTheWholeCountdown([Values("enter", "A", "right")] string confirm)
+        public IEnumerator StartRaceRunsTheWholeCountdown([Values("enter", "A")] string confirm)
         {
             yield return Open();
             float whole = _race.Race.CountdownRemaining;
-            yield return confirm == "A" ? Button(GamepadButton.A) : Tap(confirm == "enter" ? Key.Enter : Key.RightArrow);
+            yield return confirm == "A" ? Button(GamepadButton.A) : Tap(Key.Enter);
             Assert.That(_race.IsInMainMenu, Is.False);
             Assert.That(_screen.IsOpen, Is.False);
             Assert.That(AudioListener.pause, Is.False);
@@ -167,7 +167,7 @@ namespace Unbounded.Tests.PlayMode
         public IEnumerator YourCarSavesTheChoiceAndComesBack()
         {
             yield return Open();
-            yield return Tap(Key.DownArrow);
+            yield return Tap(Key.RightArrow);
             yield return Tap(Key.Enter);
             Assert.That(_race.IsChoosingCar, Is.True);
             yield return Tap(Key.RightArrow);
@@ -179,12 +179,9 @@ namespace Unbounded.Tests.PlayMode
             yield return Tap(Key.Enter);
             yield return Tap(Key.RightArrow);
             yield return Tap(Key.DownArrow);
-            yield return Tap(Key.RightArrow);
-            yield return Tap(Key.DownArrow);
-            Assert.That(GameObject.Find("Car Menu/Panel/DONE").GetComponent<Text>().text, Is.EqualTo("> DONE"));
 
             // Held on, the press must not open the car screen again.
-            yield return Hold(Key.RightArrow);
+            yield return Hold(Key.Enter);
             yield return new WaitForSecondsRealtime(0.6f);
             AssertOnMainScreen(MainScreenPanel.CarRow);
             yield return Hold();
@@ -194,13 +191,16 @@ namespace Unbounded.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator ThePressThatTurnsThePageChangesNothing([Values(Key.RightArrow, Key.LeftArrow)] Key key)
+        public IEnumerator ThePressThatTurnsThePageChangesNothing()
         {
             yield return Open();
-            yield return Tap(Key.DownArrow);
-            yield return Tap(Key.DownArrow);
-            yield return Tap(Key.DownArrow);
-            yield return Hold(key);
+            for (int i = 0; i < 3; i++)
+            {
+                yield return Tap(Key.RightArrow);
+            }
+
+            // The arrow goes down with Enter, and both stay down.
+            yield return Hold(Key.UpArrow, Key.Enter);
             yield return new WaitForSecondsRealtime(0.6f);
             Assert.That(_screen.ShowsSettings, Is.True);
             Assert.That(Volume, Is.EqualTo(0.5f).Within(0.001f));
@@ -208,11 +208,11 @@ namespace Unbounded.Tests.PlayMode
 
             for (int i = 0; i < 3; i++)
             {
-                yield return Tap(Key.DownArrow);
+                yield return Tap(Key.RightArrow);
             }
 
             Assert.That(_screen.Row, Is.EqualTo(MainScreenPanel.BackRow));
-            yield return Hold(key);
+            yield return Hold(Key.UpArrow, Key.Enter);
             yield return new WaitForSecondsRealtime(0.6f);
             AssertOnMainScreen(MainScreenPanel.SettingsRow);
             Assert.That(Volume, Is.EqualTo(0.5f).Within(0.001f));
@@ -223,23 +223,23 @@ namespace Unbounded.Tests.PlayMode
         {
             PlayerSettingsStore.SaveBestLap(61.5f);
             yield return Open();
-            Assert.That(Line("Best Lap"), Does.Contain(RaceClock.Format(61.5f)));
-            yield return Tap(Key.DownArrow);
-            yield return Tap(Key.DownArrow);
-            yield return Tap(Key.DownArrow);
-            yield return Tap(Key.Enter);
+            Assert.That(BestLap, Does.Contain(RaceClock.Format(61.5f)));
             yield return Tap(Key.RightArrow);
+            yield return Tap(Key.RightArrow);
+            yield return Tap(Key.RightArrow);
+            yield return Tap(Key.Enter);
+            yield return Tap(Key.UpArrow);
             Assert.That(Volume, Is.EqualTo(0.55f).Within(0.001f));
+            yield return Tap(Key.RightArrow);
             yield return Tap(Key.DownArrow);
-            yield return Tap(Key.LeftArrow);
             Assert.That(PlayerPrefs.GetFloat(SteeringKey), Is.EqualTo(0.95f).Within(0.001f));
 
-            yield return Tap(Key.DownArrow);
             yield return Tap(Key.RightArrow);
-            Assert.That(PlayerSettingsStore.LoadBestLap(), Is.EqualTo(61.5f), "A sideways push must not clear it.");
+            yield return Tap(Key.UpArrow);
+            Assert.That(PlayerSettingsStore.LoadBestLap(), Is.EqualTo(61.5f), "Up must not clear it.");
             yield return Tap(Key.Enter);
             Assert.That(PlayerSettingsStore.LoadBestLap(), Is.Zero);
-            Assert.That(Line("Best Lap"), Does.Contain("--:--.--"));
+            Assert.That(Line("Settings/Row/Clear Best Lap/Caption"), Does.Contain("no time yet"));
 
             yield return Button(GamepadButton.B);
             AssertOnMainScreen(MainScreenPanel.SettingsRow);
@@ -252,22 +252,20 @@ namespace Unbounded.Tests.PlayMode
             PlayerSettingsStore.SaveBestLap(61.5f);
             PlayerSettingsStore.SaveBestLap(72.25f, null, other);
             yield return Open();
-            Assert.That(Line("Best Lap"), Does.Contain(RaceClock.Format(61.5f)));
+            Assert.That(BestLap, Does.Contain(RaceClock.Format(61.5f)));
 
-            yield return Tap(Key.DownArrow);
+            yield return Tap(Key.RightArrow);
             yield return Tap(Key.Enter);
             yield return Tap(Key.RightArrow);
-            yield return Tap(Key.DownArrow);
-            yield return Tap(Key.DownArrow);
             yield return Tap(Key.Enter);
             Assert.That(_look.Choice, Is.EqualTo(other));
-            Assert.That(Line("Best Lap"), Does.Contain(RaceClock.Format(72.25f)));
+            Assert.That(BestLap, Does.Contain(RaceClock.Format(72.25f)));
 
-            yield return Tap(Key.DownArrow);
-            yield return Tap(Key.DownArrow);
+            yield return Tap(Key.RightArrow);
+            yield return Tap(Key.RightArrow);
             yield return Tap(Key.Enter);
-            yield return Tap(Key.DownArrow);
-            yield return Tap(Key.DownArrow);
+            yield return Tap(Key.RightArrow);
+            yield return Tap(Key.RightArrow);
             yield return Tap(Key.Enter);
             Assert.That(PlayerSettingsStore.LoadBestLap(other), Is.Zero);
             Assert.That(PlayerSettingsStore.LoadBestLap(), Is.EqualTo(61.5f), "Only this car's may be cleared.");
@@ -280,17 +278,17 @@ namespace Unbounded.Tests.PlayMode
             int quits = 0;
             _race.ExitGame = () => quits++;
 
-            yield return Tap(Key.W);
+            yield return Tap(Key.A);
             AssertOnMainScreen(MainScreenPanel.StartRow);
             for (int i = 0; i < 4; i++)
             {
-                yield return Tap(Key.S);
+                yield return Tap(Key.D);
             }
 
             AssertOnMainScreen(MainScreenPanel.QuitRow);
-            yield return Tap(Key.D);
-            yield return Tap(Key.A);
-            Assert.That(quits, Is.Zero, "The steering keys must not end the game.");
+            yield return Tap(Key.W);
+            yield return Tap(Key.S);
+            Assert.That(quits, Is.Zero, "The pedals must not end the game.");
             yield return Tap(Key.Enter);
             Assert.That(quits, Is.EqualTo(1));
             yield return Tap(Key.Q);
@@ -302,7 +300,11 @@ namespace Unbounded.Tests.PlayMode
         {
             yield return OpenAndRace();
             yield return Tap(Key.Escape);
-            yield return Tap(Key.UpArrow);
+            for (int i = 0; i < 4; i++)
+            {
+                yield return Tap(Key.RightArrow);
+            }
+
             yield return Tap(Key.Enter);
             AssertOnMainScreen(MainScreenPanel.StartRow);
             Assert.That(_race.IsPaused, Is.False);
@@ -324,7 +326,7 @@ namespace Unbounded.Tests.PlayMode
             }
 
             yield return Frames();
-            Assert.That(GameObject.Find("Finish Screen/Prompt").GetComponent<Text>().text, Does.Contain("MAIN MENU"));
+            Assert.That(GameObject.Find("Finish Screen/Row/Main Menu"), Is.Not.Null);
             yield return Button(GamepadButton.B);
             yield return Button(GamepadButton.A);
             yield return Tap(Key.Space);
@@ -399,7 +401,9 @@ namespace Unbounded.Tests.PlayMode
         private static float Volume => PlayerPrefs.GetFloat(VolumeKey);
 
         private static string Line(string name) =>
-            GameObject.Find("Main Menu/Panel/" + name).GetComponent<Text>().text;
+            GameObject.Find("Main Menu/" + name).GetComponent<Text>().text;
+
+        private static string BestLap => Line("Main/Strip/Best lap/Value");
 
         private void AssertOnMainScreen(int row)
         {

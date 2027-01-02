@@ -30,8 +30,11 @@ namespace Unbounded.App
         private const float ElevationStep = 4f;
         private const int Smoothing = 4;
 
-        // The car is shorter, but its near end looks larger, and it has to fit beside the menu.
+        // The car is smaller, but its near end looks larger, and it has to fit in
+        // what the menu leaves free. Seen from above, its length takes height too.
         private const float VisibleWidth = 6.6f;
+        private const float VisibleHeight = 1.7f;
+        private const float VisibleLength = 4.6f;
         private const float NarrowestLens = 40f;
         private const float WidestLens = 90f;
 
@@ -112,22 +115,28 @@ namespace Unbounded.App
 
         /// <summary>
         /// Moves on by real seconds. The car stands in the middle of the part of
-        /// the screen, from 0 to 1, that the menu on the left leaves free.
+        /// the screen, from 0 to 1 each way, that the menu leaves free.
         /// </summary>
-        public void Step(float seconds, float menuShare)
+        public void Step(float seconds, Rect free)
         {
             _angle = Mathf.Repeat(_angle + DegreesPerSecond * seconds, 360f);
 
             float aspect = Camera.main != null ? Camera.main.aspect : 16f / 9f;
-            float halfWidth = VisibleWidth / Mathf.Max(0.2f, 1f - menuShare) * 0.5f / Distance;
-            float lens = Mathf.Clamp(
-                2f * Mathf.Rad2Deg * Mathf.Atan(halfWidth / aspect), NarrowestLens, WidestLens);
+            float elevation = ElevationAt(_angle) * Mathf.Deg2Rad;
+            float height = VisibleHeight * Mathf.Cos(elevation) + VisibleLength * Mathf.Sin(elevation);
+            float halfHeight = Mathf.Max(
+                VisibleWidth / Mathf.Max(0.2f, free.width) / aspect, height / Mathf.Max(0.2f, free.height)) *
+                0.5f / Distance;
+            float lens = Mathf.Clamp(2f * Mathf.Rad2Deg * Mathf.Atan(halfHeight), NarrowestLens, WidestLens);
             _camera.Lens.FieldOfView = lens;
 
             Vector3 position = PositionAt(_angle, ElevationAt(_angle));
-            float aside = Mathf.Rad2Deg * Mathf.Atan(menuShare * aspect * Mathf.Tan(lens * 0.5f * Mathf.Deg2Rad));
+            float edge = Mathf.Tan(lens * 0.5f * Mathf.Deg2Rad);
+            float aside = Mathf.Rad2Deg * Mathf.Atan((2f * free.center.x - 1f) * aspect * edge);
+            float above = Mathf.Rad2Deg * Mathf.Atan((2f * free.center.y - 1f) * edge);
             Quaternion look = Quaternion.LookRotation(Aim() - position);
-            transform.SetPositionAndRotation(position, Quaternion.Euler(0f, -aside, 0f) * look);
+            transform.SetPositionAndRotation(
+                position, Quaternion.Euler(0f, -aside, 0f) * look * Quaternion.Euler(above, 0f, 0f));
         }
 
         private Vector3 Aim() => _car.position + Vector3.up * AimHeight;

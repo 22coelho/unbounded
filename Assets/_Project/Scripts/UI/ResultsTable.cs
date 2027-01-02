@@ -24,14 +24,11 @@ namespace Unbounded.UI
             public Text BestLap;
         }
 
-        private const float PlayerRowAlpha = 0.42f;
-        private static readonly Color RowColor = new Color(1f, 1f, 1f, 0.05f);
         private static readonly Color FinishedColor = Color.white;
-        private static readonly Color RacingColor = new Color(0.68f, 0.73f, 0.79f);
+        private static readonly Color RacingColor = MenuPanel.Muted;
 
         [SerializeField] private Row[] _rows = new Row[0];
 
-        private Color _playerColor = new Color(0.12f, 0.75f, 0.69f);
         private RaceResult[] _shown;
         private float _shownWinner = -1f;
 
@@ -39,13 +36,6 @@ namespace Unbounded.UI
         public void Configure(Row[] rows)
         {
             _rows = rows;
-        }
-
-        /// <summary>Marks the player's row in the colour of their car, from the next result on.</summary>
-        public void SetPlayerColor(Color color)
-        {
-            _playerColor = color;
-            _shown = null;
         }
 
         /// <summary>Shows the field in the order given, first place first.</summary>
@@ -77,16 +67,13 @@ namespace Unbounded.UI
                 return;
             }
 
-            row.Background.color = result.IsPlayer
-                ? new Color(_playerColor.r, _playerColor.g, _playerColor.b, PlayerRowAlpha)
-                : RowColor;
+            row.Background.color = result.IsPlayer ? MenuPanel.Red : MenuPanel.Black;
             row.Place.text = (index + 1).ToString();
             row.Driver.text = result.Driver.ToUpperInvariant();
-            row.Driver.fontStyle = result.IsPlayer ? FontStyle.Bold : FontStyle.Normal;
-            row.Time.text = !result.HasFinished ? "STILL RACING"
+            row.Time.text = !result.HasFinished ? "Still racing"
                 : index == 0 || winner <= 0f ? RaceClock.Format(result.TotalTime)
                 : RaceClock.FormatDifference(RaceClock.HundredthsBetween(result.TotalTime, winner));
-            row.Time.color = result.HasFinished ? FinishedColor : RacingColor;
+            row.Time.color = result.HasFinished || result.IsPlayer ? FinishedColor : RacingColor;
             row.BestLap.text = result.BestLap > 0f ? RaceClock.Format(result.BestLap) : "--:--.--";
         }
     }

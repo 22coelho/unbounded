@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Globalization;
-using System.Text;
 using Unbounded.Core;
 using UnityEngine;
 using UnityEngine.UI;
@@ -32,12 +31,9 @@ namespace Unbounded.UI
         [SerializeField] private Text _speedValueText;
         [SerializeField] private Text _speedUnitText;
         [SerializeField] private Text _hintText;
-        [SerializeField] private GameObject _finishScreen;
-        [SerializeField] private Text _finishSummaryText;
-        [SerializeField] private ResultsTable _results;
-        [SerializeField] private GameObject[] _hiddenAtFinish = new GameObject[0];
-        [SerializeField] private GameObject _pauseScreen;
-        [SerializeField] private Text _pauseSummaryText;
+        [SerializeField] private FinishPanel _finish;
+        [SerializeField] private PausePanel _pause;
+        [SerializeField] private CanvasGroup[] _instruments = new CanvasGroup[0];
         [SerializeField] private MonoBehaviour _readoutSource;
         [SerializeField] private RectTransform _nitroFill;
         [SerializeField] private Image _nitroFillImage;
@@ -45,11 +41,6 @@ namespace Unbounded.UI
         [SerializeField] private MonoBehaviour _nitroSource;
         [SerializeField] private MonoBehaviour _speedSource;
         [SerializeField] private Image[] _startLights = new Image[0];
-
-        /// <summary>The rows of the pause screen: two settings, then two that do something.</summary>
-        public const int PauseRows = 4;
-        public const int RestartRow = 2;
-        public const int MainMenuRow = 3;
 
         private const float PositionFlashSeconds = 0.65f;
         private const float SplitSeconds = 3f;
@@ -71,6 +62,7 @@ namespace Unbounded.UI
         private (string Name, int Laps, int Tenths) _shownGapAhead;
         private (string Name, int Laps, int Tenths) _shownGapBehind;
         private int _shownTime = -1;
+        private float _raceTime;
         private int _shownLapTime = -1;
         private int _shownNitro = -1;
         private int _shownSpeed = -1;
@@ -82,7 +74,6 @@ namespace Unbounded.UI
         private float _positionFlash;
         private float _splitRemaining;
         private string _shownCountdown;
-        private string _shownPause;
         private string _shownHint;
         private bool _finishShown;
 
@@ -157,40 +148,30 @@ namespace Unbounded.UI
         }
 
         /// <summary>Wires the Race flow labels and overlays when the scene is built from the editor.</summary>
-        public void ConfigureRace(Text countdownText, Text timerText, GameObject finishScreen,
-            Text finishSummaryText, GameObject pauseScreen, Text pauseSummaryText)
+        /// <param name="instruments">Everything that makes way for the two overlays.</param>
+        public void ConfigureRace(Text countdownText, Text timerText, FinishPanel finish, PausePanel pause,
+            CanvasGroup[] instruments)
         {
             _countdownText = countdownText;
             _timerText = timerText;
-            _finishScreen = finishScreen;
-            _finishSummaryText = finishSummaryText;
-            _pauseScreen = pauseScreen;
-            _pauseSummaryText = pauseSummaryText;
+            _finish = finish;
+            _pause = pause;
+            _instruments = instruments;
 
             if (_countdownText != null)
             {
                 _countdownText.gameObject.SetActive(false);
             }
 
-            if (_finishScreen != null)
+            if (_finish != null)
             {
-                _finishScreen.SetActive(false);
+                _finish.gameObject.SetActive(false);
             }
 
-            if (_pauseScreen != null)
+            if (_pause != null)
             {
-                _pauseScreen.SetActive(false);
+                _pause.gameObject.SetActive(false);
             }
-        }
-
-        /// <summary>
-        /// Wires the results table, and the items that make way for it, when the
-        /// scene is built from the editor.
-        /// </summary>
-        public void ConfigureResults(ResultsTable results, GameObject[] hiddenAtFinish)
-        {
-            _results = results;
-            _hiddenAtFinish = hiddenAtFinish;
         }
 
         /// <summary>Wires the Lap time, best Lap, and split when the scene is built from the editor.</summary>
@@ -213,11 +194,10 @@ namespace Unbounded.UI
             }
         }
 
-        /// <summary>Marks the player on the map and in the results in the colour of their car.</summary>
+        /// <summary>Marks the player on the map in the colour of their car.</summary>
         public void SetPlayerColor(Color color)
         {
             GetComponentInChildren<TrackMap>(true)?.SetPlayerColor(color);
-            _results?.SetPlayerColor(color);
         }
 
         /// <summary>Points the HUD at the object that computes the race.</summary>
@@ -346,6 +326,7 @@ namespace Unbounded.UI
         /// <summary>Shows seconds since the Countdown ended, to hundredths.</summary>
         public void SetRaceTime(float seconds)
         {
+            _raceTime = seconds;
             if (_timerText == null)
             {
                 return;
@@ -457,64 +438,29 @@ namespace Unbounded.UI
         }
 
         /// <summary>
-        /// Shows the finish screen with the total time, every Lap time, the
-        /// best Lap, and the results in the order given by the Race flow. It may
-        /// be called every frame: the results are kept up to date, and the rest
-        /// is written once.
+        /// Shows the finish screen with the total time, every Lap time, and the
+        /// results in the order given by the Race flow. It may be called every
+        /// frame: the results are kept up to date, and the rest is written once.
         /// </summary>
-        public void ShowFinish(float totalTime, float bestLapTime, bool hasBestLap,
-            IReadOnlyList<float> lapTimes, bool newBest, IReadOnlyList<RaceResult> results)
+        public void ShowFinish(string track, float totalTime, float bestLapTime,
+            IReadOnlyList<float> lapTimes, bool newBest, IReadOnlyList<RaceResult> results, int selected)
         {
-            if (_finishScreen == null || _finishSummaryText == null)
+            if (_finish == null)
             {
                 return;
             }
 
-            if (_results != null)
-            {
-                _results.Show(results);
-            }
-
+            _finish.ShowResults(results);
+            _finish.Select(selected);
             if (_finishShown)
             {
                 return;
             }
 
             _finishShown = true;
-            _finishScreen.SetActive(true);
-            SetHiddenAtFinish(true);
-
-            var summary = new StringBuilder();
-            summary.Append("TIME   ").Append(RaceClock.Format(totalTime));
-            if (hasBestLap)
-            {
-                summary.Append("\nBEST LAP   ").Append(RaceClock.Format(bestLapTime));
-            }
-
-            if (newBest)
-            {
-                summary.Append("\nNEW BEST LAP!");
-            }
-
-            if (lapTimes != null && lapTimes.Count > 0)
-            {
-                summary.Append("\n\n");
-                for (int i = 0; i < lapTimes.Count; i++)
-                {
-                    summary.Append("LAP ").Append(i + 1).Append("   ").Append(RaceClock.Format(lapTimes[i]));
-                    if (hasBestLap && RaceClock.Hundredths(lapTimes[i]) == RaceClock.Hundredths(bestLapTime))
-                    {
-                        summary.Append("   BEST");
-                    }
-
-                    if (i < lapTimes.Count - 1)
-                    {
-                        summary.Append('\n');
-                    }
-                }
-            }
-
-            _finishSummaryText.text = summary.ToString();
+            _finish.gameObject.SetActive(true);
+            _finish.ShowTimes(track, totalTime, lapTimes, newBest, bestLapTime);
+            ShowInstruments();
         }
 
         /// <summary>Shows the persistent best Lap, or dashes when none is stored yet.</summary>
@@ -537,111 +483,51 @@ namespace Unbounded.UI
                 : "BEST --:--.--";
         }
 
-        /// <summary>
-        /// Shows the pause screen as a small settings menu: the two adjustable
-        /// preferences, the player's best Lap, and the keys that clear or leave
-        /// it. The selected row is marked with an arrow.
-        /// </summary>
-        public void ShowPauseMenu(GameSettings settings, int selection, bool hasBestLap, float bestLapTime)
+        /// <summary>Shows the pause screen: how the Race stands, the two settings, and the selected tile.</summary>
+        public void ShowPauseMenu(string track, GameSettings settings, int selected, bool hasBestLap, float bestLapTime)
         {
-            if (_pauseScreen == null || _pauseSummaryText == null)
+            if (_pause == null)
             {
                 return;
             }
 
-            if (!_pauseScreen.activeSelf)
-            {
-                _pauseScreen.SetActive(true);
-                _shownPause = null;
-            }
-
-            string text = BuildPauseMenu(settings, selection, hasBestLap, bestLapTime);
-            if (text == _shownPause)
-            {
-                return;
-            }
-
-            _shownPause = text;
-            _pauseSummaryText.text = text;
+            SetPaused(true);
+            _pause.ShowStandings(track, _readout?.CurrentLap ?? 1, _readout?.TotalLaps ?? 1,
+                Mathf.Max(1, _shownPosition), Mathf.Max(1, _shownField), _raceTime);
+            _pause.ShowMenu(settings, selected, hasBestLap, bestLapTime);
         }
 
         public void HideFinish()
         {
-            if (_finishShown)
-            {
-                SetHiddenAtFinish(false);
-            }
-
             _finishShown = false;
-            if (_finishScreen != null && _finishScreen.activeSelf)
+            if (_finish != null && _finish.gameObject.activeSelf)
             {
-                _finishScreen.SetActive(false);
-            }
-        }
-
-        private void SetHiddenAtFinish(bool hidden)
-        {
-            foreach (GameObject item in _hiddenAtFinish)
-            {
-                item.SetActive(!hidden);
+                _finish.gameObject.SetActive(false);
+                ShowInstruments();
             }
         }
 
         /// <summary>Shows or hides the pause screen.</summary>
         public void SetPaused(bool paused)
         {
-            if (_pauseScreen != null && _pauseScreen.activeSelf != paused)
+            if (_pause != null && _pause.gameObject.activeSelf != paused)
             {
-                _pauseScreen.SetActive(paused);
-                if (!paused)
-                {
-                    _shownPause = null;
-                }
+                _pause.gameObject.SetActive(paused);
+                ShowInstruments();
             }
         }
 
-        private static string BuildPauseMenu(
-            GameSettings settings, int selection, bool hasBestLap, float bestLapTime)
+        /// <summary>
+        /// The driving instruments make way for the pause and finish screens.
+        /// They are only made clear, so each still knows whether it is in use.
+        /// </summary>
+        private void ShowInstruments()
         {
-            float volume = Mathf.Clamp01(settings.MasterVolume);
-            float sensitivity = Mathf.InverseLerp(
-                GameSettings.MinSteeringSensitivity,
-                GameSettings.MaxSteeringSensitivity,
-                settings.SteeringSensitivity);
-
-            var menu = new StringBuilder();
-            menu.Append(Row(selection == 0, "MASTER VOLUME", volume,
-                Mathf.RoundToInt(volume * 100f) + "%"));
-            menu.Append('\n');
-            menu.Append(Row(selection == 1, "STEERING      ", sensitivity,
-                settings.SteeringSensitivity.ToString("0.00", CultureInfo.InvariantCulture) + "x"));
-            menu.Append('\n');
-            menu.Append(selection == RestartRow
-                ? "> RESTART RACE   PRESS R / Y"
-                : "  RESTART RACE");
-            menu.Append('\n');
-            menu.Append(selection == MainMenuRow
-                ? "> MAIN MENU   PRESS ENTER / A"
-                : "  MAIN MENU");
-            menu.Append("\n\nBEST LAP   ");
-            menu.Append(hasBestLap ? RaceClock.Format(bestLapTime) : "--:--.--");
-            menu.Append("\n\n");
-            menu.Append("UP / DOWN SELECT    LEFT / RIGHT ADJUST    ENTER / A CONFIRM\n");
-            menu.Append("R / Y RESTART RACE    BACKSPACE / X CLEAR BEST LAP\n");
-            menu.Append("ESC / START RESUME    Q / SELECT QUIT");
-            return menu.ToString();
-        }
-
-        private static string Row(bool selected, string label, float fill, string value)
-        {
-            return (selected ? "> " : "  ") + label + "   " + Meter(fill, 10) + "   " + value;
-        }
-
-        /// <summary>A text bar, so the generated UI needs no slider sprites.</summary>
-        private static string Meter(float fill, int width)
-        {
-            int filled = Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(fill) * width), 0, width);
-            return "[" + new string('#', filled) + new string('-', width - filled) + "]";
+            bool visible = !_finishShown && !(_pause != null && _pause.gameObject.activeSelf);
+            foreach (CanvasGroup instrument in _instruments)
+            {
+                instrument.alpha = visible ? 1f : 0f;
+            }
         }
 
         private void Awake()

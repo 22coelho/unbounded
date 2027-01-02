@@ -9,26 +9,26 @@ namespace Unbounded.Tests.EditMode
         [Test]
         public void AMenuThatWrapsGoesFromTheFirstRowToTheLast()
         {
-            var cursor = new MenuCursor(4, _ => true);
-            Push(cursor, Vector2.up);
+            var cursor = new MenuCursor(4);
+            Push(cursor, Vector2.left);
             Assert.That(cursor.Row, Is.EqualTo(3));
-            Push(cursor, Vector2.down);
+            Push(cursor, Vector2.right);
             Assert.That(cursor.Row, Is.Zero);
         }
 
         [Test]
         public void AMenuThatDoesNotWrapStopsAtItsEnds()
         {
-            var cursor = new MenuCursor(4, _ => true, false);
-            Push(cursor, Vector2.up);
+            var cursor = new MenuCursor(4, false);
+            Push(cursor, Vector2.left);
             Assert.That(cursor.Row, Is.Zero);
             for (int i = 0; i < 6; i++)
             {
-                Push(cursor, Vector2.down);
+                Push(cursor, Vector2.right);
             }
 
             Assert.That(cursor.Row, Is.EqualTo(3));
-            Push(cursor, Vector2.up);
+            Push(cursor, Vector2.left);
             Assert.That(cursor.Row, Is.EqualTo(2));
         }
 

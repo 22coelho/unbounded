@@ -52,27 +52,27 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
-        public void AValueRepeatsWhileHeldAndAnActionDoesNot([Values] bool action)
+        public void AValueRepeatsWhileHeld()
         {
-            var cursor = new MenuCursor(3, row => action);
+            var cursor = new MenuCursor(3);
             int steps = 0;
             for (int i = 0; i < 100; i++)
             {
-                steps += cursor.Step(Vector2.right, 0.01f);
+                steps += cursor.Step(Vector2.up, 0.01f);
             }
 
-            Assert.That(steps, action ? Is.EqualTo(1) : Is.InRange(6, 8));
+            Assert.That(steps, Is.InRange(6, 8));
         }
 
         [Test]
         public void ThePushThatSelectsARowDoesNotActOnIt()
         {
-            var cursor = new MenuCursor(3, row => false);
-            Assert.That(cursor.Step(new Vector2(0.7f, 0.7f), 0.01f), Is.Zero);
-            Assert.That(cursor.Row, Is.EqualTo(2), "Up from the first row goes to the last.");
-            Assert.That(cursor.Step(Vector2.right, 1f), Is.Zero, "The same push rolled sideways.");
+            var cursor = new MenuCursor(3);
+            Assert.That(cursor.Step(new Vector2(-0.7f, 0.7f), 0.01f), Is.Zero);
+            Assert.That(cursor.Row, Is.EqualTo(2), "Left from the first tile goes to the last.");
+            Assert.That(cursor.Step(Vector2.up, 1f), Is.Zero, "The same push rolled upwards.");
             cursor.Step(Vector2.zero, 0.01f);
-            Assert.That(cursor.Step(Vector2.left, 0.01f), Is.EqualTo(-1));
+            Assert.That(cursor.Step(Vector2.down, 0.01f), Is.EqualTo(-1));
         }
     }
 }
