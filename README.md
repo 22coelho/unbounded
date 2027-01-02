@@ -157,9 +157,11 @@ Enter, A, or the Quit button ends the game, so the driving keys never do.
 
 **Changing car.** YOUR CAR on the main screen opens the car screen: ten cars
 (Velarca, Kamuro, Kronwald, Neuner, Stallard, Picco, Burdock, Orvanne, Ashcombe,
-and Isvind) in eight colours, shown on the real car. DONE saves the choice, and going back leaves the car as it was.
+and Isvind) in eight colours, shown on the real car. DONE saves the choice, and
+going back leaves the car as it was.
 The car cannot be changed during a race, nor from the pause menu or the finish
-screen: go back to the main screen first. The opponents drive the second to the sixth. Each
+screen: go back to the main screen first. The opponents drive the Kamuro to
+the Picco. Each
 car drives in its own way, so each keeps its own best lap. The colour changes
 nothing but the look.
 

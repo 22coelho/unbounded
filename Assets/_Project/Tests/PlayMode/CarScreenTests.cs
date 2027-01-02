@@ -275,7 +275,7 @@ namespace Unbounded.Tests.PlayMode
             string[] field = Object.FindObjectsByType<CarController>()
                 .Where(car => car.gameObject != _look.gameObject)
                 .Select(car => car.GetComponentInChildren<WheelVisuals>().name.ToUpperInvariant()).ToArray();
-            Assert.That(field, Is.EquivalentTo(names.Skip(1)));
+            Assert.That(field, Is.EquivalentTo(names.Skip(1).Take(RaceGrid.OpponentCount)));
 
             foreach (CarController car in Object.FindObjectsByType<CarController>())
             {
