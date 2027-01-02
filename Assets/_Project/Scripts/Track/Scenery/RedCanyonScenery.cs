@@ -50,10 +50,10 @@ namespace Unbounded.Track
                     {
                         float near = site.Range(13f, 18f);
                         TryMesa(site, site.Point(distance, side * (22f + near * 1.2f + site.Range(0f, 4f))), near,
-                            site.Range(24f, 46f), 24);
+                            site.Range(24f, 46f), 24, 0);
                         float far = site.Range(26f, 38f);
                         TryMesa(site, site.Point(distance, side * (84f + site.Range(0f, 14f))), far,
-                            site.Range(48f, 82f), 28);
+                            site.Range(48f, 82f), 28, 0);
                     }
                 }
             }
@@ -68,7 +68,7 @@ namespace Unbounded.Track
                 if (site.IsClear(at, radius * 1.3f + 14f) && site.IsFree(at, radius))
                 {
                     site.Take(at, radius);
-                    AddMesa(site, at, radius, site.Range(35f, 120f), 32);
+                    AddMesa(site, at, radius, site.Range(35f, 120f), 32, (int)site.Range(0f, Layers.Length));
                 }
             }
 
@@ -77,21 +77,23 @@ namespace Unbounded.Track
                 float angle = i * Mathf.PI * 2f / 46f + site.Range(-0.05f, 0.05f);
                 float away = site.Range(1500f, 2400f);
                 var at = new Vector3(-600f + Mathf.Sin(angle) * away, 0f, 50f + Mathf.Cos(angle) * away);
-                AddMesa(site, at, site.Range(70f, 220f), site.Range(80f, 230f), 32);
+                AddMesa(site, at, site.Range(70f, 220f), site.Range(80f, 230f), 32,
+                    (int)site.Range(0f, Layers.Length));
             }
         }
 
-        private static void TryMesa(ScenerySite site, Vector3 at, float radius, float height, int around)
+        private static void TryMesa(ScenerySite site, Vector3 at, float radius, float height, int around, int first)
         {
             if (site.IsClear(at, radius * 1.2f))
             {
                 site.Take(at, radius);
-                AddMesa(site, at, radius, height, around);
+                AddMesa(site, at, radius, height, around, first);
             }
         }
 
-        /// <summary>Layered rock: an uneven outline that steps in towards the top.</summary>
-        private static void AddMesa(ScenerySite site, Vector3 at, float radius, float height, int around)
+        /// <summary>Layered rock: an uneven outline that steps in towards the top. Rock that starts on the same
+        /// layer lines up, so the walls of a gorge read as one.</summary>
+        private static void AddMesa(ScenerySite site, Vector3 at, float radius, float height, int around, int first)
         {
             int rings = Mathf.Clamp(Mathf.RoundToInt(height / 4.5f), 7, 18);
             var outline = site.Outline(0.11f, 0.05f, 0.03f);
@@ -103,7 +105,6 @@ namespace Unbounded.Track
                               0.18f * Mathf.Pow(1f - up, 3f) + site.Range(-0.015f, 0.015f);
             }
 
-            int first = (int)site.Range(0f, Layers.Length);
             site.AddMass(at, around, rings,
                 (ring, i) => new Vector2(radius * steps[ring] * outline(i, around), height * ring / rings),
                 (ring, normal, up) => Layers[(ring + first) % Layers.Length]);
@@ -152,7 +153,7 @@ namespace Unbounded.Track
 
             foreach (int side in new[] { -1, 1 })
             {
-                AddMesa(site, site.Point(ArchDistance, side * 30.5f), 10f, 30f, 20);
+                AddMesa(site, site.Point(ArchDistance, side * 30.5f), 10f, 30f, 20, 0);
                 site.Take(site.Point(ArchDistance, side * 30.5f), 6f);
             }
         }
