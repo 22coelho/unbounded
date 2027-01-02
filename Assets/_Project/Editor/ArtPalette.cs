@@ -1,5 +1,6 @@
 using System.IO;
 using Unbounded.Core;
+using Unbounded.Track;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -240,6 +241,40 @@ namespace Unbounded.Editor
             return material;
         }
 
+        /// <summary>Flat light: it shows its colours whatever shines on it, brighter than white if asked to.</summary>
+        /// <param name="brightness">In linear light, where one leaves the texture as it is.</param>
+        public static Material Unlit(string name, Texture2D map, float brightness)
+        {
+            Material material = LoadOrCreate(name);
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader != null && material.shader != shader)
+            {
+                material.shader = shader;
+            }
+
+            material.SetTexture("_BaseMap", map);
+            material.SetColor("_BaseColor", Brightness(brightness));
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        /// <summary>A grey that multiplies linear light by an amount, which may be more than one.</summary>
+        public static Color Brightness(float amount)
+        {
+            float value = Mathf.LinearToGammaSpace(amount);
+            return new Color(value, value, value, 1f);
+        }
+
+        /// <summary>A particle material that only adds light, for the pools under street lamps.</summary>
+        public static Material AddedLight(string name, Texture2D map)
+        {
+            Material material = Particle(name, Color.white, map);
+            material.SetFloat("_Blend", 2f);
+            material.SetFloat("_DstBlend", (float)BlendMode.One);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
         private static void SetTransparent(Material material)
         {
             material.SetFloat("_Surface", 1f);
@@ -325,7 +360,10 @@ namespace Unbounded.Editor
             RepaintEdgeLines(Path.Combine(TexturesFolder, "Asphalt.png"), 30, 36);
             ConfigureTexture(Path.Combine(TexturesFolder, "Asphalt.png"), 2048, TextureWrapMode.Repeat);
             ConfigureTexture(Path.Combine(TexturesFolder, "Grass.png"), 2048, TextureWrapMode.Repeat);
-            ConfigureTexture(Path.Combine(SkyFolder, "GoldenHour.png"), 4096, TextureWrapMode.Clamp);
+            foreach (string sky in Directory.GetFiles(SkyFolder, "*.png"))
+            {
+                ConfigureTexture(sky, 4096, TextureWrapMode.Clamp);
+            }
         }
 
         /// <summary>
@@ -418,6 +456,147 @@ namespace Unbounded.Editor
             {
                 importer.SaveAndReimport();
             }
+        }
+
+        /// <summary>The palette of the generated scenery. Its squares must not run into each other.</summary>
+        public static Texture2D Scenery(string name)
+        {
+            const int square = 8;
+            const int size = SceneryPalette.Side * square;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    texture.SetPixel(x, y, SceneryPalette.ColorAt(y / square * SceneryPalette.Side + x / square));
+                }
+            }
+
+            string path = Path.Combine(TexturesFolder, name + ".png");
+            Save(texture, path, TextureWrapMode.Clamp, mipmaps: false);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        /// <summary>Soft lighter and darker patches on one colour. It repeats without a seam.</summary>
+        public static Texture2D Mottled(string name, Color body, Color light, Color dark, int seed)
+        {
+            const int size = 512;
+            const int patches = 420;
+            var random = new System.Random(seed);
+            var shade = new float[size * size];
+
+            for (int i = 0; i < patches; i++)
+            {
+                float amount = (i % 2 == 0 ? 1f : -1f) * (0.25f + 0.35f * (float)random.NextDouble());
+                float width = 6f + 54f * (float)random.NextDouble();
+                float height = 4f + 26f * (float)random.NextDouble();
+                int centreX = random.Next(size);
+                int centreY = random.Next(size);
+                for (int y = -(int)height; y <= height; y++)
+                {
+                    for (int x = -(int)width; x <= width; x++)
+                    {
+                        float near = 1f - (x * x / (width * width) + y * y / (height * height));
+                        if (near > 0f)
+                        {
+                            int pixel = (centreY + y + size) % size * size + (centreX + x + size) % size;
+                            shade[pixel] += amount * near;
+                        }
+                    }
+                }
+            }
+
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            for (int i = 0; i < shade.Length; i++)
+            {
+                float grain = shade[i] + ((float)random.NextDouble() - 0.5f) * 0.3f;
+                texture.SetPixel(i % size, i / size,
+                    Color.Lerp(body, grain > 0f ? light : dark, Mathf.Clamp01(Mathf.Abs(grain))));
+            }
+
+            texture.Apply();
+            return Save(texture, Path.Combine(TexturesFolder, name + ".png"));
+        }
+
+        /// <summary>
+        /// The light from sixteen floors of sixteen windows, three metres each.
+        /// The first window is always lit: the shop fronts take their light from it.
+        /// </summary>
+        public static Texture2D Windows(string name, Color lit, Color pale, int seed)
+        {
+            const int windows = 16;
+            const int cell = 32;
+            const int size = windows * cell;
+            var random = new System.Random(seed);
+            var light = new Color[windows * windows];
+            for (int i = 0; i < light.Length; i++)
+            {
+                bool on = i == 0 || random.NextDouble() < 0.4;
+                float strength = i == 0 ? 0.9f : 0.45f + 0.5f * (float)random.NextDouble();
+                light[i] = on
+                    ? Color.Lerp(lit, pale, i == 0 ? 0.4f : (float)random.NextDouble()) * strength
+                    : Color.Lerp(Color.black, lit, 0.03f);
+            }
+
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    int inX = x % cell;
+                    int inY = y % cell;
+                    bool glass = inX >= 7 && inX < 25 && inY >= 8 && inY < 25 && (inX < 15 || inX >= 17);
+                    Color color = glass || (x < cell && y < cell)
+                        ? light[y / cell * windows + x / cell]
+                        : Color.black;
+                    color.a = 1f;
+                    texture.SetPixel(x, y, color);
+                }
+            }
+
+            texture.Apply();
+            return Save(texture, Path.Combine(TexturesFolder, name + ".png"));
+        }
+
+        /// <summary>The normals of small waves, which repeat without a seam.</summary>
+        public static Texture2D Ripples(string name)
+        {
+            const int size = 256;
+            const int waves = 22;
+            var random = new System.Random(311);
+            var slope = new Vector2[size * size];
+            for (int i = 0; i < waves; i++)
+            {
+                int across = random.Next(-9, 10);
+                int along = random.Next(3, 16);
+                float phase = (float)random.NextDouble() * Mathf.PI * 2f;
+                float steepness = 0.05f + 0.04f * (float)random.NextDouble();
+                Vector2 towards = new Vector2(across, along).normalized;
+                for (int pixel = 0; pixel < slope.Length; pixel++)
+                {
+                    float turn = (across * (pixel % size) + along * (pixel / size)) * Mathf.PI * 2f / size + phase;
+                    slope[pixel] += towards * (steepness * Mathf.Cos(turn));
+                }
+            }
+
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            for (int i = 0; i < slope.Length; i++)
+            {
+                Vector3 normal = new Vector3(-slope[i].x, -slope[i].y, 1f).normalized;
+                texture.SetPixel(i % size, i / size,
+                    new Color(normal.x * 0.5f + 0.5f, normal.y * 0.5f + 0.5f, normal.z * 0.5f + 0.5f, 1f));
+            }
+
+            texture.Apply();
+            string path = Path.Combine(TexturesFolder, name + ".png");
+            Save(texture, path);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.textureType = TextureImporterType.NormalMap;
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
         /// <summary>Stripes that run around the Track, which is how a Kerb reads at speed.</summary>
@@ -573,6 +752,34 @@ namespace Unbounded.Editor
             grain.type.Override(FilmGrainLookup.Medium2);
             grain.intensity.Override(0.12f);
             grain.response.Override(0.75f);
+
+            EditorUtility.SetDirty(profile);
+            return profile;
+        }
+
+        /// <summary>The lens of a Track with a theme: the first Track's, with the light and tones of its own.</summary>
+        public static VolumeProfile PostProcessing(TrackTheme theme)
+        {
+            VolumeProfile profile = PostProcessing(theme.Track.Scene + " Volume");
+
+            Bloom bloom = AddVolumeComponent<Bloom>(profile);
+            bloom.threshold.Override(theme.BloomThreshold);
+            bloom.intensity.Override(theme.BloomIntensity);
+            bloom.tint.Override(Color.white);
+
+            ColorAdjustments grade = AddVolumeComponent<ColorAdjustments>(profile);
+            grade.postExposure.Override(theme.Exposure);
+            grade.contrast.Override(theme.Contrast);
+            grade.saturation.Override(theme.Saturation);
+            grade.colorFilter.Override(Color.white);
+
+            WhiteBalance balance = AddVolumeComponent<WhiteBalance>(profile);
+            balance.temperature.Override(theme.Warmth);
+            balance.tint.Override(0f);
+
+            SplitToning split = AddVolumeComponent<SplitToning>(profile);
+            split.shadows.Override(theme.ShadowTone);
+            split.highlights.Override(theme.HighlightTone);
 
             EditorUtility.SetDirty(profile);
             return profile;

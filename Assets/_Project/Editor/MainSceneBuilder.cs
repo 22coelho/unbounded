@@ -18,18 +18,22 @@ using UnityEngine.UI;
 namespace Unbounded.Editor
 {
     /// <summary>
-    /// Builds the main scene: the generated circuit dressed with the free
-    /// Racing and Nature kits, one drivable car on the start line, and a chase
+    /// Builds the scene of every Track. Each is the same game: the circuit, one
+    /// drivable car on the start line, its opponents, the menus, and a chase
     /// camera that keeps the barriers out of the lens. Every material, the sky,
     /// and the post-processing stack come from <see cref="ArtPalette"/>, so the
     /// look is one deliberate choice rather than a pile of asset defaults.
-    /// The scene file is generated: change this builder, never Main.unity by hand.
+    /// The first Track, Main.unity, is dressed here with the free Racing and
+    /// Nature kits. The others take their light and colours from a
+    /// <see cref="TrackTheme"/>, and <see cref="TrackScenery"/> builds what stands
+    /// beside the Road when the scene opens.
+    /// The scene files are generated: change this builder, never a scene by hand.
     /// Run from the menu or in batch mode:
     /// Unity -batchmode -quit -projectPath . -executeMethod Unbounded.Editor.MainSceneBuilder.Build
     /// </summary>
     public static class MainSceneBuilder
     {
-        private const string MainScenePath = "Assets/_Project/Scenes/Main.unity";
+        private const string SceneFolder = "Assets/_Project/Scenes";
         private const string DrivingActionsPath = "Assets/_Project/Input/Driving.inputactions";
         private const string PhysicsFolder = "Assets/_Project/Art/Physics";
         private const string MeshFolder = "Assets/_Project/Art/Meshes";
@@ -42,7 +46,7 @@ namespace Unbounded.Editor
         /// <summary>How far behind the car's centre every body ends, so the Nitro flames leave its tail.</summary>
         private const float CarTail = 1.775f;
 
-        [MenuItem("Unbounded/Build Main Scene")]
+        [MenuItem("Unbounded/Build Scenes")]
         public static void Build()
         {
             InputActionAsset actions = AssetDatabase.LoadAssetAtPath<InputActionAsset>(DrivingActionsPath);
@@ -57,31 +61,69 @@ namespace Unbounded.Editor
             ArtPalette.PrepareImports();
             KitAssets.PrepareImports();
 
-            Materials materials = CreateMaterials();
-            KitPalette palette = CreateKitPalette(materials);
-
             PhysicsMaterial frictionless = CreateFrictionlessMaterial(
                 Path.Combine(PhysicsFolder, "Frictionless.physicMaterial"));
 
+            var scenes = new List<EditorBuildSettingsScene>();
+            foreach (TrackChoice choice in TrackChoice.All)
+            {
+                scenes.Add(new EditorBuildSettingsScene(BuildScene(choice, actions, frictionless), true));
+            }
+
+            EditorBuildSettings.scenes = scenes.ToArray();
+            AssetDatabase.SaveAssets();
+
+            // Leave the editor on the scene the game opens with.
+            EditorSceneManager.OpenScene(scenes[0].path, OpenSceneMode.Single);
+        }
+
+        /// <summary>Builds and saves the scene of one Track, and returns its path.</summary>
+        private static string BuildScene(TrackChoice choice, InputActionAsset actions, PhysicsMaterial frictionless)
+        {
+            TrackTheme theme = TrackTheme.For(choice);
+            Materials materials = CreateMaterials();
+            if (theme != null)
+            {
+                ApplyTheme(materials, theme);
+            }
+
+            KitPalette palette = CreateKitPalette(materials, theme);
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            CreateLighting();
+            if (theme == null)
+            {
+                CreateLighting();
+            }
+            else
+            {
+                CreateLighting(theme);
+            }
+
             TrackRoot track = CreateTrack(
+                choice,
                 materials.Asphalt,
                 materials.Kerb,
                 materials.Barrier,
                 materials.StartLine,
                 materials.EdgeLine,
                 frictionless);
-            CreateGround(track, materials.Grass, frictionless);
-            CreateEnvironment(track, palette, materials);
+
+            if (theme == null)
+            {
+                CreateGround(track, materials.Grass, frictionless);
+                CreateEnvironment(track, palette, materials);
+            }
+            else
+            {
+                CreateThemedEnvironment(track, palette, materials, theme, frictionless);
+            }
 
             GameObject car = CreatePlayerCar(
                 materials,
                 actions,
                 frictionless,
                 track);
-            CreateChaseCamera(car.GetComponent<CarController>());
+            CreateChaseCamera(car.GetComponent<CarController>(), theme == null ? 900f : ThemedView);
 
             var lapProgress = car.GetComponent<LapProgressTracker>();
             var input = car.GetComponent<PlayerInputReader>();
@@ -90,27 +132,32 @@ namespace Unbounded.Editor
                 materials,
                 frictionless,
                 track,
+                choice,
                 lapProgress);
+            if (theme != null)
+            {
+                ThemeCars(car, opponents, theme);
+            }
 
             FillTrackMap(hud.GetComponentInChildren<TrackMap>(true), track, car, opponents);
 
             var raceObject = new GameObject("Race Controller");
             var race = raceObject.AddComponent<RaceController>();
             race.Configure(lapProgress, input, hud, opponents: opponents);
+            race.ConfigureTrack(choice);
             CarPreviewCamera preview = CreateCarPreview();
             race.ConfigureCar(car.GetComponent<PlayerCarLook>(), CreateCarScreen(preview));
             race.ConfigureMainScreen(CreateMainScreen(preview));
             EditorUtility.SetDirty(race);
 
-            if (!EditorSceneManager.SaveScene(scene, MainScenePath))
+            string path = SceneFolder + "/" + choice.Scene + ".unity";
+            if (!EditorSceneManager.SaveScene(scene, path))
             {
-                throw new IOException("Failed to save " + MainScenePath);
+                throw new IOException("Failed to save " + path);
             }
 
-            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(MainScenePath, true) };
-            AssetDatabase.SaveAssets();
-            Debug.Log("Built the main scene with a " + track.Path.Length.ToString("0") +
-                      " metre circuit under a golden-hour sky.");
+            Debug.Log("Built " + choice.Name + " with a " + track.Path.Length.ToString("0") + " metre circuit.");
+            return path;
         }
 
         private sealed class Materials
@@ -143,6 +190,198 @@ namespace Unbounded.Editor
             public Material[] Billboards;
             public Material CrowdSkin;
             public Material[] CrowdShirts;
+
+            /// <summary>One for each <see cref="SceneryPart"/>, on a Track with a theme.</summary>
+            public Material[] Scenery;
+        }
+
+        /// <summary>How far the lens reaches on a Track with a theme: to the last of its mountains.</summary>
+        private const float ThemedView = 3600f;
+
+        /// <summary>Recolours the Road and its edges, and adds what covers the generated scenery.</summary>
+        private static void ApplyTheme(Materials materials, TrackTheme theme)
+        {
+            string track = theme.Track.Scene;
+            materials.Asphalt = ArtPalette.Lit("Asphalt " + track, Color.white, theme.RoadSmoothness,
+                map: LoadSurface("Asphalt"), shaderName: ArtPalette.SimpleLitShader);
+            materials.Asphalt.SetColor("_BaseColor", theme.RoadTint * theme.RoadBrightness);
+            materials.Asphalt.SetColor("_SpecColor", Color.white * (theme.Night ? 0.35f : 0f));
+            materials.Kerb = ArtPalette.Lit("Kerb " + track, Color.white, 0.22f,
+                map: ArtPalette.Stripes("Kerb" + track, theme.KerbStripe, theme.KerbBody, 8));
+            materials.Barrier = ArtPalette.Lit("Barrier " + track, Color.white, 0.2f,
+                map: ArtPalette.Stripes("Barrier" + track, theme.BarrierStripe, theme.BarrierBody, 8, mipmaps: false),
+                shaderName: ArtPalette.SimpleLitShader);
+
+            if (theme.Night)
+            {
+                materials.Car["lamp"] = ArtPalette.Lamp("CarLampOn", ArtPalette.CarLamp, 0.9f, 3.5f);
+                materials.Car["tail"] = ArtPalette.Lamp("CarTailLampNight", ArtPalette.CarTailLamp, 0.85f, 1.1f);
+                materials.TailLampLit = ArtPalette.Lamp("CarTailLampNightLit", ArtPalette.CarTailLamp, 0.85f, 5f);
+            }
+
+            materials.Scenery = CreateSceneryMaterials(theme, materials);
+        }
+
+        private static Material[] CreateSceneryMaterials(TrackTheme theme, Materials materials)
+        {
+            string track = theme.Track.Scene;
+            Texture2D palette = ArtPalette.Scenery("SceneryPalette");
+
+            Material Patches(SceneryPart part, Color body, Color light, Color dark, int seed) =>
+                ArtPalette.Lit(part + " " + track, Color.white, 0.06f,
+                    map: ArtPalette.Mottled(part + track, body, light, dark, seed),
+                    shaderName: ArtPalette.SimpleLitShader);
+
+            Material Building(SceneryPart part, Color lit, Color pale, int seed)
+            {
+                Material walls = ArtPalette.Lit(part.ToString(), ArtPalette.Srgb(0x3A, 0x42, 0x5C), 0.35f);
+                walls.EnableKeyword("_EMISSION");
+                walls.SetTexture("_EmissionMap", ArtPalette.Windows(part.ToString(), lit, pale, seed));
+                walls.SetColor("_EmissionColor", Color.white * 1.5f);
+                walls.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                EditorUtility.SetDirty(walls);
+                return walls;
+            }
+
+            var covers = new Material[System.Enum.GetValues(typeof(SceneryPart)).Length];
+            covers[(int)SceneryPart.Ground] =
+                Patches(SceneryPart.Ground, theme.Ground, theme.GroundLight, theme.GroundDark, 21);
+            covers[(int)SceneryPart.Solid] = ArtPalette.Lit("Scenery", Color.white, 0.1f, map: palette,
+                shaderName: ArtPalette.SimpleLitShader);
+            covers[(int)SceneryPart.Glow] = ArtPalette.Unlit("SceneryGlow", palette, 2.4f);
+
+            if (theme.Track.Equals(TrackChoice.PalmCoast))
+            {
+                covers[(int)SceneryPart.Shore] =
+                    Patches(SceneryPart.Shore, theme.Shore, theme.ShoreLight, theme.ShoreDark, 22);
+            }
+
+            if (theme.Track.Equals(TrackChoice.PalmCoast) || theme.Track.Equals(TrackChoice.NeonHarbour))
+            {
+                Material water = ArtPalette.Lit("Water " + track, theme.Water, 0.88f, theme.Night ? 0.3f : 0f);
+                water.SetTexture("_BumpMap", ArtPalette.Ripples("Ripples"));
+                water.SetFloat("_BumpScale", 0.6f);
+                water.EnableKeyword("_NORMALMAP");
+                covers[(int)SceneryPart.Water] = water;
+            }
+
+            if (theme.Night)
+            {
+                covers[(int)SceneryPart.WarmWindows] = Building(SceneryPart.WarmWindows,
+                    ArtPalette.Srgb(0xFF, 0xB0, 0x4A), ArtPalette.Srgb(0xFF, 0xE2, 0xB0), 23);
+                covers[(int)SceneryPart.CoolWindows] = Building(SceneryPart.CoolWindows,
+                    ArtPalette.Srgb(0x58, 0xC4, 0xF0), ArtPalette.Srgb(0xC4, 0xEC, 0xFF), 24);
+                covers[(int)SceneryPart.LightPool] =
+                    ArtPalette.AddedLight("LightPool", ArtPalette.SoftCircle("SmokePuff"));
+
+                SceneryPart[] signs =
+                {
+                    SceneryPart.SignGrip, SceneryPart.SignDrift, SceneryPart.SignNitro, SceneryPart.SignHoldTheLine
+                };
+                for (int i = 0; i < signs.Length; i++)
+                {
+                    covers[(int)signs[i]] = ArtPalette.Unlit(
+                        signs[i].ToString(), (Texture2D)materials.Billboards[i].mainTexture, 1.1f);
+                }
+            }
+
+            return covers;
+        }
+
+        /// <summary>The paddock by the start, the billboards, and the scenery that is built when the scene opens.</summary>
+        private static void CreateThemedEnvironment(
+            TrackRoot track, KitPalette palette, Materials materials, TrackTheme theme, PhysicsMaterial physicMaterial)
+        {
+            var furniture = new GameObject("Circuit").transform;
+            AddPaddock(track, furniture, palette, materials);
+
+            int design = 0;
+            foreach ((float distance, int side) in ScenerySite.Billboards(theme.Track, track.Path.Length))
+            {
+                AddBillboard(track, furniture, palette, distance, side, 0.95f,
+                    materials.Billboards[design++ % materials.Billboards.Length]);
+            }
+
+            var scenery = new GameObject("Scenery").AddComponent<TrackScenery>();
+            scenery.Configure(track, theme.Track, materials.Scenery, physicMaterial);
+            EditorUtility.SetDirty(scenery);
+        }
+
+        /// <summary>What the wheels throw up, and at night the player's headlights.</summary>
+        private static void ThemeCars(GameObject player, AiDriver[] opponents, TrackTheme theme)
+        {
+            var cars = new List<GameObject> { player };
+            foreach (AiDriver opponent in opponents)
+            {
+                cars.Add(opponent.gameObject);
+            }
+
+            foreach (GameObject car in cars)
+            {
+                var effects = car.GetComponent<GrassEffects>();
+                effects.ConfigureColours(theme.DustLight, theme.DustDark, theme.BitsDark, theme.BitsLight);
+                EditorUtility.SetDirty(effects);
+            }
+
+            if (!theme.Night)
+            {
+                return;
+            }
+
+            var lamps = new GameObject("Headlights");
+            lamps.transform.SetParent(player.transform, false);
+            lamps.transform.localPosition = new Vector3(0f, 0.75f, 2.1f);
+            lamps.transform.localRotation = Quaternion.Euler(5f, 0f, 0f);
+            var beam = lamps.AddComponent<Light>();
+            beam.type = LightType.Spot;
+            beam.color = ArtPalette.Srgb(0xFF, 0xF0, 0xD8);
+            beam.intensity = 60f;
+            beam.range = 60f;
+            beam.spotAngle = 70f;
+            beam.innerSpotAngle = 25f;
+            beam.shadows = LightShadows.None;
+        }
+
+        private static void CreateLighting(TrackTheme theme)
+        {
+            Light sun = CreateSun("Sun", theme.SunAngles, theme.Sun, theme.SunIntensity);
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = theme.ShadowStrength;
+            sun.shadowBias = 0.04f;
+            sun.shadowNormalBias = 0.35f;
+
+            // From the other side, as on the first Track.
+            CreateSun("Fill Light", new Vector3(34f, theme.SunAngles.y + 180f, 0f), theme.Fill, theme.FillIntensity);
+
+            RenderSettings.skybox = ArtPalette.Sky(-sun.transform.forward, theme.Sky);
+            RenderSettings.sun = sun;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = theme.AmbientSky;
+            RenderSettings.ambientEquatorColor = theme.AmbientHorizon;
+            RenderSettings.ambientGroundColor = theme.AmbientGround;
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
+            RenderSettings.reflectionIntensity = 1f;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = theme.FogDensity;
+            RenderSettings.fogColor = theme.Fog;
+
+            Volume volume = new GameObject("Post Processing").AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 0f;
+            volume.sharedProfile = ArtPalette.PostProcessing(theme);
+        }
+
+        private static Light CreateSun(string name, Vector3 angles, Color color, float intensity)
+        {
+            var lightObject = new GameObject(name);
+            lightObject.transform.rotation = Quaternion.Euler(angles);
+            var light = lightObject.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.color = color;
+            light.intensity = intensity;
+            light.shadows = LightShadows.None;
+            return light;
         }
 
         private static Materials CreateMaterials()
@@ -282,7 +521,7 @@ namespace Unbounded.Editor
         /// Both kits name their materials, so one dictionary decides every flat
         /// colour in the environment: props, trees, rocks, and signage.
         /// </summary>
-        private static KitPalette CreateKitPalette(Materials materials)
+        private static KitPalette CreateKitPalette(Materials materials, TrackTheme theme)
         {
             Texture2D tankco = AssetDatabase.LoadAssetAtPath<Texture2D>(
                 Path.Combine(KitAssets.RacingTextures, "tankco.png"));
@@ -294,7 +533,9 @@ namespace Unbounded.Editor
             var palette = new KitPalette();
             palette.Add("grey", ArtPalette.Lit("KitWhite", ArtPalette.KitWhite, 0.35f));
             palette.Add("_defaultMat", ArtPalette.Lit("KitWhite", ArtPalette.KitWhite, 0.35f));
-            palette.Add("red", ArtPalette.Lit("KitRed", ArtPalette.KitRed, 0.4f));
+            palette.Add("red", theme == null
+                ? ArtPalette.Lit("KitRed", ArtPalette.KitRed, 0.4f)
+                : ArtPalette.Lit("KitRed " + theme.Track.Scene, theme.Accent, 0.4f));
             palette.Add("road", materials.Asphalt);
             palette.Add("glass", materials.Glass);
             palette.Add("carTire", materials.Tyre);
@@ -491,6 +732,7 @@ namespace Unbounded.Editor
         }
 
         private static TrackRoot CreateTrack(
+            TrackChoice choice,
             Material roadMaterial,
             Material kerbMaterial,
             Material barrierMaterial,
@@ -503,7 +745,7 @@ namespace Unbounded.Editor
 
             var track = trackObject.AddComponent<TrackRoot>();
             track.Configure(
-                TrackLayout.Default(),
+                TrackLayout.For(choice),
                 TrackShape.Default,
                 roadMaterial,
                 kerbMaterial,
@@ -530,6 +772,52 @@ namespace Unbounded.Editor
         private static void CreateEnvironment(TrackRoot track, KitPalette palette, Materials materials)
         {
             var furniture = new GameObject("Circuit").transform;
+            TrackShape shape = track.Shape;
+            AddPaddock(track, furniture, palette, materials);
+
+            // Light posts march down both sides of the whole lap.
+            float step = 74f;
+            for (float distance = 20f; distance < track.Path.Length; distance += step)
+            {
+                foreach (int side in new[] { -1, 1 })
+                {
+                    Pose post = track.SamplePose(distance + (side > 0 ? 0f : step * 0.5f),
+                        side * (shape.BarrierOffset + 2.2f));
+                    KitAssets.Spawn(KitAssets.Racing, "lightPostModern", palette, furniture, post.position,
+                        post.rotation * Quaternion.Euler(0f, side > 0 ? 90f : -90f, 0f), 0.9f);
+                }
+            }
+
+            // Billboards face the approach to the big corners.
+            float[] corners = { 345f, 1020f, 1630f, 2450f, 2660f, 3175f };
+            // Never the same design as the sponsor board before or after it.
+            int[] cornerDesigns = { 3, 0, 0, 2, 3, 3 };
+            for (int i = 0; i < corners.Length; i++)
+            {
+                AddBillboard(track, furniture, palette, corners[i], i % 2 == 0 ? 1 : -1, 1f,
+                    materials.Billboards[cornerDesigns[i]]);
+            }
+
+            for (int i = 0; i < 6; i++)
+            {
+                Pose fence = track.SamplePose(150f + i * 10f, shape.BarrierOffset + 1.4f);
+                KitAssets.Spawn(KitAssets.Racing, "fenceStraight", palette, furniture, fence.position,
+                    fence.rotation * Quaternion.Euler(0f, 90f, 0f), 1f);
+            }
+
+            AddSponsorBoards(track, furniture, palette, materials);
+            AddTyreStacks(track, furniture, materials);
+            AddMarshalPosts(track, furniture, palette, materials);
+            AddBrakingBoards(track, furniture, materials);
+            AddCrowd(track, furniture, materials);
+
+            ScatterNature(track, furniture, palette);
+        }
+
+        /// <summary>The start gantry and its flags, and the stands and garages on the right of the opening straight.</summary>
+        private static void AddPaddock(
+            TrackRoot track, Transform furniture, KitPalette palette, Materials materials)
+        {
             TrackShape shape = track.Shape;
 
             // The gantry spans the opening straight just past the Grid, so the
@@ -581,44 +869,6 @@ namespace Unbounded.Editor
                 KitAssets.Spawn(KitAssets.Racing, "bannerTowerRed", palette, furniture, tower.position,
                     tower.rotation * Quaternion.Euler(0f, side > 0 ? 90f : -90f, 0f), 0.8f);
             }
-
-            // Light posts march down both sides of the whole lap.
-            float step = 74f;
-            for (float distance = 20f; distance < track.Path.Length; distance += step)
-            {
-                foreach (int side in new[] { -1, 1 })
-                {
-                    Pose post = track.SamplePose(distance + (side > 0 ? 0f : step * 0.5f),
-                        side * (shape.BarrierOffset + 2.2f));
-                    KitAssets.Spawn(KitAssets.Racing, "lightPostModern", palette, furniture, post.position,
-                        post.rotation * Quaternion.Euler(0f, side > 0 ? 90f : -90f, 0f), 0.9f);
-                }
-            }
-
-            // Billboards face the approach to the big corners.
-            float[] corners = { 345f, 1020f, 1630f, 2450f, 2660f, 3175f };
-            // Never the same design as the sponsor board before or after it.
-            int[] cornerDesigns = { 3, 0, 0, 2, 3, 3 };
-            for (int i = 0; i < corners.Length; i++)
-            {
-                AddBillboard(track, furniture, palette, corners[i], i % 2 == 0 ? 1 : -1, 1f,
-                    materials.Billboards[cornerDesigns[i]]);
-            }
-
-            for (int i = 0; i < 6; i++)
-            {
-                Pose fence = track.SamplePose(150f + i * 10f, shape.BarrierOffset + 1.4f);
-                KitAssets.Spawn(KitAssets.Racing, "fenceStraight", palette, furniture, fence.position,
-                    fence.rotation * Quaternion.Euler(0f, 90f, 0f), 1f);
-            }
-
-            AddSponsorBoards(track, furniture, palette, materials);
-            AddTyreStacks(track, furniture, materials);
-            AddMarshalPosts(track, furniture, palette, materials);
-            AddBrakingBoards(track, furniture, materials);
-            AddCrowd(track, furniture, materials);
-
-            ScatterNature(track, furniture, palette);
         }
 
         /// <summary>Sponsor boards down both sides, so the barriers read as a venue.</summary>
@@ -1042,6 +1292,7 @@ namespace Unbounded.Editor
             Materials materials,
             PhysicsMaterial physicMaterial,
             TrackRoot track,
+            TrackChoice choice,
             LapProgressTracker player)
         {
             var opponents = new AiDriver[RaceGrid.OpponentCount];
@@ -1068,7 +1319,7 @@ namespace Unbounded.Editor
                 controller.Config = CarStats.For(RaceGrid.CarFor(slot)).ToHandling();
 
                 var driver = car.AddComponent<AiDriver>();
-                driver.Configure(track, controller, car.GetComponent<Rigidbody>(), player, RaceGrid.DriverFor(slot), distance, lateral);
+                driver.Configure(track, controller, car.GetComponent<Rigidbody>(), player, RaceGrid.DriverFor(slot, choice), distance, lateral);
                 EditorUtility.SetDirty(driver);
 
                 opponents[slot] = driver;
@@ -1533,7 +1784,7 @@ namespace Unbounded.Editor
             return source;
         }
 
-        private static void CreateChaseCamera(CarController car)
+        private static void CreateChaseCamera(CarController car, float view)
         {
             // The rig turns this towards the car's travel, so in a drift the camera
             // looks down the Road and the car shows its side.
@@ -1563,7 +1814,7 @@ namespace Unbounded.Editor
 
             camera.fieldOfView = ChaseCameraFeedback.DefaultFieldOfView;
             camera.nearClipPlane = 0.25f;
-            camera.farClipPlane = 900f;
+            camera.farClipPlane = view;
             camera.allowHDR = true;
             camera.allowMSAA = true;
 
@@ -1880,7 +2131,7 @@ namespace Unbounded.Editor
         private static MainScreen CreateMainScreen(CarPreviewCamera preview)
         {
             var screen = new GameObject("Main Screen").AddComponent<MainScreen>();
-            var side = new SideMenu(screen.transform, "Main Menu", 600f);
+            var side = new SideMenu(screen.transform, "Main Menu", 666f);
             Text title = side.Title("UNBOUNDED", 60);
 
             var labels = new Text[MainScreenPanel.Rows];
@@ -1892,8 +2143,8 @@ namespace Unbounded.Editor
             }
 
             Image swatch = side.Swatch(500f, 214f);
-            Text bestLap = side.Line("Best Lap", 28, 32f, 414f, 500f);
-            Text hint = side.Hint(490f);
+            Text bestLap = side.Line("Best Lap", 28, 32f, 480f, 500f);
+            Text hint = side.Hint(556f);
 
             var menu = side.Canvas.AddComponent<MainScreenPanel>();
             menu.Configure(side.Panel, title, labels, values, swatch, bestLap, hint);

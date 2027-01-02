@@ -36,6 +36,10 @@ namespace Unbounded.App
         [SerializeField] private Transform[] _wheels = new Transform[0];
         [SerializeField] private ParticleSystem _dust;
         [SerializeField] private ParticleSystem _blades;
+        [SerializeField] private Color _dustLight = new Color(0.8f, 0.66f, 0.44f, 0.8f);
+        [SerializeField] private Color _dustDark = new Color(0.66f, 0.55f, 0.34f, 0.65f);
+        [SerializeField] private Color _bladesDark = new Color(0.16f, 0.24f, 0.05f, 1f);
+        [SerializeField] private Color _bladesLight = new Color(0.42f, 0.5f, 0.14f, 1f);
 
         private float[] _dustOwed;
         private float[] _bladesOwed;
@@ -65,6 +69,15 @@ namespace Unbounded.App
             _wheels = wheels;
             _dust = dust;
             _blades = blades;
+        }
+
+        /// <summary>What lies beside the Road is not grass everywhere: it may be snow or sand.</summary>
+        public void ConfigureColours(Color dustLight, Color dustDark, Color bladesDark, Color bladesLight)
+        {
+            _dustLight = dustLight;
+            _dustDark = dustDark;
+            _bladesDark = bladesDark;
+            _bladesLight = bladesLight;
         }
 
         /// <summary>Follows the wheels of another body with as many of them.</summary>
@@ -177,8 +190,7 @@ namespace Unbounded.App
             ParticleSystem.MainModule main = Prepare(_dust, 170);
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 1f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.6f, 1.3f);
-            main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.8f, 0.66f, 0.44f, 0.8f), new Color(0.66f, 0.55f, 0.34f, 0.65f));
+            main.startColor = new ParticleSystem.MinMaxGradient(_dustLight, _dustDark);
             main.gravityModifier = 0.02f;
 
             ParticleSystem.SizeOverLifetimeModule size = _dust.sizeOverLifetime;
@@ -199,8 +211,7 @@ namespace Unbounded.App
             ParticleSystem.MainModule main = Prepare(_blades, 260);
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.75f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.16f, 0.36f);
-            main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.16f, 0.24f, 0.05f, 1f), new Color(0.42f, 0.5f, 0.14f, 1f));
+            main.startColor = new ParticleSystem.MinMaxGradient(_bladesDark, _bladesLight);
             main.gravityModifier = 1.1f;
 
             ParticleSystem.RotationOverLifetimeModule spin = _blades.rotationOverLifetime;

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # verify.sh -- the project's definition of done, in one command.
 #
-#   ./verify.sh            rebuild the scene, run both suites, then show status
-#   ./verify.sh scene      rebuild Assets/_Project/Scenes/Main.unity
+#   ./verify.sh            rebuild the scenes, run both suites, then show status
+#   ./verify.sh scene      rebuild the scene of every track
 #   ./verify.sh tests      run the EditMode and PlayMode suites
 #   ./verify.sh editmode   run the fast suite (the pre-push hook runs this)
 #   ./verify.sh playmode   run the suite that drives the circuit
@@ -16,7 +16,11 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 UNITY="${UNITY:-/Applications/Unity/Hub/Editor/6000.6.9f1/Unity.app/Contents/MacOS/Unity}"
 LOGS="$ROOT/Logs/verify"
 STAMP="$LOGS/stamp"
-SCENE="Assets/_Project/Scenes/Main.unity"
+SCENES="Main NeonHarbour RedCanyon FrostPass PalmCoast"
+
+scene_path() {
+  echo "Assets/_Project/Scenes/$1.unity"
+}
 mkdir -p "$LOGS"
 
 usage() {
@@ -172,58 +176,77 @@ show_status() {
   return "$valid"
 }
 
-# Puts the committed Main.unity back when the build only renumbered it, so the
-# suites run on the commit itself. Anything else stays exactly as it is.
+# Puts a committed scene back when the build only renumbered it, so the suites
+# run on the commit itself. Anything else stays exactly as it is.
 settle_scene() {
-  local had_edits="$1"
-  if git -C "$ROOT" diff --quiet HEAD -- "$SCENE"; then
+  local name="$1" had_edits="$2" path
+  path="$(scene_path "$name")"
+  if git -C "$ROOT" diff --quiet HEAD -- "$path"; then
     return 0
   elif [ -n "$had_edits" ]; then
-    echo "    Main.unity had uncommitted changes before the build: left as built"
+    echo "    $name.unity had uncommitted changes before the build: left as built"
   elif [ "$(head_commit)" != "$STEP_COMMIT" ]; then
-    echo "    a commit landed during the build: Main.unity left as built"
-  elif ! git -C "$ROOT" show "$STEP_COMMIT:$SCENE" \
-    | "$ROOT/Tools/scene-diff" - "$ROOT/$SCENE" > "$LOGS/scene.diff" 2>&1; then
-    echo "    scene-diff found more than new ids, or failed: Main.unity left as built"
-    echo "    (see Logs/verify/scene.diff)"
-  elif git -C "$ROOT" checkout -q -- "$SCENE"; then
-    echo "    only ids changed: put the committed Main.unity back"
+    echo "    a commit landed during the build: $name.unity left as built"
+  elif ! git -C "$ROOT" show "$STEP_COMMIT:$path" \
+    | "$ROOT/Tools/scene-diff" - "$ROOT/$path" > "$LOGS/scene-$name.diff" 2>&1; then
+    echo "    scene-diff found more than new ids, or failed: $name.unity left as built"
+    echo "    (see Logs/verify/scene-$name.diff)"
+  elif git -C "$ROOT" checkout -q -- "$path"; then
+    echo "    only ids changed: put the committed $name.unity back"
   else
-    echo "    could not put the committed Main.unity back: left as built"
+    echo "    could not put the committed $name.unity back: left as built"
   fi
 }
 
 # With "settle", a scene that only got new ids goes back to the committed one.
 run_scene() {
-  local settle="${1:-}" had_edits kept=""
+  local settle="${1:-}" name path edited=" " before changed=""
   require_unity
   step_begin
-  had_edits="$(git -C "$ROOT" status --porcelain -- "$SCENE" 2>&1)"
-  if [ -n "$had_edits" ] && [ -f "$ROOT/$SCENE" ]; then
-    kept="$LOGS/Main.unity.$(date +%Y%m%d-%H%M%S)"
-    cp "$ROOT/$SCENE" "$kept"
-  fi
+  before="$LOGS/before.$(date +%Y%m%d-%H%M%S)"
+  for name in $SCENES; do
+    path="$(scene_path "$name")"
+    if [ -n "$(git -C "$ROOT" status --porcelain -- "$path" 2>&1)" ]; then
+      edited="$edited$name "
+      if [ -f "$ROOT/$path" ]; then
+        mkdir -p "$before"
+        cp "$ROOT/$path" "$before/$name.unity"
+      fi
+    fi
+  done
 
-  echo "==> building the main scene"
+  echo "==> building the scenes"
   "$UNITY" -batchmode -quit -projectPath "$ROOT" \
     -executeMethod Unbounded.Editor.MainSceneBuilder.Build \
     -logFile "$LOGS/scene.log"
 
-  # The build overwrites Main.unity, so keep whatever edits it did not repeat.
-  if [ -n "$kept" ]; then
-    if "$ROOT/Tools/scene-diff" "$kept" "$ROOT/$SCENE" >/dev/null 2>&1; then
-      rm -f "$kept"
-    else
-      echo "    the build replaced uncommitted edits in Main.unity; they are kept in"
-      echo "    Logs/verify/${kept##*/}"
-    fi
-  fi
+  for name in $SCENES; do
+    path="$(scene_path "$name")"
 
-  if [ "$settle" = "settle" ]; then
-    settle_scene "$had_edits"
-  elif ! git -C "$ROOT" diff --quiet -- "$SCENE"; then
-    echo "    Main.unity is generated: inspect with Tools/scene-diff, discard with"
-    echo "    git checkout -- $SCENE"
+    # The build overwrites the scenes, so keep whatever edits it did not repeat.
+    if [ -f "$before/$name.unity" ]; then
+      if "$ROOT/Tools/scene-diff" "$before/$name.unity" "$ROOT/$path" >/dev/null 2>&1; then
+        rm -f "$before/$name.unity"
+      else
+        echo "    the build replaced uncommitted edits in $name.unity; they are kept in"
+        echo "    Logs/verify/${before##*/}"
+      fi
+    fi
+
+    if [ "$settle" = "settle" ]; then
+      case "$edited" in
+        *" $name "*) settle_scene "$name" edited ;;
+        *) settle_scene "$name" "" ;;
+      esac
+    elif ! git -C "$ROOT" diff --quiet -- "$path"; then
+      changed="$changed $path"
+    fi
+  done
+  rmdir "$before" 2>/dev/null || true
+
+  if [ -n "$changed" ]; then
+    echo "    the scenes are generated: inspect with Tools/scene-diff, discard with"
+    echo "    git checkout --$changed"
   fi
   echo "    ok (log: Logs/verify/scene.log)"
   stamp_result scene ok
