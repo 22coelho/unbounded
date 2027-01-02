@@ -14,6 +14,6 @@ namespace Unbounded.Tests.EditMode
         public static IEnumerable<TestCaseData> WithScenery => TrackChoice.All.Skip(1).Select(Case);
 
         private static TestCaseData Case(TrackChoice track) =>
-            new TestCaseData(track.Index).SetArgDisplayNames(track.Scene);
+            new TestCaseData(track.Index).SetName("{m}(" + track.Scene + ")");
     }
 }
