@@ -50,7 +50,7 @@ namespace Unbounded.Vehicle
             // ASHCOMBE
             new CarStats(1.02f, 1.14f, 0.95f, 0.85f, 1.15f, 1.50f, engine: 8635f, drag: 0.202f),
             // ISVIND
-            new CarStats(1.45f, 0.92f, 1.03f, 0.65f, 1.75f, 0.75f, engine: 13421f, drag: 1.940f)
+            new CarStats(1.45f, 0.92f, 1.03f, 0.65f, 1.75f, 0.75f, engine: 13162f, drag: 1.479f)
         };
 
         /// <summary>What the stats are called, in the order <see cref="Get"/> numbers them.</summary>
