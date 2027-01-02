@@ -39,8 +39,9 @@ namespace Unbounded.App
         /// <summary>The car in an opponent slot: each its own, and none the player's first one.</summary>
         public static CarChoice CarFor(int slot) => new CarChoice(slot + 1, 0);
 
-        // What every driver adds on each Track. The paces above are set on the first one.
-        private static readonly float[] TrackPaces = { 0f, 0f, 0f, 0f, 0f };
+        // What every driver adds on each Track, in all and in fast bends. The paces above are set on the first one.
+        private static readonly float[] TrackPaces = { 0f, 0.04f, 0f, 0.02f, 0.04f };
+        private static readonly float[] TrackGripPaces = { 0f, 0.1f, 0.08f, 0.06f, 0f };
 
         /// <summary>The driver in an opponent slot, who knows what its car can do.</summary>
         public static AiConfig DriverFor(int slot, TrackChoice track = default)
@@ -50,6 +51,7 @@ namespace Unbounded.App
             config.Pace = PaceFor(slot) + (slot < CarPaces.Length ? CarPaces[slot] : 0f) +
                           TrackPaces[track.Index];
             config.MostGripPace = slot < GripPaces.Length ? GripPaces[slot] : config.MostGripPace;
+            config.MostGripPace += TrackGripPaces[track.Index];
             config.TopSpeed *= car.TopSpeed;
             config.NitroTopSpeed *= car.TopSpeed * car.TopSpeed;
             config.LateralAccelerationBudget *= car.Handling;
