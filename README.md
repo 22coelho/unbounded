@@ -158,31 +158,35 @@ Enter, A, or the Quit button ends the game, so the driving keys never do.
 **Changing car.** YOUR CAR on the main screen opens the car screen: ten cars
 (Velarca, Kamuro, Kronwald, Neuner, Stallard, Picco, Grindle, Orvanne, Ashcombe,
 and Isvind) in eight colours, shown on the real car. DONE saves the choice, and
-going back leaves the car as it was.
-The car cannot be changed during a race, nor from the pause menu or the finish
-screen: go back to the main screen first. The opponents drive the Kamuro to
-the Picco. Each
-car drives in its own way, so each keeps its own best lap. The colour changes
-nothing but the look.
+going back leaves the car as it was. The car cannot be changed during a race, nor
+from the pause menu or the finish screen: go back to the main screen first. The
+opponents drive the Kamuro to the Picco. Each car drives in its own way, so each
+keeps its own best lap. The colour changes nothing but the look.
 
 **The ten cars.** The car screen shows a bar for each stat. The numbers are
 multiples of the reference car, `HandlingConfig.Default`:
 
 | Car | Acceleration | Top speed | Handling | Nitro power | Nitro refill | Nitro tank | Without nitro |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Velarca | 0.95 | 1.28 | 0.98 | 1.20 | 0.70 | 0.95 | 212 km/h |
-| Kamuro | 0.92 | 0.84 | 0.97 | 1.45 | 1.70 | 1.10 | 139 km/h |
-| Kronwald | 0.90 | 1.00 | 1.01 | 0.95 | 0.95 | 1.75 | 166 km/h |
-| Neuner | 1.15 | 0.95 | 1.06 | 0.70 | 0.85 | 0.90 | 158 km/h |
-| Stallard | 1.35 | 1.00 | 0.94 | 1.20 | 0.65 | 0.55 | 166 km/h |
-| Picco | 1.18 | 0.78 | 1.09 | 1.05 | 1.35 | 1.10 | 129 km/h |
+| Velarca | 0.95 | 1.28 | 0.96 | 1.20 | 0.70 | 0.95 | 212 km/h |
+| Kamuro | 0.92 | 0.88 | 0.99 | 1.45 | 1.70 | 1.10 | 146 km/h |
+| Kronwald | 0.90 | 1.00 | 1.03 | 0.95 | 0.95 | 1.75 | 166 km/h |
+| Neuner | 1.15 | 0.95 | 1.10 | 0.70 | 0.85 | 0.90 | 158 km/h |
+| Stallard | 1.35 | 1.12 | 0.92 | 1.20 | 0.75 | 0.70 | 186 km/h |
+| Picco | 1.18 | 0.82 | 1.16 | 1.30 | 1.35 | 1.10 | 136 km/h |
+| Grindle | 1.28 | 0.94 | 0.94 | 1.40 | 0.80 | 1.60 | 156 km/h |
+| Orvanne | 0.85 | 1.20 | 1.08 | 0.80 | 0.90 | 0.80 | 199 km/h |
+| Ashcombe | 1.02 | 1.14 | 0.97 | 0.85 | 1.15 | 1.50 | 189 km/h |
+| Isvind | 1.45 | 0.98 | 1.07 | 0.65 | 1.75 | 0.75 | 163 km/h |
 
 They live in `Vehicle/CarStats`, which turns them into a `HandlingConfig`. Each
 bar runs from the worst of the ten to the best. Nitro power is the push at
 108 km/h, and the speed nitro can reach follows the top speed. Handling has the
-smallest gaps, because a few per cent of grip already decides a race. The
+smallest gaps, because a few per cent of grip already decides a race, but it
+shows most in a drift: three seconds of drifting from 120 km/h cost the Picco
+about 7 km/h, the Velarca 20, and the Stallard 24. The
 opponents drive with their cars' stats too, and `App/RaceGrid` adjusts each
-driver's pace so that the quickest cars are held back and the slow ones pushed.
+driver's pace so that the field stays close.
 `CarStatsTests` measures every stat, and the drift tests run in every car.
 
 ## The handling model
@@ -231,11 +235,14 @@ it; letting go for `DriftReleaseSeconds` (0.25 s), or steering the other way, en
 it, and the nose comes back in about half a second. Holding the brake makes it
 tighter and slower. The nose settles at 27° to the travel, between 15° at its
 widest and 34° at its tightest, and a mistake costs speed or a wide exit, never a
-spin. A car's Handling decides how hard its drift turns.
+spin. A car's Handling decides how hard its drift
+turns and how much speed it costs: the engine and the air count the same for every
+car in a drift, and the tyres scrub off less the better the car handles.
 
 **Drift pace.** Drifting is the fast way through the real corners. In the
 reference car it goes round the hairpin at about 90 km/h, which grip cannot, and
-a long drift through a faster corner costs about a tenth of the speed. In gentle
+a long drift through a faster corner costs about a tenth of the speed, and from
+almost nothing to a sixth in the ten cars. In gentle
 bends gripping stays quicker. `DriftPaceTests` proves both in every car, with the
 opponents' own driver on the real Track: once drifting, and once told never to.
 
@@ -335,12 +342,12 @@ reset that drops the player back ends it. It never slows a leader and never
 teleports a car.
 
 The Race is meant to be hard. In simulated races the quickest opponent needs about
-289 seconds for three laps, and the last one, in the slowest car, about 19 seconds
-more. A scripted driver on the keyboard in the Velarca takes between 327 seconds
-when careful, which is last, and 293 when nearly perfect, which wins about two Races
-in three. A car whose tyres are full in a bend drifts rather than run wide, so the
-opponents stay on the Road at any pace. The two quickest opponents start at the
-front of the Grid, where no slower car holds them up, and the player starts last.
+289 seconds for three laps, and the last one about 7 seconds more. A scripted driver
+on the keyboard in the Velarca takes between 331 seconds when careful, which is fifth
+or last, and 298 when nearly perfect, which wins about half the Races. Driven that
+well, the ten cars are within 10 seconds of each other. A car whose tyres are full in a bend drifts rather than run wide, so the
+opponents stay on the Road at any pace. The Picco, which corners best but passes worst,
+starts at the front of the Grid with the quickest car beside it, and the player starts last.
 
 Each opponent has its own usual pace and a form drawn for every race, with a
 little variation each lap, so the finish order changes from race to race.

@@ -95,8 +95,14 @@ namespace Unbounded.Vehicle
         /// <summary>Newtons the sliding tyres take off the speed for each newton that turns the car.</summary>
         public float DriftScrub;
 
-        /// <summary>Share of the engine that still pushes the car along in a drift.</summary>
-        public float DriftEngineShare;
+        /// <summary>Newtons of engine that still push the car along in a drift, at a standstill.</summary>
+        public float DriftEngineForce;
+
+        /// <summary>
+        /// Air resistance in a drift. Apart from <see cref="DragCoefficient"/>, or
+        /// the cars with the lowest top speeds would lose the most in every drift.
+        /// </summary>
+        public float DriftDragCoefficient;
 
         /// <summary>Extra newtons of braking with the brake held in a drift.</summary>
         public float DriftBrakeForce;
@@ -165,7 +171,8 @@ namespace Unbounded.Vehicle
             DriftTightShare = 1.25f,
             DriftMaxTurnRate = 1.35f,
             DriftScrub = 0.1f,
-            DriftEngineShare = 0.5f,
+            DriftEngineForce = 4500f,
+            DriftDragCoefficient = 0.38f,
             DriftBrakeForce = 8000f,
             DriftReleaseSeconds = 0.25f,
 

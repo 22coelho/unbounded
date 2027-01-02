@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using NUnit.Framework;
 using Unbounded.AI;
@@ -85,6 +86,19 @@ namespace Unbounded.Tests.EditMode
         }
 
         [Test]
+        public void TheBetterACarHandlesTheLessSpeedItsDriftCosts()
+        {
+            CarStats[] byHandling = Enumerable.Range(0, CarChoice.Bodies.Count)
+                .Select(body => CarStats.For(new CarChoice(body, 0)))
+                .OrderByDescending(car => car.Handling).ToArray();
+            float[] lost = byHandling.Select(car => LostInADrift(car.ToHandling()) * 3.6f).ToArray();
+
+            TestContext.WriteLine(string.Join(", ", lost.Select(speed => speed.ToString("0.0"))));
+            Assert.That(lost, Is.Ordered);
+            Assert.That(lost.Last() - lost.First(), Is.GreaterThan(15f), "In km/h: enough to see on the HUD.");
+        }
+
+        [Test]
         public void TheBestCarFillsABarAndTheWorstStillShowsSome([Range(0, CarStats.Count - 1)] int stat)
         {
             CarStats[] byStat = Enumerable.Range(0, CarChoice.Bodies.Count)
@@ -111,6 +125,35 @@ namespace Unbounded.Tests.EditMode
                 Assert.That(driver.LateralAccelerationBudget / AiConfig.Default.LateralAccelerationBudget,
                     Is.EqualTo(car.Handling).Within(1e-4f));
             }
+        }
+
+        /// <summary>Speed lost in three seconds of turning from 120 km/h, drifting nearly all the way.</summary>
+        private static float LostInADrift(HandlingConfig config)
+        {
+            const float start = 120f / 3.6f;
+            const float step = 1f / 50f;
+            var model = new ArcadeHandlingModel(config);
+            var motion = new VehicleMotion { ForwardSpeed = start };
+            for (int i = 0; i < 150; i++)
+            {
+                bool tap = i >= 10 && i < 15;
+                HandlingForces forces = model.Step(motion, new HandlingInput
+                {
+                    Steer = 1f,
+                    Throttle = 1f,
+                    Brake = tap ? 1f : 0f,
+                    Drift = tap
+                }, step);
+                motion.YawRate += forces.YawAcceleration * step;
+                float forward = motion.ForwardSpeed + forces.DriveForce / Mass * step;
+                float lateral = motion.LateralSpeed + forces.LateralForce / Mass * step;
+                float turned = motion.YawRate * step;
+                motion.ForwardSpeed = forward * MathF.Cos(turned) + lateral * MathF.Sin(turned);
+                motion.LateralSpeed = lateral * MathF.Cos(turned) - forward * MathF.Sin(turned);
+            }
+
+            Assert.That(model.IsDrifting, Is.True);
+            return start - MathF.Sqrt(motion.ForwardSpeed * motion.ForwardSpeed + motion.LateralSpeed * motion.LateralSpeed);
         }
 
         private static (float ToHundred, float Top) Launch(HandlingConfig config)
