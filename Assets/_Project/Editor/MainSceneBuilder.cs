@@ -258,14 +258,16 @@ namespace Unbounded.Editor
 
             if (theme.Track.Equals(TrackChoice.PalmCoast) || theme.Track.Equals(TrackChoice.NeonHarbour))
             {
-                Material water = ArtPalette.Lit("Water " + track, theme.Water, 0.88f, theme.Night ? 0.3f : 0f);
+                Material water = ArtPalette.Lit("Water " + track, theme.Water, 0f, theme.Night ? 0.3f : 0f);
                 water.SetTexture("_BumpMap", ArtPalette.Ripples("Ripples"));
                 water.SetFloat("_BumpScale", 0.6f);
                 water.EnableKeyword("_NORMALMAP");
-                // Seen this low, a bright sky or the moon would otherwise turn all of it white.
-                string without = theme.Night ? "_SpecularHighlights" : "_EnvironmentReflections";
-                water.SetFloat(without, 0f);
-                water.EnableKeyword(without.ToUpperInvariant() + "_OFF");
+                // Seen this low, any shine at all turns the whole of it as pale as the sky.
+                foreach (string shine in new[] { "_SpecularHighlights", "_EnvironmentReflections" })
+                {
+                    water.SetFloat(shine, 0f);
+                    water.EnableKeyword(shine.ToUpperInvariant() + "_OFF");
+                }
                 covers[(int)SceneryPart.Water] = water;
             }
 
