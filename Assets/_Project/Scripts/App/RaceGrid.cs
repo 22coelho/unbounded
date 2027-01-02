@@ -29,12 +29,12 @@ namespace Unbounded.App
             slot < OpponentPaces.Length ? OpponentPaces[slot] : AiConfig.Default.Pace;
 
         // What each slot's car adds to its driver's pace. It holds the quickest car
-        // back and pushes the slow ones, which still need longer for a Race.
-        private static readonly float[] CarPaces = { 0.075f, -0.023f, 0.060f, 0.070f, 0.160f };
+        // back, so that the field stays close and no car always ends last.
+        private static readonly float[] CarPaces = { 0.005f, -0.025f, 0.030f, 0.030f, 0.000f };
 
         // The most pace at which each slot's car still holds the Road on grip. The
         // slower the car, the more its tyres have left in a fast bend.
-        private static readonly float[] GripPaces = { 1.17f, 1.10f, 1.14f, 1.10f, 1.27f };
+        private static readonly float[] GripPaces = { 1.10f, 1.08f, 1.10f, 1.07f, 1.20f };
 
         /// <summary>The car in an opponent slot: each its own, and none the player's first one.</summary>
         public static CarChoice CarFor(int slot) => new CarChoice(slot + 1, 0);
@@ -59,9 +59,10 @@ namespace Unbounded.App
         /// <summary>How far either side of the Centreline a Grid column sits.</summary>
         public const float ColumnOffset = 2.6f;
 
-        // How many opponents start in front of each one. The quickest are at the
-        // front, so the player has to catch them and no slow car holds them up.
-        private static readonly int[] StartPlaces = { 3, 0, 1, 2, 4 };
+        // How many opponents start in front of each one. The Picco leads: the best
+        // through the corners but the slowest on a straight, it could not pass from
+        // the back. The quickest car is next to it, and the Kamuro starts last.
+        private static readonly int[] StartPlaces = { 4, 1, 2, 3, 0 };
 
         /// <summary>Distance along the Track for an opponent slot, numbered from zero.</summary>
         public static float DistanceFor(int slot) =>
