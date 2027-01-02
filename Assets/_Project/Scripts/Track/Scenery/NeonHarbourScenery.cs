@@ -66,8 +66,7 @@ namespace Unbounded.Track
             SceneryMesh mesh = site.Mesh;
             site.AddStrip(SceneryPart.Solid, QuayFrom, QuayTo, -(site.OuterFace + 0.05f), 0.1f, -QuayEdge, 0.3f,
                 SceneryColor.Steel);
-            site.AddStrip(SceneryPart.Water, QuayFrom, QuayTo, -QuayEdge, 0.12f, -300f, 0.12f, SceneryColor.White, 24f);
-            site.AddStrip(SceneryPart.Water, QuayFrom, QuayTo, -300f, 0.12f, -2600f, 0.12f, SceneryColor.White, 24f);
+            site.AddWater(QuayFrom, QuayTo, -QuayEdge, 0.12f, 2600f);
 
             for (float distance = QuayFrom + 5f; distance < QuayTo; distance += 14f)
             {

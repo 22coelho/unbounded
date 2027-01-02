@@ -37,21 +37,27 @@ namespace Unbounded.Tests.EditMode
         [TestCaseSource(typeof(EveryTrack), nameof(EveryTrack.WithScenery))]
         public void NothingStandsInsideTheBarriers(int track)
         {
-            // From just off the ground to well over the chase camera.
-            const float low = 0.25f;
+            // Up to well over the chase camera. Only the ground and the pools of light may lie on the Road.
             const float high = 7f;
             const float spacing = 2f;
+            const float large = 60f;
             ScenerySite site = SiteOf(track);
+            Vector3[] road = RoadPoints(site).ToArray();
             float inside = site.Shape.BarrierOffset - 0.02f;
 
             foreach (SceneryMesh.Chunk chunk in site.Mesh.Chunks)
             {
+                if (chunk.Part == SceneryPart.Ground || chunk.Part == SceneryPart.LightPool)
+                {
+                    continue;
+                }
+
                 for (int i = 0; i < chunk.Triangles.Count; i += 3)
                 {
                     Vector3 a = chunk.Vertices[chunk.Triangles[i]];
                     Vector3 b = chunk.Vertices[chunk.Triangles[i + 1]];
                     Vector3 c = chunk.Vertices[chunk.Triangles[i + 2]];
-                    if (Mathf.Min(a.y, b.y, c.y) > high || Mathf.Max(a.y, b.y, c.y) < low)
+                    if (Mathf.Min(a.y, b.y, c.y) > high)
                     {
                         continue;
                     }
@@ -63,13 +69,27 @@ namespace Unbounded.Tests.EditMode
                         continue;
                     }
 
+                    if (size > large)
+                    {
+                        foreach (Vector3 point in road)
+                        {
+                            if (IsOver(point, a, b, c))
+                            {
+                                Assert.Fail(chunk.Part + " scenery lies over the Road at " +
+                                            site.Path.Project(point).Distance.ToString("0") + " m.");
+                            }
+                        }
+
+                        continue;
+                    }
+
                     int steps = Mathf.Clamp(Mathf.CeilToInt(size / spacing), 1, 60);
                     for (int j = 0; j <= steps; j++)
                     {
                         for (int k = 0; k <= steps - j; k++)
                         {
                             Vector3 point = a + (b - a) * ((float)j / steps) + (c - a) * ((float)k / steps);
-                            if (point.y < low || point.y > high)
+                            if (point.y > high)
                             {
                                 continue;
                             }
@@ -85,6 +105,29 @@ namespace Unbounded.Tests.EditMode
                     }
                 }
             }
+        }
+
+        private static IEnumerable<Vector3> RoadPoints(ScenerySite site)
+        {
+            for (float distance = 0f; distance < site.Path.Length; distance += 4f)
+            {
+                for (float side = -1f; side <= 1f; side += 0.25f)
+                {
+                    yield return site.Point(distance, side * (site.Shape.BarrierOffset - 0.02f));
+                }
+            }
+        }
+
+        /// <summary>Whether a triangle covers a point, seen from straight above.</summary>
+        private static bool IsOver(Vector3 point, Vector3 a, Vector3 b, Vector3 c)
+        {
+            float Turn(Vector3 from, Vector3 to) =>
+                (to.x - from.x) * (point.z - from.z) - (to.z - from.z) * (point.x - from.x);
+
+            float ab = Turn(a, b);
+            float bc = Turn(b, c);
+            float ca = Turn(c, a);
+            return ab > 0f && bc > 0f && ca > 0f || ab < 0f && bc < 0f && ca < 0f;
         }
 
         [TestCaseSource(typeof(EveryTrack), nameof(EveryTrack.WithScenery))]

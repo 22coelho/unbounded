@@ -50,9 +50,7 @@ namespace Unbounded.Track
                 SceneryColor.White, 10f);
             site.AddStrip(SceneryPart.Solid, BeachFrom, BeachTo, -WaterLine, 0.2f, -(WaterLine + 2.5f), 0.2f,
                 SceneryColor.Foam);
-            site.AddStrip(SceneryPart.Water, BeachFrom, BeachTo, -(WaterLine + 2f), 0.15f, -300f, 0.15f,
-                SceneryColor.White, 24f);
-            site.AddStrip(SceneryPart.Water, BeachFrom, BeachTo, -300f, 0.15f, -3200f, 0.15f, SceneryColor.White, 24f);
+            site.AddWater(BeachFrom, BeachTo, -(WaterLine + 2f), 0.15f, 3200f);
 
             SceneryMesh mesh = site.Mesh;
             for (int i = 0; i < 18; i++)

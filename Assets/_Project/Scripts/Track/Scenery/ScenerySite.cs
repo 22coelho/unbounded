@@ -251,6 +251,64 @@ namespace Unbounded.Track
         }
 
         /// <summary>
+        /// Water on one side of the Track, from a shore beside the Road out to the
+        /// horizon, or to a far bank where the Track comes round again.
+        /// </summary>
+        public void AddWater(float from, float to, float shore, float height, float furthest)
+        {
+            const float repeat = 24f;
+            const float farBank = 90f;
+            int count = Mathf.CeilToInt((to - from) / Shape.MeshSpacing);
+            float side = Mathf.Sign(shore);
+            var reach = new float[count + 1];
+            for (int i = 0; i <= count; i++)
+            {
+                float distance = Mathf.Lerp(from, to, (float)i / count);
+                float reached = Mathf.Abs(shore);
+                while (reached < furthest)
+                {
+                    TrackProjection nearest = Path.Project(Point(distance, side * reached));
+                    bool besideShore = nearest.Distance > from - farBank && nearest.Distance < to + farBank;
+                    float room = Mathf.Abs(nearest.LateralOffset) - (besideShore ? 0f : farBank);
+                    if (room <= 0f)
+                    {
+                        break;
+                    }
+
+                    reached += Mathf.Max(room * 0.5f, 2f);
+                }
+
+                reach[i] = Mathf.Min(reached, furthest);
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                float a = Mathf.Lerp(from, to, (float)i / count);
+                float b = Mathf.Lerp(from, to, (float)(i + 1) / count);
+                float far = Mathf.Min(reach[i], reach[i + 1]);
+                float near = Mathf.Abs(shore);
+                // Near the Road in a strip of its own, so its faces stay small where they are seen.
+                float middle = Mathf.Min(far, 300f);
+                AddFace(a, b, near, middle);
+                if (far > middle)
+                {
+                    AddFace(a, b, middle, far);
+                }
+            }
+
+            void AddFace(float a, float b, float inner, float outer)
+            {
+                Vector3 innerA = Point(a, side * inner, height);
+                Vector3 innerB = Point(b, side * inner, height);
+                Vector3 outerA = Point(a, side * outer, height);
+                Vector3 outerB = Point(b, side * outer, height);
+                Vector2 Uv(Vector3 at) => new Vector2(at.x, at.z) / repeat;
+                Mesh.Quad(SceneryPart.Water, Point(a, side * 25f), innerA, innerB, outerB, outerA, Vector3.up,
+                    Uv(innerA), Uv(innerB), Uv(outerB), Uv(outerA));
+            }
+        }
+
+        /// <summary>
         /// Boards with arrows on the outside of every tight corner. They stand just
         /// behind the Barrier and point the way the Road goes.
         /// </summary>
