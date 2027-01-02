@@ -262,6 +262,10 @@ namespace Unbounded.Editor
                 water.SetTexture("_BumpMap", ArtPalette.Ripples("Ripples"));
                 water.SetFloat("_BumpScale", 0.6f);
                 water.EnableKeyword("_NORMALMAP");
+                // Seen this low, a bright sky or the moon would otherwise turn all of it white.
+                string without = theme.Night ? "_SpecularHighlights" : "_EnvironmentReflections";
+                water.SetFloat(without, 0f);
+                water.EnableKeyword(without.ToUpperInvariant() + "_OFF");
                 covers[(int)SceneryPart.Water] = water;
             }
 
